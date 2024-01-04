@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/models/form_template.dart';
 import '../config/store.dart';
 import '../models/vault.dart';
 import '../models/vault_entry.dart';
@@ -10,6 +11,7 @@ class HomeScreen extends StatelessWidget {
 
   Vault get vault => appStore.value.vault.value;
   List<VaultEntry> get entries => vault.entries;
+  List<FormTemplate> get templates => vault.templates;
 
   Widget _searchBar() {
     return const Row(
@@ -74,16 +76,18 @@ class HomeScreen extends StatelessWidget {
         title: _searchBar(),
         // Add any other app bar customization here
       ),
-      body: ListView.builder(
-        itemCount: entries.length,
-        itemBuilder: (context, index) {
-          return ListTile(
-            title: Text(entries[index].title),
-            onTap: () {
-              Get.to(EntryView(vaultEntry: entries[index]));
-            },
-          );
-        },
+      body: Obx(
+        () => ListView.builder(
+          itemCount: entries.length,
+          itemBuilder: (context, index) {
+            return ListTile(
+              title: Text(entries[index].title),
+              onTap: () {
+                Get.to(EntryView(vaultEntry: entries[index]));
+              },
+            );
+          },
+        ),
       ),
       bottomNavigationBar: _bottom(),
     );
