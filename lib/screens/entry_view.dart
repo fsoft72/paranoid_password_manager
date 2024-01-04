@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/screens/template_edit.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
@@ -98,7 +99,8 @@ class EntryView extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.edit),
             onPressed: () {
-              // Add your edit button logic here
+              // use GetX to navigate to TemplateEditScreen and pass the template object
+              Get.to(TemplateEditScreen(template: template));
             },
           ),
           _menu(),
