@@ -111,14 +111,16 @@ class EntryView extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(16.0),
-              child: ListView.builder(
-                itemCount: template.fields.length,
-                itemBuilder: (context, index) {
-                  final field = template.fields[index];
-                  final value = vaultEntry.values[field.id] ?? '';
+              child: Obx(
+                () => ListView.builder(
+                  itemCount: template.fields.length,
+                  itemBuilder: (context, index) {
+                    final field = template.fields[index];
+                    final value = vaultEntry.values[field.id] ?? '';
 
-                  return _buildField(field, value);
-                },
+                    return _buildField(field, value);
+                  },
+                ),
               ),
             ),
           ),
