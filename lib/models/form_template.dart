@@ -1,14 +1,16 @@
 // create the FormTemplate class
+import 'package:get/get_rx/src/rx_types/rx_types.dart';
+
 import 'field_description.dart';
 import '../utils.dart';
 
 class FormTemplate {
-  final List<FieldDescription> _fields = [];
+  final RxList<FieldDescription> _fields;
   String id = generateID();
   String name = '';
 
   // create an empty FormTemplate object
-  FormTemplate([this.name = '']);
+  FormTemplate({this.name = 'New template'}) : _fields = <FieldDescription>[].obs;
 
   // return the fields list
   List<FieldDescription> get fields => _fields;
@@ -22,7 +24,7 @@ class FormTemplate {
   }
 
   // create a FormTemplate object from a JSON string
-  FormTemplate.fromJson(Map<String, dynamic> map) {
+  FormTemplate.fromJson(Map<String, dynamic> map) : _fields = <FieldDescription>[].obs {
     id = map['id'];
     name = map['name'];
 
