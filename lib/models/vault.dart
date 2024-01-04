@@ -11,6 +11,7 @@ class Vault {
 
   // return the list of all the SecureRecord objects
   List<VaultEntry> get entries => _entries;
+  List<FormTemplate> get templates => _templateManager.templates;
 
   Vault();
 
