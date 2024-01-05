@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/config/env.dart';
 import '../models/form_template.dart';
 import '../models/field_description.dart';
 
@@ -28,7 +29,6 @@ class TemplateEditScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.check),
             onPressed: () {
-              print("=== OK");
               // Go back to the previous screen
               // Copy the fields list to the template.fields list
               template.fields.clear();
@@ -66,7 +66,7 @@ class TemplateEditScreen extends StatelessWidget {
                         fields.removeAt(i);
                       },
                     ),
-                    const SizedBox(width: 30),
+                    LINUX ? const SizedBox(width: 30) : const SizedBox(width: 0),
                   ],
                 ),
               ),
