@@ -40,7 +40,7 @@ class AppStore extends GetxController {
     template.add(name: "imap_port", type: "number");
     template.add(name: "smtp_port", type: "number");
 
-    var entry = VaultEntry("gmail account", template.id);
+    var entry = VaultEntry(title: "gmail account", idTemplate: template.id);
     entry.idTemplate = template.id;
 
     entry.addValueByName("email", "test@gmail.com");
@@ -52,7 +52,7 @@ class AppStore extends GetxController {
 
     testVault.addEntry(entry);
 
-    entry = VaultEntry("yahoo account", template.id);
+    entry = VaultEntry(title: "yahoo account", idTemplate: template.id);
     entry.idTemplate = template.id;
 
     entry.addValueByName("email", "test@yahoo.com");

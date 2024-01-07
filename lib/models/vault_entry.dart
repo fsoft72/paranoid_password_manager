@@ -11,7 +11,7 @@ class VaultEntry {
 
   late FormTemplate form;
 
-  VaultEntry(this.title, this.idTemplate) {
+  VaultEntry({required this.title, required this.idTemplate}) {
     id = generateID();
     values = {};
 
@@ -28,7 +28,10 @@ class VaultEntry {
   }
 
   factory VaultEntry.fromJson(Map<String, dynamic> json) {
-    final VaultEntry entry = VaultEntry(json['title'], json['idTemplate']);
+    final VaultEntry entry = VaultEntry(
+      title: json['title'],
+      idTemplate: json['idTemplate'],
+    );
     entry.id = json['id'];
     entry.title = json['title'];
     entry.idTemplate = json['idTemplate'];
