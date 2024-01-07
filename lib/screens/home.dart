@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:paranoid_password_manager/models/form_template.dart';
 import '../config/store.dart';
 import '../models/vault.dart';
+import '../models/form_template.dart';
 import '../models/vault_entry.dart';
 import '../screens/entry_view.dart';
+import '../screens/template_choose.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -49,6 +50,7 @@ class HomeScreen extends StatelessWidget {
           FloatingActionButton(
             child: const Icon(Icons.add),
             onPressed: () {
+              Get.to(() => const TemplateChooseScreen());
               // Handle add button press
             },
           ),

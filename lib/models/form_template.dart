@@ -64,6 +64,12 @@ class FormTemplate {
     return field;
   }
 
+  // add a toString() method to the FormTemplate class
+  @override
+  String toString() {
+    return 'FormTemplate{id: $id, name: $name, fields: $_fields}';
+  }
+
   void addFieldDescription(FieldDescription fieldDescription) {
     _fields.add(fieldDescription);
   }
