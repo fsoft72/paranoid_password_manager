@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import '../config/store.dart';
 import '../models/form_template.dart';
 import '../models/vault.dart';
+import '../models/vault_entry.dart';
+import 'entry_edit.dart';
 
 class TemplateChooseScreen extends StatelessWidget {
   const TemplateChooseScreen({super.key});
@@ -21,8 +24,15 @@ class TemplateChooseScreen extends StatelessWidget {
           return ListTile(
             title: Text(templates[index].name),
             onTap: () {
-              print("=== TEMPLATE: " + templates[index].toString());
               // Handle user click here
+              // create an empty VaultEntry object
+              final entry = VaultEntry(
+                title: 'New ${templates[index].name}',
+                idTemplate: templates[index].id,
+              );
+
+              // pass the VaultEntry object to the EntryEdit screen
+              Get.to(() => EntryEdit(vaultEntry: entry));
             },
           );
         },

@@ -1,0 +1,100 @@
+// ignore_for_file: no_leading_underscores_for_local_identifiers
+
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:paranoid_password_manager/components/text_edit.dart';
+import 'package:paranoid_password_manager/screens/template_edit.dart';
+import '../models/field_description.dart';
+import '../models/form_template.dart';
+import '../models/vault_entry.dart';
+
+class EntryEdit extends StatelessWidget {
+  final VaultEntry vaultEntry;
+
+  const EntryEdit({super.key, required this.vaultEntry});
+
+  @override
+  Widget build(BuildContext context) {
+    FormTemplate template = vaultEntry.form;
+
+    Widget _menu() {
+      return PopupMenuButton(
+        itemBuilder: (BuildContext context) => [
+          const PopupMenuItem(
+            value: 1,
+            child: Text('Option 1'),
+          ),
+          const PopupMenuItem(
+            value: 2,
+            child: Text('Option 2'),
+          ),
+          const PopupMenuItem(
+            value: 3,
+            child: Text('Option 3'),
+          ),
+        ],
+        icon: const Icon(Icons.more_vert),
+        onSelected: (value) {
+          // Add your menu button logic here
+        },
+      );
+    }
+
+    Widget _buildField(FieldDescription field, String value) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            field.name,
+            style: const TextStyle(
+              color: Colors.blue,
+              fontSize: 12,
+            ),
+          ),
+          TextEdit(value: value),
+          const SizedBox(height: 16),
+        ],
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(vaultEntry.title),
+        actions: [
+          ElevatedButton(
+            onPressed: () {
+              // Add your save logic here
+            },
+            child: const Text('Save'),
+          ),
+          IconButton(
+            icon: const Icon(Icons.edit),
+            onPressed: () {
+              // use GetX to navigate to TemplateEditScreen and pass the template object
+              Get.to(TemplateEditScreen(template: template));
+            },
+          ),
+          _menu(),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: ListView.builder(
+                itemCount: template.fields.length,
+                itemBuilder: (context, index) {
+                  final field = template.fields[index];
+                  final value = vaultEntry.values[field.id] ?? '';
+
+                  return _buildField(field, value);
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
