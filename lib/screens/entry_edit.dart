@@ -69,7 +69,12 @@ class EntryEdit extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(vaultEntry.title),
+        title: TextEdit(
+          value: vaultEntry.title,
+          onChanged: (newTitle) {
+            vaultEntry.title = newTitle;
+          },
+        ),
         actions: [
           ElevatedButton(
             onPressed: () {
