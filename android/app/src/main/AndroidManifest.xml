@@ -1,6 +1,8 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="it.os3.paranoid"
+>
     <application
-        android:label="test"
+        android:label="Paranoid Password Manager"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

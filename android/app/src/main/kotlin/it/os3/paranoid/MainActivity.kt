@@ -1,4 +1,4 @@
-package com.example.test
+package it.os3.paranoid
 
 import io.flutter.embedding.android.FlutterActivity
 
