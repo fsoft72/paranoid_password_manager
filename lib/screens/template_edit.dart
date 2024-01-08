@@ -38,7 +38,6 @@ class TemplateEditScreen extends StatelessWidget {
 
               // Go back to the previous screen and pass the refresh flag to true
               Get.back(result: true);
-              // TODO: Implement OK button functionality
             },
           ),
         ],

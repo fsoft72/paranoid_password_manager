@@ -2,8 +2,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:paranoid_password_manager/components/text_edit.dart';
-import 'package:paranoid_password_manager/screens/template_edit.dart';
+import '../components/text_edit.dart';
+import '../config/store.dart';
+import '../screens/template_edit.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
@@ -12,6 +13,11 @@ class EntryEdit extends StatelessWidget {
   final VaultEntry vaultEntry;
 
   const EntryEdit({super.key, required this.vaultEntry});
+
+  void saveData() {
+    // Add your save logic here
+    appStore.value.getVault().addEntry(vaultEntry);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +57,11 @@ class EntryEdit extends StatelessWidget {
               fontSize: 12,
             ),
           ),
-          TextEdit(value: value),
+          TextEdit(
+              value: value,
+              onChanged: (value) {
+                vaultEntry.values[field.id] = value;
+              }),
           const SizedBox(height: 16),
         ],
       );
@@ -63,7 +73,7 @@ class EntryEdit extends StatelessWidget {
         actions: [
           ElevatedButton(
             onPressed: () {
-              // Add your save logic here
+              saveData();
             },
             child: const Text('Save'),
           ),

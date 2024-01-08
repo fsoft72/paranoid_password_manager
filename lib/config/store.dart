@@ -21,6 +21,10 @@ class AppStore extends GetxController {
     }
   }
 
+  Vault getVault() {
+    return vault.value;
+  }
+
   // create vault demo
   void createVaultDemo() {
     final testVault = vault.value;

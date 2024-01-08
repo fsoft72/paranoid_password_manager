@@ -10,8 +10,8 @@ import '../screens/template_choose.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
-  Vault get vault => appStore.value.vault.value;
-  List<VaultEntry> get entries => vault.entries;
+  Vault get vault => appStore.value.getVault();
+  RxList<VaultEntry> get entries => vault.entries;
   List<FormTemplate> get templates => vault.templates;
 
   Widget _searchBar() {

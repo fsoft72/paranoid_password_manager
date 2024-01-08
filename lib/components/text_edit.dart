@@ -1,43 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-class TextEditController extends GetxController {
-  RxString text;
-  late TextEditingController textEditingController;
+class TextEdit extends StatelessWidget {
+  final RxString text = ''.obs;
+  late final TextEditingController textEditingController;
+  late final Function(String)? onChanged;
 
-  TextEditController(String initialValue) : text = initialValue.obs;
-
-  @override
-  void onInit() {
-    super.onInit();
+  TextEdit({
+    Key? key,
+    required String value,
+    this.onChanged,
+  }) : super(key: key) {
+    text.value = value;
     textEditingController = TextEditingController(text: text.value);
     textEditingController.addListener(() {
       text.value = textEditingController.text;
+      if (onChanged != null) {
+        onChanged!(text.value);
+      }
     });
   }
 
   @override
-  void onClose() {
-    textEditingController.dispose();
-    super.onClose();
-  }
-}
-
-class TextEdit extends StatelessWidget {
-  final TextEditController controller;
-
-  TextEdit({Key? key, required String value})
-      : controller = Get.put(TextEditController(value)),
-        super(key: key);
-
-  @override
   Widget build(BuildContext context) {
-    return Obx(
-      () => TextField(
-        controller: controller.textEditingController,
-        style: const TextStyle(
-          fontSize: 14,
-        ),
+    return TextField(
+      controller: textEditingController,
+      style: const TextStyle(
+        fontSize: 14,
       ),
     );
   }

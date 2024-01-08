@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:get/get.dart';
+
 import 'form_template.dart';
 import 'template_manager.dart';
 import 'vault_entry.dart';
@@ -6,11 +8,11 @@ import 'vault_entry.dart';
 import '../utils.dart';
 
 class Vault {
-  List<VaultEntry> _entries = [];
+  final RxList<VaultEntry> _entries = <VaultEntry>[].obs;
   final TemplateManager _templateManager = TemplateManager();
 
   // return the list of all the SecureRecord objects
-  List<VaultEntry> get entries => _entries;
+  RxList<VaultEntry> get entries => _entries;
   List<FormTemplate> get templates => _templateManager.templates;
 
   Vault();
@@ -23,13 +25,16 @@ class Vault {
   void addEntry(VaultEntry entry) {
     if (entry.id == '') {
       entry.id = generateID();
+      _entries.add(entry);
+    } else {
+      // update the entry by id
+      _entries.removeWhere((element) => element.id == entry.id);
+      _entries.add(entry);
     }
-
-    _entries.add(entry);
   }
 
-  List<VaultEntry> search(String query) {
-    List<VaultEntry> result = [];
+  RxList<VaultEntry> search(String query) {
+    RxList<VaultEntry> result = <VaultEntry>[].obs;
     for (var entry in _entries) {
       if (entry.match(query)) {
         result.add(entry);
@@ -67,7 +72,7 @@ class Vault {
       map['templates'] = [];
     }
 
-    _entries = [];
+    _entries.clear();
 
     for (var element in map['entries']) {
       _entries.add(VaultEntry.fromJson(element));
