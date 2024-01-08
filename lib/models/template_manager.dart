@@ -6,15 +6,19 @@ import '../utils.dart';
 ///
 /// It is also responsible for saving and loading the templates from the disk in encrypted form and for decrypting them.
 class TemplateManager {
-  Map<String, FormTemplate> _templates = {};
+  final Map<String, FormTemplate> _templates = {};
 
   TemplateManager();
 
   // return the list of all the FormTemplate objects
   List<FormTemplate> get templates => _templates.values.toList();
 
-  FormTemplate addNewTemplate(String name) {
+  FormTemplate addNewTemplate(String name, String? id) {
     final FormTemplate template = FormTemplate();
+    if (id != null) {
+      template.id = id;
+    }
+
     template.name = name;
 
     return addTemplate(template);
@@ -32,6 +36,8 @@ class TemplateManager {
   }
 
   FormTemplate? getTemplate(String id) {
+    print("=== GET: " + _templates.toString());
+
     FormTemplate? template = _templates[id];
 
     return template;
@@ -49,11 +55,14 @@ class TemplateManager {
 
   // create the templates starting from a JSON string
   void fromJson(List<dynamic> map) {
-    _templates = {};
+    _templates.clear();
 
     for (var element in map) {
       final template = FormTemplate.fromJson(element);
+      print("=== TEMPL: " + template.id + " " + element.toString());
       _templates[template.id] = template;
+
+      print("=== TEMPL2: " + _templates.toString());
     }
   }
 }

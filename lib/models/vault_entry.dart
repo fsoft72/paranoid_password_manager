@@ -48,26 +48,6 @@ class VaultEntry {
     form.addFieldDescription(fieldDescription);
   }
 
-  /*
-  FieldDescription addFieldDescription(
-      {required String name, String type = "string", bool sensitive = false, bool url = false, String id = ""}) {
-    if (id == "") {
-      id = generateID();
-    }
-
-    final fd = FieldDescription(
-      id: id,
-      name: name,
-      type: type,
-      sensitive: sensitive,
-      url: url,
-    );
-    form.addFieldDescription(fd);
-
-    return fd;
-  }
-	*/
-
   // add a new value to the values map
   void addValue(String idFormField, dynamic value) {
     values[idFormField] = value;

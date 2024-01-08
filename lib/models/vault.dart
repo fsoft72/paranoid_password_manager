@@ -1,10 +1,13 @@
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
 import 'package:get/get.dart';
 
 import 'form_template.dart';
 import 'template_manager.dart';
-import 'vault_entry.dart';
 
+import 'vault_entry.dart';
 import '../utils.dart';
 
 class Vault {
@@ -17,12 +20,12 @@ class Vault {
 
   Vault();
 
-  FormTemplate addNewTemplate(String name) {
-    return _templateManager.addNewTemplate(name);
+  FormTemplate addNewTemplate(String name, String? id) {
+    return _templateManager.addNewTemplate(name, id);
   }
 
   // add a new SecureRecord object to the _secureRecords list
-  void addEntry(VaultEntry entry) {
+  void addEntry(VaultEntry entry) async {
     if (entry.id == '') {
       entry.id = generateID();
       _entries.add(entry);
@@ -31,6 +34,8 @@ class Vault {
       _entries.removeWhere((element) => element.id == entry.id);
       _entries.add(entry);
     }
+
+    saveVault();
   }
 
   RxList<VaultEntry> search(String query) {
@@ -59,8 +64,29 @@ class Vault {
     return json;
   }
 
+  void saveVault() async {
+    final json = encryptedVault;
+    final directory = await getApplicationDocumentsDirectory();
+    final file = File('${directory.path}/vault.json');
+
+    print("=== SAVE: " + directory.path);
+    await file.writeAsString(json);
+  }
+
+  void loadVault() async {
+    final directory = await getApplicationDocumentsDirectory();
+    final file = File('${directory.path}/vault.json');
+    // check if the file exists
+    if (!await file.exists()) {
+      return;
+    }
+
+    String json = await file.readAsString();
+    fromJson(json);
+  }
+
   // create the vault starting from a JSON string
-  Vault.fromJson(String json) {
+  void fromJson(String json) {
     Map<String, dynamic> map = jsonDecode(json);
 
     // check if map['entries'] exists and is not null or empty
@@ -72,13 +98,13 @@ class Vault {
       map['templates'] = [];
     }
 
+    _templateManager.fromJson(map['templates']);
+
     _entries.clear();
 
     for (var element in map['entries']) {
       _entries.add(VaultEntry.fromJson(element));
     }
-
-    _templateManager.fromJson(map['templates']);
   }
 
   FormTemplate? getTemplate(String id) {
