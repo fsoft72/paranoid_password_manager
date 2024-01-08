@@ -126,6 +126,11 @@ class EntryViewScreen extends StatelessWidget {
                     final field = template.fields[index];
                     final value = vaultEntry.values[field.id] ?? '';
 
+                    // if value is empty, skip the field
+                    if (value == '') {
+                      return const SizedBox();
+                    }
+
                     return _buildField(field, value);
                   },
                 ),

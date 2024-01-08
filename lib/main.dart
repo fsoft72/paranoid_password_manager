@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'models/vault.dart';
 import 'screens/home.dart';
 import 'config/store.dart';
 
@@ -13,8 +14,10 @@ class MyApp extends StatelessWidget {
   // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    appStore.value.loadVault();
-    appStore.value.createVaultDemo();
+    Vault vault = appStore.value.getVault();
+
+    appStore.value.createTemplates();
+    vault.loadVault();
 
     return GetMaterialApp(
       title: 'Paranoid Password Manager',
