@@ -29,6 +29,10 @@ class AppStore extends GetxController {
   void createVaultDemo() {
     final testVault = vault.value;
 
+    if (vault.value.templates.isNotEmpty) {
+      return;
+    }
+
     final template2 = testVault.addNewTemplate("website");
     template2.add(name: "name");
     template2.add(name: "url", type: "url");

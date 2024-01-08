@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/screens/home.dart';
 import '../components/text_edit.dart';
 import '../config/store.dart';
 import '../screens/template_edit.dart';
@@ -17,6 +18,8 @@ class EntryEdit extends StatelessWidget {
   void saveData() {
     // Add your save logic here
     appStore.value.getVault().addEntry(vaultEntry);
+
+    Get.offAll(() => const HomeScreen());
   }
 
   @override
