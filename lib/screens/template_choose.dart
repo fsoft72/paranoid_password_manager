@@ -32,7 +32,7 @@ class TemplateChooseScreen extends StatelessWidget {
               );
 
               // pass the VaultEntry object to the EntryEdit screen
-              Get.to(() => EntryEdit(vaultEntry: entry));
+              Get.to(() => EntryEditScreen(vaultEntry: entry));
             },
           );
         },

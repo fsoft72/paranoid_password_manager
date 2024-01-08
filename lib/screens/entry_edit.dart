@@ -10,10 +10,10 @@ import '../models/field_description.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
 
-class EntryEdit extends StatelessWidget {
+class EntryEditScreen extends StatelessWidget {
   final VaultEntry vaultEntry;
 
-  const EntryEdit({super.key, required this.vaultEntry});
+  const EntryEditScreen({super.key, required this.vaultEntry});
 
   void saveData() {
     // Add your save logic here
@@ -89,7 +89,7 @@ class EntryEdit extends StatelessWidget {
             icon: const Icon(Icons.edit),
             onPressed: () {
               // use GetX to navigate to TemplateEditScreen and pass the template object
-              Get.to(TemplateEditScreen(template: template));
+              Get.to(() => TemplateEditScreen(template: template));
             },
           ),
           _menu(),

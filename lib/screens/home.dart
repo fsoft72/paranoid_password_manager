@@ -85,7 +85,7 @@ class HomeScreen extends StatelessWidget {
             return ListTile(
               title: Text(entries[index].title),
               onTap: () {
-                Get.to(EntryView(vaultEntry: entries[index]));
+                Get.to(() => EntryViewScreen(vaultEntry: entries[index]));
               },
             );
           },

@@ -7,11 +7,12 @@ import 'package:paranoid_password_manager/screens/template_edit.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
+import 'entry_edit.dart';
 
-class EntryView extends StatelessWidget {
+class EntryViewScreen extends StatelessWidget {
   final VaultEntry vaultEntry;
 
-  const EntryView({super.key, required this.vaultEntry});
+  const EntryViewScreen({super.key, required this.vaultEntry});
 
   @override
   Widget build(BuildContext context) {
@@ -96,11 +97,18 @@ class EntryView extends StatelessWidget {
       appBar: AppBar(
         title: Text(vaultEntry.title),
         actions: [
+          ElevatedButton(
+            onPressed: () {
+              // use GetX to navigate to TemplateEditScreen and pass the template object
+              Get.to(() => TemplateEditScreen(template: template));
+            },
+            child: const Text('Template'),
+          ),
           IconButton(
             icon: const Icon(Icons.edit),
             onPressed: () {
-              // use GetX to navigate to TemplateEditScreen and pass the template object
-              Get.to(TemplateEditScreen(template: template));
+              // use GetX to navigate to EntryEditScreen and pass the vaultEntry object
+              Get.to(() => EntryEditScreen(vaultEntry: vaultEntry));
             },
           ),
           _menu(),
