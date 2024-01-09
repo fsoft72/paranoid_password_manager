@@ -1,14 +1,22 @@
 import 'package:get/get.dart';
 import '../models/vault.dart';
-import '../models/vault_entry.dart';
 
 class AppStore extends GetxController {
   // Define your global state variables here
   RxInt counter = 0.obs;
   Rx<Vault> vault = Rx<Vault>(Vault());
+  RxString password = "".obs;
 
   Vault getVault() {
     return vault.value;
+  }
+
+  void setPassword(String password) {
+    this.password.value = password;
+  }
+
+  String getPassword() {
+    return password.value;
   }
 
   // create vault demo
@@ -36,4 +44,5 @@ class AppStore extends GetxController {
   }
 }
 
-final appStore = AppStore().obs;
+final _appStore = AppStore().obs;
+AppStore appStore = _appStore.value;
