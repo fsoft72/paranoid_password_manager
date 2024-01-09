@@ -14,15 +14,16 @@ class MyApp extends StatelessWidget {
   // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    Vault vault = appStore.value.getVault();
+    Vault vault = appStore.getVault();
 
-    appStore.value.createTemplates();
+    appStore.createTemplates();
     vault.loadVault();
 
     return GetMaterialApp(
       title: 'Paranoid Password Manager',
       theme: ThemeData.dark(),
       home: const HomeScreen(),
+      debugShowCheckedModeBanner: false,
     );
   }
 }

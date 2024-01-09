@@ -6,11 +6,12 @@ import '../models/form_template.dart';
 import '../models/vault_entry.dart';
 import '../screens/entry_view.dart';
 import '../screens/template_choose.dart';
+import 'config_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
-  Vault get vault => appStore.value.getVault();
+  Vault get vault => appStore.getVault();
   RxList<VaultEntry> get entries => vault.entries;
   List<FormTemplate> get templates => vault.templates;
 
@@ -63,7 +64,7 @@ class HomeScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.settings),
             onPressed: () {
-              // Handle settings button press
+              Get.to(() => const ConfigurationScreen());
             },
           ),
         ],

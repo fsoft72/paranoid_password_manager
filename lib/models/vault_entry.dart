@@ -15,7 +15,7 @@ class VaultEntry {
     id = generateID();
     values = {};
 
-    form = appStore.value.vault.value.getTemplate(idTemplate)!;
+    form = appStore.getVault().getTemplate(idTemplate)!;
   }
 
   Map<String, dynamic> toJson() {

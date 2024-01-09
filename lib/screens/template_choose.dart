@@ -9,7 +9,7 @@ import 'entry_edit.dart';
 class TemplateChooseScreen extends StatelessWidget {
   const TemplateChooseScreen({super.key});
 
-  Vault get vault => appStore.value.vault.value;
+  Vault get vault => appStore.getVault();
   List<FormTemplate> get templates => vault.templates;
 
   @override
