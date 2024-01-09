@@ -1,5 +1,6 @@
 {
     "name": "Paranoid Password Manager",
     "package": "it.os3.paranoid",
-    "ios-package": "it.os3.paranoid"
+    "ios-package": "it.os3.paranoid",
+    "apk": "paranoid.apk"
 }

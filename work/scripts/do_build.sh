@@ -14,19 +14,28 @@ then
 	exit 1
 fi
 
+# read the "package" value from work/data/project.json
+PACKAGE=$(grep '"package"' work/data/project.json | sed -E "s/.*\"package\": \"([^\"]+)\".*/\1/")
+
+# the last part of the package is the app name
+APP_NAME=$(echo $PACKAGE | sed -E "s/.*\.([a-z0-9_]+)$/\1/")
+
+echo "Package: $PACKAGE - $APP_NAME"
+
 echo "Switching to prod environment"
 cd lib/config
 rm env.dart
 ln -s env.dart.prod env.dart
 cd -
 
+
 if [ "x$1" == "x" ]
 then
 	flutter build apk
-	cp build/app/outputs/flutter-apk/app-release.apk /ramdisk/ekwallet.apk
+	cp build/app/outputs/flutter-apk/app-release.apk /ramdisk/$APP_NAME.apk
 else
 	flutter build apk --debug
-	cp build/app/outputs/flutter-apk/app-debug.apk /ramdisk/ekwallet.apk
+	cp build/app/outputs/flutter-apk/app-debug.apk /ramdisk/$APP_NAME-debug.apk
 fi
 
 echo "Switching to dev environment"
