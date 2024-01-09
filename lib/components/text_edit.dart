@@ -3,15 +3,19 @@ import 'package:get/get.dart';
 
 class TextEdit extends StatelessWidget {
   final RxString text = ''.obs;
+  final RxBool showPassword = false.obs;
   late final TextEditingController textEditingController;
   late final Function(String)? onChanged;
+  late final bool obscureText;
 
   TextEdit({
     Key? key,
     required String value,
+    this.obscureText = false,
     this.onChanged,
   }) : super(key: key) {
     text.value = value;
+    showPassword.value = !obscureText;
     textEditingController = TextEditingController(text: text.value);
     textEditingController.addListener(() {
       text.value = textEditingController.text;
@@ -23,11 +27,27 @@ class TextEdit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: textEditingController,
-      style: const TextStyle(
-        fontSize: 14,
-      ),
+    return Row(
+      children: [
+        Expanded(
+          child: Obx(
+            () => TextField(
+              controller: textEditingController,
+              obscureText: !showPassword.value,
+              style: const TextStyle(
+                fontSize: 14,
+              ),
+            ),
+          ),
+        ),
+        if (obscureText)
+          IconButton(
+            icon: Obx(() => Icon(showPassword.value ? Icons.visibility : Icons.visibility_off)),
+            onPressed: () {
+              showPassword.value = !showPassword.value;
+            },
+          ),
+      ],
     );
   }
 }

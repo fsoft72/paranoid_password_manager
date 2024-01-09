@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'models/vault.dart';
-import 'screens/home.dart';
 import 'config/store.dart';
+import 'screens/master_password_screen.dart';
 
 void main() {
   runApp(const MyApp());
@@ -22,7 +22,7 @@ class MyApp extends StatelessWidget {
     return GetMaterialApp(
       title: 'Paranoid Password Manager',
       theme: ThemeData.dark(),
-      home: const HomeScreen(),
+      home: const MasterPasswordScreen(),
       debugShowCheckedModeBanner: false,
     );
   }

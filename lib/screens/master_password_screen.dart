@@ -1,0 +1,51 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import '../components/text_edit.dart';
+import '../config/store.dart';
+import 'home.dart';
+
+class MasterPasswordScreen extends StatelessWidget {
+  const MasterPasswordScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    RxString password = "".obs;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Paranoid Password Manager'),
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(30.0),
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text(
+                'Enter your master password',
+                style: TextStyle(fontSize: 24),
+              ),
+              const SizedBox(height: 50),
+              TextEdit(
+                value: "",
+                obscureText: true,
+                onChanged: (value) {
+                  password.value = value;
+                },
+              ),
+              const SizedBox(height: 50),
+              ElevatedButton(
+                child: const Text('Submit'),
+                onPressed: () {
+                  // Handle password submission
+                  appStore.setPassword(password.value);
+                  Get.off(() => const HomeScreen());
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
