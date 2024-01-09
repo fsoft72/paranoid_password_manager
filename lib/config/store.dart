@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:get/get.dart';
+import 'package:path_provider/path_provider.dart';
 import '../models/vault.dart';
 
 class AppStore extends GetxController {
@@ -6,9 +9,17 @@ class AppStore extends GetxController {
   RxInt counter = 0.obs;
   Rx<Vault> vault = Rx<Vault>(Vault());
   RxString password = "".obs;
+  RxBool vaultExists = false.obs;
+  Rx<Directory> appDirectory = Rx<Directory>(Directory(""));
 
   Vault getVault() {
     return vault.value;
+  }
+
+  Future<bool> init() async {
+    appDirectory.value = await getApplicationDocumentsDirectory();
+
+    return true;
   }
 
   void setPassword(String password) {

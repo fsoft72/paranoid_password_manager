@@ -36,8 +36,6 @@ class TemplateManager {
   }
 
   FormTemplate? getTemplate(String id) {
-    print("=== GET: " + _templates.toString());
-
     FormTemplate? template = _templates[id];
 
     return template;
@@ -59,10 +57,7 @@ class TemplateManager {
 
     for (var element in map) {
       final template = FormTemplate.fromJson(element);
-      print("=== TEMPL: " + template.id + " " + element.toString());
       _templates[template.id] = template;
-
-      print("=== TEMPL2: " + _templates.toString());
     }
   }
 }

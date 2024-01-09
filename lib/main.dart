@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/screens/create_master_password.dart';
 import 'models/vault.dart';
 import 'config/store.dart';
 import 'screens/master_password_screen.dart';
@@ -15,15 +16,26 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Vault vault = appStore.getVault();
-
     appStore.createTemplates();
-    vault.loadVault();
 
-    return GetMaterialApp(
-      title: 'Paranoid Password Manager',
-      theme: ThemeData.dark(),
-      home: const MasterPasswordScreen(),
-      debugShowCheckedModeBanner: false,
+    return FutureBuilder(
+      future: appStore.init(),
+      builder: (BuildContext context, AsyncSnapshot snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const CircularProgressIndicator(); // Show a loading spinner while waiting
+        } else if (snapshot.hasError) {
+          return Text('Error: ${snapshot.error}'); // Show error if something went wrong
+        } else {
+          vault.vaultExists();
+
+          return GetMaterialApp(
+            title: 'Paranoid Password Manager',
+            theme: ThemeData.dark(),
+            home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
+            debugShowCheckedModeBanner: false,
+          );
+        }
+      },
     );
   }
 }

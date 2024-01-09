@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path_provider/path_provider.dart';
+import 'package:crypto/crypto.dart';
+import 'package:paranoid_password_manager/config/env.dart';
+import 'package:paranoid_password_manager/config/store.dart';
 import 'package:get/get.dart';
 
 import 'form_template.dart';
@@ -57,32 +59,127 @@ class Vault {
     return json;
   }
 
-  // return the encrypted vault
-  String get encryptedVault {
-    final json = toJson();
+  bool vaultExists() {
+    final directory = appStore.appDirectory.value;
+    final file = File('${directory.path}/vault.meta');
 
-    return json;
-  }
-
-  void saveVault() async {
-    final json = encryptedVault;
-    final directory = await getApplicationDocumentsDirectory();
-    final file = File('${directory.path}/vault.json');
-
-    print("=== SAVE: " + directory.path);
-    await file.writeAsString(json);
-  }
-
-  void loadVault() async {
-    final directory = await getApplicationDocumentsDirectory();
-    final file = File('${directory.path}/vault.json');
     // check if the file exists
-    if (!await file.exists()) {
-      return;
+    if (!file.existsSync()) {
+      return false;
+    }
+
+    appStore.vaultExists.value = true;
+
+    return true;
+  }
+
+  Future<bool> checkMasterPassword() async {
+    final directory = appStore.appDirectory.value;
+    final file = File('${directory.path}/vault.meta');
+
+    // check if the file exists
+    if (!file.existsSync()) {
+      return false;
     }
 
     String json = await file.readAsString();
-    fromJson(json);
+    Map<String, dynamic> map = jsonDecode(json);
+
+    // check if map['dt'] exists and is not null or empty
+    if (map['dt'] == null || map['dt'].isEmpty) {
+      return false;
+    }
+
+    // check if map['enc'] exists and is not null or empty
+    if (map['enc'] == null || map['enc'].isEmpty) {
+      return false;
+    }
+
+    // try to encrypt dt and compare it with enc
+    final enc2 = encryptString(map['dt'], appStore.getPassword());
+
+    if (enc2 != map['enc']) {
+      return false;
+    }
+
+    return true;
+  }
+
+  Future<bool> saveMeta() async {
+    final directory = appStore.appDirectory.value;
+    // Get the DateTime.now() in milliseconds as a string
+    final dt = DateTime.now().millisecondsSinceEpoch.toString();
+    final dtMD5 = md5.convert(utf8.encode(dt)).hashCode.toString();
+    final enc = encryptString(dtMD5, appStore.getPassword());
+
+    final json = jsonEncode({
+      "version": DateTime.now().millisecondsSinceEpoch,
+      "dt": dtMD5,
+      "enc": enc,
+    });
+
+    final file = File('${directory.path}/vault.meta.tmp');
+    await file.writeAsString(json);
+
+    final tmpFile = File('${directory.path}/vault.meta.tmp');
+    await tmpFile.rename('${directory.path}/vault.meta');
+
+    return true;
+  }
+
+  void saveVault() async {
+    final json = toJson();
+    final directory = appStore.appDirectory.value;
+
+    if (DEBUG_MODE) {
+      final file = File('${directory.path}/vault.json.tmp');
+      await file.writeAsString(json);
+
+      // if we are here, the file has been written correctly
+      // now we can rename the file
+      final tmpFile = File('${directory.path}/vault.json.tmp');
+      await tmpFile.rename('${directory.path}/vault.json');
+    }
+
+    final encFile = File('${directory.path}/vault.enc.tmp');
+    final encJSON = encryptString(json, appStore.getPassword());
+    await encFile.writeAsString(encJSON);
+
+    final tmpEncFile = File('${directory.path}/vault.enc.tmp');
+    await tmpEncFile.rename('${directory.path}/vault.enc');
+
+    await saveMeta();
+
+    appStore.vaultExists.value = true;
+  }
+
+  void loadVault() async {
+    final directory = appStore.appDirectory.value;
+
+    /*
+    if (DEBUG_MODE) {
+      final file = File('${directory.path}/vault.json');
+      // check if the file exists
+      if (!await file.exists()) {
+        return;
+      }
+
+      String json = await file.readAsString();
+      fromJson(json);
+    }
+		*/
+
+    if (appStore.getPassword().isNotEmpty) {
+      final encFile = File('${directory.path}/vault.enc');
+      // check if the file exists
+      if (!await encFile.exists()) {
+        return;
+      }
+
+      String encJSON = await encFile.readAsString();
+      String json = decryptString(encJSON, appStore.getPassword());
+      fromJson(json);
+    }
   }
 
   // create the vault starting from a JSON string

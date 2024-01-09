@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/screens/loading_screen.dart';
 import '../components/text_edit.dart';
 import '../config/store.dart';
-import 'home.dart';
 
 class MasterPasswordScreen extends StatelessWidget {
   const MasterPasswordScreen({super.key});
@@ -39,7 +39,7 @@ class MasterPasswordScreen extends StatelessWidget {
                 onPressed: () {
                   // Handle password submission
                   appStore.setPassword(password.value);
-                  Get.off(() => const HomeScreen());
+                  Get.off(() => const LoadingScreen());
                 },
               ),
             ],
