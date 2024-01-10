@@ -26,7 +26,8 @@ class ConfigurationController extends GetxController {
 }
 
 class ConfigurationScreen extends StatelessWidget {
-  const ConfigurationScreen({super.key});
+  ConfigurationScreen({super.key});
+  RxBool saveJSON = false.obs;
 
   @override
   Widget build(BuildContext context) {
@@ -45,26 +46,78 @@ class ConfigurationScreen extends StatelessWidget {
         body: ListView(
           padding: const EdgeInsets.all(16.0),
           children: [
-            TextField(
-              controller: controller.passwordController1,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Enter password',
+            Container(
+              padding: const EdgeInsets.all(10.0),
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.grey),
+                borderRadius: BorderRadius.circular(5.0),
+              ),
+              child: Column(
+                children: <Widget>[
+                  const Text(
+                    'New Master Password',
+                    style: TextStyle(fontSize: 20.0, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10.0),
+                  TextField(
+                    controller: controller.passwordController1,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Enter password',
+                    ),
+                  ),
+                  const SizedBox(height: 10.0),
+                  TextField(
+                    controller: controller.passwordController2,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Confirm password',
+                    ),
+                  ),
+                  const SizedBox(height: 10.0),
+                  const Text(
+                    'The password is not stored anywhere, please be careful!',
+                    style: TextStyle(color: Colors.red),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 10.0),
-            TextField(
-              controller: controller.passwordController2,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Confirm password',
+            Container(
+              padding: const EdgeInsets.all(10.0),
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.grey),
+                borderRadius: BorderRadius.circular(5.0),
               ),
-            ),
-            const SizedBox(height: 10.0),
-            const Text(
-              'The password is not stored anywhere, please be careful!',
-              style: TextStyle(color: Colors.red),
-            ),
+              child: Column(
+                children: <Widget>[
+                  const Text(
+                    'Misc Settings',
+                    style: TextStyle(fontSize: 20.0, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10.0),
+                  Row(
+                    children: [
+                      Obx(
+                        () => Switch(
+                          value: saveJSON.value,
+                          onChanged: (value) {
+                            saveJSON.value = value;
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 5.0),
+                      const Text("Save JSON to device"),
+                    ],
+                  ),
+                  const SizedBox(height: 10.0),
+                  const Text(
+                    'This is a security risk, please be careful!',
+                    style: TextStyle(color: Colors.red),
+                  ),
+                ],
+              ),
+            )
           ],
         ),
       ),

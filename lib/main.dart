@@ -30,7 +30,9 @@ class MyApp extends StatelessWidget {
 
           return GetMaterialApp(
             title: 'Paranoid Password Manager',
-            theme: ThemeData.dark(),
+            theme: ThemeData.dark(
+              useMaterial3: true,
+            ),
             home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
             debugShowCheckedModeBanner: false,
           );

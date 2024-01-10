@@ -64,7 +64,7 @@ class HomeScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.settings),
             onPressed: () {
-              Get.to(() => const ConfigurationScreen());
+              Get.to(() => ConfigurationScreen());
             },
           ),
         ],
