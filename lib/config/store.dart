@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get/get.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:path_provider/path_provider.dart';
 import '../models/vault.dart';
 
@@ -16,13 +17,18 @@ class AppStore extends GetxController {
   Rx<Vault> vault = Rx<Vault>(Vault());
   RxString password = "".obs;
   RxBool vaultExists = false.obs;
+
   Rx<Directory> appDirectory = Rx<Directory>(Directory(""));
+  RxBool supportsBiometric = false.obs;
+
+  RxBool isMasterPasswordSaved = false.obs;
 
   // Config settings
   RxBool saveJSON = false.obs;
   RxBool enableBiometric = false.obs;
 
   final secureStorage = const FlutterSecureStorage();
+  final LocalAuthentication auth = LocalAuthentication();
 
   Vault getVault() {
     return vault.value;
@@ -30,9 +36,19 @@ class AppStore extends GetxController {
 
   Future<bool> init() async {
     appDirectory.value = await getApplicationDocumentsDirectory();
+    try {
+      supportsBiometric.value = await auth.canCheckBiometrics;
+      if (supportsBiometric.value) {
+        List<BiometricType> availableBiometrics = await auth.getAvailableBiometrics();
+        supportsBiometric.value = availableBiometrics.isNotEmpty;
+      }
+    } catch (e) {
+      supportsBiometric.value = false;
+    }
 
     saveJSON.value = await secureStorage.read(key: SETTING_SAVE_JSON) == 'true';
     enableBiometric.value = await secureStorage.read(key: SETTING_ENABLE_BIOMETRIC) == 'true';
+    isMasterPasswordSaved.value = await checkIsMasterPasswordSaved();
 
     return true;
   }
@@ -47,6 +63,12 @@ class AppStore extends GetxController {
     enableBiometric.value = value;
 
     secureStorage.write(key: SETTING_ENABLE_BIOMETRIC, value: value.toString());
+
+    if (value == false) {
+      deleteMasterPassword();
+    } else {
+      setMasterPassword(password.value);
+    }
   }
 
   void getMasterPassword() async {
@@ -58,6 +80,14 @@ class AppStore extends GetxController {
     if (enableBiometric.value) {
       await secureStorage.write(key: 'masterPassword', value: value);
     }
+  }
+
+  Future<bool> checkIsMasterPasswordSaved() async {
+    final p = await secureStorage.read(key: 'masterPassword');
+
+    if (p != null && p.isNotEmpty) return true;
+
+    return false;
   }
 
   void deleteMasterPassword() async {

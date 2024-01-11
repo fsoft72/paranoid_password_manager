@@ -19,49 +19,51 @@ class CreateMasterPassword extends StatelessWidget {
       body: Padding(
         padding: const EdgeInsets.all(30.0),
         child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text(
-                'Create a master password',
-                style: TextStyle(fontSize: 24),
-              ),
-              const SizedBox(height: 20),
-              TextEdit(
-                value: "",
-                obscureText: true,
-                onChanged: (value) {
-                  password1.value = value;
-                },
-              ),
-              const SizedBox(height: 40),
-              TextEdit(
-                value: "",
-                obscureText: true,
-                onChanged: (value) {
-                  password2.value = value;
-                },
-              ),
-              const SizedBox(height: 50),
-              ElevatedButton(
-                child: const Text('Submit'),
-                onPressed: () {
-                  // check if passwords match
-                  if (password1.value != password2.value) {
-                    Get.snackbar(
-                      "Error",
-                      "Passwords do not match",
-                      snackPosition: SnackPosition.BOTTOM,
-                    );
-                    return;
-                  }
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text(
+                  'Create a master password',
+                  style: TextStyle(fontSize: 24),
+                ),
+                const SizedBox(height: 20),
+                TextEdit(
+                  value: "",
+                  obscureText: true,
+                  onChanged: (value) {
+                    password1.value = value;
+                  },
+                ),
+                const SizedBox(height: 40),
+                TextEdit(
+                  value: "",
+                  obscureText: true,
+                  onChanged: (value) {
+                    password2.value = value;
+                  },
+                ),
+                const SizedBox(height: 50),
+                ElevatedButton(
+                  child: const Text('Submit'),
+                  onPressed: () {
+                    // check if passwords match
+                    if (password1.value != password2.value) {
+                      Get.snackbar(
+                        "Error",
+                        "Passwords do not match",
+                        snackPosition: SnackPosition.BOTTOM,
+                      );
+                      return;
+                    }
 
-                  // Handle password submission
-                  appStore.setPassword(password1.value);
-                  Get.off(() => const HomeScreen());
-                },
-              ),
-            ],
+                    // Handle password submission
+                    appStore.setPassword(password1.value);
+                    Get.off(() => const HomeScreen());
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
