@@ -1,9 +1,14 @@
+// ignore_for_file: constant_identifier_names
+
 import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
 import '../models/vault.dart';
+
+const SETTING_SAVE_JSON = "saveJSON";
+const SETTING_ENABLE_BIOMETRIC = "enableBiometric";
 
 class AppStore extends GetxController {
   // Define your global state variables here
@@ -15,7 +20,7 @@ class AppStore extends GetxController {
 
   // Config settings
   RxBool saveJSON = false.obs;
-  RxBool saveMasterPassword = false.obs;
+  RxBool enableBiometric = false.obs;
 
   final secureStorage = const FlutterSecureStorage();
 
@@ -26,7 +31,8 @@ class AppStore extends GetxController {
   Future<bool> init() async {
     appDirectory.value = await getApplicationDocumentsDirectory();
 
-    saveJSON.value = await secureStorage.read(key: 'saveJSON') == 'true';
+    saveJSON.value = await secureStorage.read(key: SETTING_SAVE_JSON) == 'true';
+    enableBiometric.value = await secureStorage.read(key: SETTING_ENABLE_BIOMETRIC) == 'true';
 
     return true;
   }
@@ -34,7 +40,13 @@ class AppStore extends GetxController {
   void setSaveJSON(bool value) {
     saveJSON.value = value;
 
-    secureStorage.write(key: 'saveJSON', value: value.toString());
+    secureStorage.write(key: SETTING_SAVE_JSON, value: value.toString());
+  }
+
+  void setEnableBiometric(bool value) {
+    enableBiometric.value = value;
+
+    secureStorage.write(key: SETTING_ENABLE_BIOMETRIC, value: value.toString());
   }
 
   void getMasterPassword() async {
@@ -43,7 +55,9 @@ class AppStore extends GetxController {
 
   void setMasterPassword(String value) async {
     password.value = value;
-    await secureStorage.write(key: 'masterPassword', value: value);
+    if (enableBiometric.value) {
+      await secureStorage.write(key: 'masterPassword', value: value);
+    }
   }
 
   void deleteMasterPassword() async {

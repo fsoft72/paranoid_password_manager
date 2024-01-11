@@ -28,6 +28,7 @@ class ConfigurationController extends GetxController {
 class ConfigurationScreen extends StatelessWidget {
   ConfigurationScreen({super.key});
   RxBool saveJSON = appStore.saveJSON;
+  RxBool enableBiometric = appStore.enableBiometric;
 
   Widget _masterPassword(ConfigurationController controller) {
     return Container(
@@ -58,7 +59,22 @@ class ConfigurationScreen extends StatelessWidget {
               labelText: 'Confirm password',
             ),
           ),
-          const SizedBox(height: 10.0),
+          const SizedBox(height: 20.0),
+          Row(
+            children: [
+              Obx(
+                () => Switch(
+                  value: enableBiometric.value,
+                  onChanged: (value) {
+                    enableBiometric.value = value;
+                    appStore.setEnableBiometric(value);
+                  },
+                ),
+              ),
+              const SizedBox(width: 5.0),
+              const Text("Enable biometric authentication"),
+            ],
+          ),
           const Text(
             'The password is not stored anywhere, please be careful!',
             style: TextStyle(color: Colors.red),
