@@ -61,7 +61,7 @@ class Vault {
 
   bool vaultExists() {
     final directory = appStore.appDirectory.value;
-    final file = File('${directory.path}/vault.meta');
+    final file = File('${directory.path}/Paranoid/vault.meta');
 
     // check if the file exists
     if (!file.existsSync()) {
@@ -75,7 +75,7 @@ class Vault {
 
   Future<bool> checkMasterPassword() async {
     final directory = appStore.appDirectory.value;
-    final file = File('${directory.path}/vault.meta');
+    final file = File('${directory.path}/Paranoid/vault.meta');
 
     // check if the file exists
     if (!file.existsSync()) {
@@ -118,11 +118,11 @@ class Vault {
       "enc": enc,
     });
 
-    final file = File('${directory.path}/vault.meta.tmp');
+    final file = File('${directory.path}/Paranoid/vault.meta.tmp');
     await file.writeAsString(json);
 
-    final tmpFile = File('${directory.path}/vault.meta.tmp');
-    await tmpFile.rename('${directory.path}/vault.meta');
+    final tmpFile = File('${directory.path}/Paranoid/vault.meta.tmp');
+    await tmpFile.rename('${directory.path}/Paranoid/vault.meta');
 
     return true;
   }
@@ -131,22 +131,28 @@ class Vault {
     final json = toJson();
     final directory = appStore.appDirectory.value;
 
-    if (DEBUG_MODE) {
-      final file = File('${directory.path}/vault.json.tmp');
+    // create the Paranoid directory if it doesn't exist
+    final paranoidDir = Directory('${directory.path}/Paranoid');
+    if (!await paranoidDir.exists()) {
+      await paranoidDir.create();
+    }
+
+    if (appStore.saveJSON.value == true || DEBUG_MODE) {
+      final file = File('${directory.path}/Paranoid/vault.json.tmp');
       await file.writeAsString(json);
 
       // if we are here, the file has been written correctly
       // now we can rename the file
-      final tmpFile = File('${directory.path}/vault.json.tmp');
-      await tmpFile.rename('${directory.path}/vault.json');
+      final tmpFile = File('${directory.path}/Paranoid/vault.json.tmp');
+      await tmpFile.rename('${directory.path}/Paranoid/vault.json');
     }
 
-    final encFile = File('${directory.path}/vault.enc.tmp');
+    final encFile = File('${directory.path}/Paranoid/vault.enc.tmp');
     final encJSON = encryptString(json, appStore.getPassword());
     await encFile.writeAsString(encJSON);
 
-    final tmpEncFile = File('${directory.path}/vault.enc.tmp');
-    await tmpEncFile.rename('${directory.path}/vault.enc');
+    final tmpEncFile = File('${directory.path}/Paranoid/vault.enc.tmp');
+    await tmpEncFile.rename('${directory.path}/Paranoid/vault.enc');
 
     await saveMeta();
 
@@ -158,7 +164,7 @@ class Vault {
 
     /*
     if (DEBUG_MODE) {
-      final file = File('${directory.path}/vault.json');
+      final file = File('${directory.path}/Paranoid/vault.json');
       // check if the file exists
       if (!await file.exists()) {
         return;
@@ -170,7 +176,7 @@ class Vault {
 		*/
 
     if (appStore.getPassword().isNotEmpty) {
-      final encFile = File('${directory.path}/vault.enc');
+      final encFile = File('${directory.path}/Paranoid/vault.enc');
       // check if the file exists
       if (!await encFile.exists()) {
         return;

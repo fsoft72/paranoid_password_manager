@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
 import '../models/vault.dart';
@@ -12,6 +13,12 @@ class AppStore extends GetxController {
   RxBool vaultExists = false.obs;
   Rx<Directory> appDirectory = Rx<Directory>(Directory(""));
 
+  // Config settings
+  RxBool saveJSON = false.obs;
+  RxBool saveMasterPassword = false.obs;
+
+  final secureStorage = const FlutterSecureStorage();
+
   Vault getVault() {
     return vault.value;
   }
@@ -19,7 +26,28 @@ class AppStore extends GetxController {
   Future<bool> init() async {
     appDirectory.value = await getApplicationDocumentsDirectory();
 
+    saveJSON.value = await secureStorage.read(key: 'saveJSON') == 'true';
+
     return true;
+  }
+
+  void setSaveJSON(bool value) {
+    saveJSON.value = value;
+
+    secureStorage.write(key: 'saveJSON', value: value.toString());
+  }
+
+  void getMasterPassword() async {
+    password.value = await secureStorage.read(key: 'masterPassword') ?? "";
+  }
+
+  void setMasterPassword(String value) async {
+    password.value = value;
+    await secureStorage.write(key: 'masterPassword', value: value);
+  }
+
+  void deleteMasterPassword() async {
+    await secureStorage.delete(key: 'masterPassword');
   }
 
   void setPassword(String password) {
