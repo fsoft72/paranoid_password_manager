@@ -14,21 +14,27 @@ class MasterPasswordScreen extends StatelessWidget {
       return const SizedBox();
     }
 
-    return ElevatedButton(
-      child: const Text('Use biometric authentication'),
-      onPressed: () async {
-        appStore.auth
-            .authenticate(
-          localizedReason: 'Please authenticate to unlock your vault',
-        )
-            .then((value) {
-          if (value) {
-            appStore.getMasterPassword();
-            Get.off(() => const LoadingScreen());
-          }
-        });
-      },
-    );
+    return Column(children: [
+      const SizedBox(height: 50),
+      ElevatedButton(
+        style: ButtonStyle(
+          backgroundColor: MaterialStateProperty.all<Color>(Colors.grey),
+        ),
+        child: const Icon(Icons.fingerprint, size: 60.0, color: Colors.white),
+        onPressed: () async {
+          appStore.auth
+              .authenticate(
+            localizedReason: 'Please authenticate to unlock your vault',
+          )
+              .then((value) {
+            if (value) {
+              appStore.getMasterPassword();
+              Get.off(() => const LoadingScreen());
+            }
+          });
+        },
+      )
+    ]);
   }
 
   @override
