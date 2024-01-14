@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/screens/create_master_password.dart';
+import 'package:paranoid_password_manager/screens/template_edit.dart';
+import 'package:paranoid_password_manager/screens/template_field_edit.dart';
+import 'models/field_description.dart';
 import 'models/vault.dart';
 import 'config/store.dart';
 import 'screens/master_password_screen.dart';
@@ -18,6 +21,17 @@ class MyApp extends StatelessWidget {
     Vault vault = appStore.getVault();
     appStore.createTemplates();
 
+/*
+    FieldDescription field = FieldDescription.fromJson({
+      "id": "test",
+      "name": "Test Field",
+      "type": "integer",
+      "sensitive": false,
+      "required": false,
+      "url": true,
+    });
+*/
+
     return FutureBuilder(
       future: appStore.init(),
       builder: (BuildContext context, AsyncSnapshot snapshot) {
@@ -33,7 +47,9 @@ class MyApp extends StatelessWidget {
             theme: ThemeData.dark(
               useMaterial3: true,
             ),
-            home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
+            // home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
+            // home: TemplateFieldEditScreen(field: field),
+            home: TemplateEditScreen(template: appStore.getVault().templates[0]),
             debugShowCheckedModeBanner: false,
           );
         }

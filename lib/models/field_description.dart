@@ -1,3 +1,5 @@
+import '../config/template_field_types.dart';
+
 /// The FieldDescription class is used to describe a single data field, it contains the following fields:
 /// - id: the id of the data field (string).
 /// - name: the name of the data field (string).
@@ -10,9 +12,16 @@ class FieldDescription {
   final String type;
   final bool sensitive;
   final bool url;
+  final bool required;
 
-  FieldDescription(
-      {required this.id, required this.name, required this.type, required this.sensitive, required this.url});
+  FieldDescription({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.sensitive,
+    required this.url,
+    this.required = false,
+  });
 
   Map<String, dynamic> toJson() {
     return {
@@ -21,6 +30,7 @@ class FieldDescription {
       'type': type,
       'sensitive': sensitive,
       'url': url,
+      'required': required,
     };
   }
 
@@ -29,9 +39,10 @@ class FieldDescription {
     return FieldDescription(
       id: json['id'],
       name: json['name'],
-      type: json['type'],
-      sensitive: json['sensitive'],
-      url: json['url'],
+      type: json['type'] ?? FIELD_TYPE_TEXT,
+      sensitive: json['sensitive'] ?? false,
+      url: json['url'] ?? false,
+      required: json['required'] ?? false,
     );
   }
 }

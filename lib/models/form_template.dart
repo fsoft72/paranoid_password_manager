@@ -1,6 +1,7 @@
 // create the FormTemplate class
 import 'package:get/get_rx/src/rx_types/rx_types.dart';
 
+import '../config/template_field_types.dart';
 import 'field_description.dart';
 import '../utils.dart';
 
@@ -50,13 +51,20 @@ class FormTemplate {
   }
 
   // create a new FieldDescription object and add it to the list
-  FieldDescription add({required String name, String type = "string", bool sensitive = false, bool url = false}) {
+  FieldDescription add({
+    required String name,
+    String type = FIELD_TYPE_TEXT,
+    bool sensitive = false,
+    bool url = false,
+    bool required = false,
+  }) {
     final String id = generateID();
     final field = FieldDescription(
       id: id,
       name: name.toLowerCase(),
       type: type,
       sensitive: sensitive,
+      required: required,
       url: url,
     );
     _fields.add(field);

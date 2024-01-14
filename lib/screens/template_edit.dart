@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/env.dart';
 import '../models/form_template.dart';
 import '../models/field_description.dart';
+import 'template_field_edit.dart';
 
 class TemplateEditScreen extends StatelessWidget {
   FormTemplate template;
@@ -58,7 +59,7 @@ class TemplateEditScreen extends StatelessWidget {
                     IconButton(
                       icon: const Icon(Icons.edit),
                       onPressed: () {
-                        // TODO: Implement edit functionality
+                        Get.to(() => TemplateFieldEditScreen(field: fields[i]));
                       },
                     ),
                     IconButton(
@@ -84,9 +85,7 @@ class TemplateEditScreen extends StatelessWidget {
       ),
       floatingActionButton: FloatingActionButton(
         child: const Icon(Icons.add),
-        onPressed: () {
-          // fields.add(FieldDescription('New Field'));
-        },
+        onPressed: () {},
       ),
     );
   }
