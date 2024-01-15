@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/screens/create_master_password.dart';
+import 'package:paranoid_password_manager/screens/home.dart';
 import 'package:paranoid_password_manager/screens/template_edit.dart';
 import 'package:paranoid_password_manager/screens/template_field_edit.dart';
 import 'models/field_description.dart';
@@ -47,8 +48,8 @@ class MyApp extends StatelessWidget {
             theme: ThemeData.dark(
               useMaterial3: true,
             ),
-            home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
-            // home: TemplateFieldEditScreen(field: field),
+            // home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
+            home: const HomeScreen(),
             // home: TemplateEditScreen(template: appStore.getVault().templates[0]),
             debugShowCheckedModeBanner: false,
           );

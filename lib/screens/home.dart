@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../config/store.dart';
+import '../models/template_manager.dart';
 import '../models/vault.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
 import '../screens/entry_view.dart';
-import '../screens/template_choose.dart';
 import 'config_screen.dart';
+import 'template_choose.dart';
+import 'template_manager.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -37,8 +39,9 @@ class HomeScreen extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           IconButton(
-            icon: const Icon(Icons.home),
+            icon: const Icon(Icons.edit_note),
             onPressed: () {
+              Get.to(() => const TemplateManagerScreen());
               // Handle home button press
             },
           ),
