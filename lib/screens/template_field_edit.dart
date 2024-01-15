@@ -33,8 +33,16 @@ class TemplateFieldEditScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.check),
             onPressed: () {
+              FieldDescription field = FieldDescription.fromJson({
+                "id": id.value,
+                "name": name.value,
+                "type": type.value,
+                "sensitive": sensitive.value,
+                "required": required.value,
+                "url": url.value,
+              });
               // Go back to the previous screen and pass the refresh flag to true
-              Get.back(result: true);
+              Get.back(result: field);
             },
           ),
         ],

@@ -47,9 +47,9 @@ class MyApp extends StatelessWidget {
             theme: ThemeData.dark(
               useMaterial3: true,
             ),
-            // home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
+            home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
             // home: TemplateFieldEditScreen(field: field),
-            home: TemplateEditScreen(template: appStore.getVault().templates[0]),
+            // home: TemplateEditScreen(template: appStore.getVault().templates[0]),
             debugShowCheckedModeBanner: false,
           );
         }

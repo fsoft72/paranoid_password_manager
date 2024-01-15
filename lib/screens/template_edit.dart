@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/env.dart';
 import '../models/form_template.dart';
 import '../models/field_description.dart';
+import '../utils.dart';
 import 'template_field_edit.dart';
 
 class TemplateEditScreen extends StatelessWidget {
@@ -23,11 +24,35 @@ class TemplateEditScreen extends StatelessWidget {
     this.fields = fields.obs;
   }
 
+  Widget _field(List<FieldDescription> fields, int i) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          icon: const Icon(Icons.edit),
+          onPressed: () async {
+            FieldDescription? result = await Get.to(() => TemplateFieldEditScreen(field: fields[i]));
+            if (result != null) {
+              fields[i] = result;
+            }
+          },
+        ),
+        IconButton(
+          icon: const Icon(Icons.delete),
+          onPressed: () {
+            fields.removeAt(i);
+          },
+        ),
+        IS_DESKTOP ? const SizedBox(width: 30) : const SizedBox(width: 0),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Template Edit'),
+        title: Text('Template: ${template.name}'),
         actions: [
           IconButton(
             icon: const Icon(Icons.check),
@@ -50,27 +75,10 @@ class TemplateEditScreen extends StatelessWidget {
           children: [
             for (var i = 0; i < fields.length; i++)
               ListTile(
-                key: Key(fields[i].name),
+                key: Key(fields[i].id),
                 // leading: const Icon(Icons.drag_handle),
                 title: Text(fields[i].name),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.edit),
-                      onPressed: () {
-                        Get.to(() => TemplateFieldEditScreen(field: fields[i]));
-                      },
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete),
-                      onPressed: () {
-                        fields.removeAt(i);
-                      },
-                    ),
-                    LINUX ? const SizedBox(width: 30) : const SizedBox(width: 0),
-                  ],
-                ),
+                trailing: _field(fields, i),
               ),
           ],
           onReorder: (oldIndex, newIndex) {
@@ -85,7 +93,17 @@ class TemplateEditScreen extends StatelessWidget {
       ),
       floatingActionButton: FloatingActionButton(
         child: const Icon(Icons.add),
-        onPressed: () {},
+        onPressed: () {
+          FieldDescription field = FieldDescription.fromJson({
+            "id": generateID(),
+            "name": "New Field",
+            "type": "text",
+            "sensitive": false,
+            "required": false,
+            "url": false,
+          });
+          fields.add(field);
+        },
       ),
     );
   }
