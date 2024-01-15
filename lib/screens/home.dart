@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../config/store.dart';
-import '../models/template_manager.dart';
 import '../models/vault.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
