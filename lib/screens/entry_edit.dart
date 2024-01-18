@@ -19,7 +19,7 @@ class EntryEditScreen extends StatelessWidget {
     // Add your save logic here
     appStore.getVault().addEntry(vaultEntry);
 
-    Get.offAll(() => const HomeScreen());
+    Get.offAll(() => HomeScreen());
   }
 
   @override

@@ -49,7 +49,7 @@ class MyApp extends StatelessWidget {
               useMaterial3: true,
             ),
             // home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
-            home: const HomeScreen(),
+            home: HomeScreen(),
             // home: TemplateEditScreen(template: appStore.getVault().templates[0]),
             debugShowCheckedModeBanner: false,
           );

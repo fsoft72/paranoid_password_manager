@@ -31,6 +31,12 @@ class TemplateManagerScreen extends StatelessWidget {
                   },
                 ),
                 IconButton(
+                  icon: const Icon(Icons.copy),
+                  onPressed: () {
+                    // Handle edit button press
+                  },
+                ),
+                IconButton(
                   icon: const Icon(Icons.delete),
                   onPressed: () {
                     // Handle delete button press

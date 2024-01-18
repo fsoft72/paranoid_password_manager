@@ -1,4 +1,4 @@
-// ignore_for_file: no_leading_underscores_for_local_identifiers
+// ignore_for_file: no_leading_underscores_for_local_identifiers, must_be_immutable
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -20,7 +20,7 @@ class ConfigurationController extends GetxController {
       // Save the password here
       Get.snackbar('Success', 'Password saved successfully');
 
-      Get.off(() => const HomeScreen());
+      Get.off(() => HomeScreen());
     } else {
       Get.snackbar('Error', 'Passwords do not match');
     }

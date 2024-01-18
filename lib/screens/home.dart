@@ -1,3 +1,5 @@
+// ignore_for_file: must_be_immutable
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../config/store.dart';
@@ -10,23 +12,34 @@ import 'template_choose.dart';
 import 'template_manager.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  HomeScreen({super.key});
 
   Vault get vault => appStore.getVault();
-  RxList<VaultEntry> get entries => vault.entries;
+  RxString searchQuery = ''.obs;
+  RxList<VaultEntry> get entries {
+    if (searchQuery.value == '') {
+      return vault.entries;
+    } else {
+      return vault.search(searchQuery.value);
+    }
+  }
+
   List<FormTemplate> get templates => vault.templates;
 
   Widget _searchBar() {
-    return const Row(
+    return Row(
+      // Removed 'const' keyword
       children: [
-        Icon(Icons.search),
-        SizedBox(width: 8),
+        const Icon(Icons.search),
+        const SizedBox(width: 8),
         Expanded(
           child: TextField(
-            decoration: InputDecoration.collapsed(
-              hintText: 'Search',
-            ),
-          ),
+              decoration: const InputDecoration.collapsed(
+                hintText: 'Search',
+              ),
+              onChanged: (value) {
+                searchQuery.value = value;
+              }),
         ),
       ],
     );

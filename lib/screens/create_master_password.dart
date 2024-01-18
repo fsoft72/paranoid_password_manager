@@ -59,7 +59,7 @@ class CreateMasterPassword extends StatelessWidget {
 
                     // Handle password submission
                     appStore.setPassword(password1.value);
-                    Get.off(() => const HomeScreen());
+                    Get.off(() => HomeScreen());
                   },
                 ),
               ],
