@@ -7,7 +7,7 @@ import '../config/template_field_types.dart';
 /// - sensitive: a boolean value that indicates if the data field is sensitive or not.
 /// - url: a boolean value that indicates if the data field is an url or not.
 class FieldDescription {
-  final String id;
+  String id;
   final String name;
   final String type;
   final bool sensitive;

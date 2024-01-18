@@ -18,7 +18,7 @@ class Vault {
 
   // return the list of all the SecureRecord objects
   RxList<VaultEntry> get entries => _entries;
-  List<FormTemplate> get templates => _templateManager.templates;
+  RxList<FormTemplate> get templates => _templateManager.templates;
 
   Vault();
 
@@ -212,5 +212,14 @@ class Vault {
 
   FormTemplate? getTemplate(String id) {
     return _templateManager.getTemplate(id);
+  }
+
+  FormTemplate duplicateTemplate(FormTemplate template) {
+    print("=== DUP: " + template.name);
+    return _templateManager.duplicateTemplate(template);
+  }
+
+  void templateRemove(FormTemplate template) {
+    return _templateManager.removeTemplate(template);
   }
 }

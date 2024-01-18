@@ -1,3 +1,5 @@
+import 'package:get/get.dart';
+
 import 'form_template.dart';
 import '../utils.dart';
 
@@ -6,12 +8,12 @@ import '../utils.dart';
 ///
 /// It is also responsible for saving and loading the templates from the disk in encrypted form and for decrypting them.
 class TemplateManager {
-  final Map<String, FormTemplate> _templates = {};
+  final RxMap<String, FormTemplate> _templates = <String, FormTemplate>{}.obs;
 
   TemplateManager();
 
-  // return the list of all the FormTemplate objects
-  List<FormTemplate> get templates => _templates.values.toList();
+  // return the list of all the FormTempbjects
+  RxList<FormTemplate> get templates => _templates.values.toList().obs;
 
   FormTemplate addNewTemplate(String name, String? id) {
     final FormTemplate template = FormTemplate();
@@ -32,7 +34,33 @@ class TemplateManager {
 
     _templates[template.id] = template;
 
+    // force update of the list
+    templates.refresh();
     return template;
+  }
+
+  // duplicate a FormTemplate and changes all the ids
+  FormTemplate duplicateTemplate(FormTemplate template) {
+    final FormTemplate newTemplate = FormTemplate.fromJson(template.toJson());
+    newTemplate.id = generateID();
+    newTemplate.name = '${template.name} (copy)';
+
+    for (var field in newTemplate.fields) {
+      field.id = generateID();
+    }
+
+    _templates[newTemplate.id] = newTemplate;
+    // force update of the list
+    templates.refresh();
+
+    return newTemplate;
+  }
+
+  // remove a FormTemplate from the _templates map
+  void removeTemplate(FormTemplate template) {
+    _templates.remove(template.id);
+    // force update of the list
+    templates.refresh();
   }
 
   FormTemplate? getTemplate(String id) {
