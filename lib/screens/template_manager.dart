@@ -54,6 +54,15 @@ class TemplateManagerScreen extends StatelessWidget {
           },
         ),
       ),
+      floatingActionButton: FloatingActionButton(
+        child: const Icon(Icons.add),
+        onPressed: () {
+          // Create an empty template
+          final t = vault.addNewTemplate('New Template', null);
+          // Navigate to the edit screen
+          Get.to(() => TemplateEditScreen(template: t));
+        },
+      ),
     );
   }
 }
