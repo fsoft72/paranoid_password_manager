@@ -28,6 +28,13 @@ rm env.dart
 ln -s env.dart.prod env.dart
 cd -
 
+if [ -e lib/main.dart.prod ]
+then
+	cd lib
+	cp main.dart main.dart.dev
+	cp main.dart.prod main.dart
+	cd -
+fi
 
 if [ "x$1" == "x" ]
 then
@@ -43,3 +50,10 @@ cd lib/config
 rm env.dart
 ln -s env.dart.dev env.dart
 cd -
+
+if [ -e lib/main.dart.dev ]
+then
+	cd lib
+	cp main.dart.dev main.dart
+	cd -
+fi
