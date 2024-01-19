@@ -43,6 +43,28 @@ class TemplateManagerScreen extends StatelessWidget {
                     IconButton(
                       icon: const Icon(Icons.delete),
                       onPressed: () {
+                        String use = vault.templateInUse(templates[index]);
+
+                        if (use.isNotEmpty) {
+                          Get.snackbar(
+                            'Error',
+                            'Template is in use by $use',
+                            snackPosition: SnackPosition.BOTTOM,
+                            duration: const Duration(seconds: 5),
+                            isDismissible: true,
+                            backgroundColor: Colors.red,
+                            colorText: Colors.white,
+                            icon: const Icon(Icons.error),
+                            mainButton: TextButton(
+                              onPressed: () {
+                                Get.back();
+                              },
+                              child: const Text('OK'),
+                            ),
+                          );
+                          return;
+                        }
+
                         vault.templateRemove(templates[index]);
                         // Handle delete button press
                       },

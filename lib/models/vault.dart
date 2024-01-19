@@ -221,4 +221,14 @@ class Vault {
   void templateRemove(FormTemplate template) {
     return _templateManager.removeTemplate(template);
   }
+
+  String templateInUse(FormTemplate template) {
+    for (var entry in _entries) {
+      if (entry.idTemplate == template.id) {
+        return entry.title;
+      }
+    }
+
+    return '';
+  }
 }
