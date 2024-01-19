@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../config/store.dart';
 import '../models/form_template.dart';
 import '../models/vault.dart';
+import 'template_edit.dart';
 
 class TemplateManagerScreen extends StatelessWidget {
   const TemplateManagerScreen({super.key});
@@ -20,32 +21,34 @@ class TemplateManagerScreen extends StatelessWidget {
         () => ListView.builder(
           itemCount: templates.length,
           itemBuilder: (context, index) {
-            return ListTile(
-              title: Text(templates[index].name),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  IconButton(
-                    icon: const Icon(Icons.edit),
-                    onPressed: () {
-                      // Handle edit button press
-                    },
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.copy),
-                    onPressed: () {
-                      vault.duplicateTemplate(templates[index]);
-                      templates.refresh();
-                    },
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete),
-                    onPressed: () {
-                      vault.templateRemove(templates[index]);
-                      // Handle delete button press
-                    },
-                  ),
-                ],
+            return Obx(
+              () => ListTile(
+                title: Text(templates[index].name.value),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    IconButton(
+                      icon: const Icon(Icons.edit),
+                      onPressed: () {
+                        Get.to(() => TemplateEditScreen(template: templates[index]));
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.copy),
+                      onPressed: () {
+                        vault.duplicateTemplate(templates[index]);
+                        templates.refresh();
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete),
+                      onPressed: () {
+                        vault.templateRemove(templates[index]);
+                        // Handle delete button press
+                      },
+                    ),
+                  ],
+                ),
               ),
             );
           },

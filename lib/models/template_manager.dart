@@ -21,7 +21,7 @@ class TemplateManager {
       template.id = id;
     }
 
-    template.name = name;
+    template.name.value = name;
 
     return addTemplate(template);
   }
@@ -43,7 +43,7 @@ class TemplateManager {
   FormTemplate duplicateTemplate(FormTemplate template) {
     final FormTemplate newTemplate = FormTemplate.fromJson(template.toJson());
     newTemplate.id = generateID();
-    newTemplate.name = '${template.name} (copy)';
+    newTemplate.name.value = '${template.name} (copy)';
 
     for (var field in newTemplate.fields) {
       field.id = generateID();

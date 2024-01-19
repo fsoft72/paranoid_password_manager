@@ -8,11 +8,12 @@ import '../utils.dart';
 class FormTemplate {
   final RxList<FieldDescription> _fields;
   String id = generateID();
-  String name = '';
+  RxString name = ''.obs;
 
   // create an empty FormTemplate object
-  FormTemplate({this.name = 'New template'}) : _fields = <FieldDescription>[].obs;
-
+  FormTemplate({String? templateName}) : _fields = <FieldDescription>[].obs {
+    name = (templateName ?? 'New template').obs;
+  }
   // return the fields list
   List<FieldDescription> get fields => _fields;
 
@@ -27,7 +28,7 @@ class FormTemplate {
   // create a FormTemplate object from a JSON string
   FormTemplate.fromJson(Map<String, dynamic> map) : _fields = <FieldDescription>[].obs {
     id = map['id'];
-    name = map['name'];
+    name.value = map['name'];
 
     for (var element in map['fields']) {
       _fields.add(FieldDescription.fromJson(element));

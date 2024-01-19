@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/env.dart';
+import '../components/text_edit.dart';
 import '../models/form_template.dart';
 import '../models/field_description.dart';
 import '../utils.dart';
@@ -12,6 +13,7 @@ class TemplateEditScreen extends StatelessWidget {
   FormTemplate template;
   late RxList<FieldDescription> fields;
   RxBool modified = false.obs;
+  RxString name = ''.obs;
 
   TemplateEditScreen({super.key, required this.template}) {
     // make a copy of template.fields
@@ -22,6 +24,7 @@ class TemplateEditScreen extends StatelessWidget {
 
     // assign the copy to the fields variable
     this.fields = fields.obs;
+    name = template.name;
   }
 
   Widget _field(List<FieldDescription> fields, int i) {
@@ -52,7 +55,12 @@ class TemplateEditScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Template: ${template.name}'),
+        title: TextEdit(
+          value: template.name.value,
+          onChanged: (newTitle) {
+            name.value = newTitle;
+          },
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.check),
@@ -63,6 +71,8 @@ class TemplateEditScreen extends StatelessWidget {
               for (var field in fields) {
                 template.fields.add(FieldDescription.fromJson(field.toJson()));
               }
+
+              template.name = name;
 
               // Go back to the previous screen and pass the refresh flag to true
               Get.back(result: true);

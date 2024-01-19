@@ -22,7 +22,7 @@ class TemplateChooseScreen extends StatelessWidget {
         itemCount: templates.length,
         itemBuilder: (context, index) {
           return ListTile(
-            title: Text(templates[index].name),
+            title: Text(templates[index].name.value),
             onTap: () {
               // Handle user click here
               // create an empty VaultEntry object

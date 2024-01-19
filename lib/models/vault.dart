@@ -215,7 +215,6 @@ class Vault {
   }
 
   FormTemplate duplicateTemplate(FormTemplate template) {
-    print("=== DUP: " + template.name);
     return _templateManager.duplicateTemplate(template);
   }
 
