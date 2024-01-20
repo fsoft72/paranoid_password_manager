@@ -96,10 +96,12 @@ class HomeScreen extends StatelessWidget {
   Widget _menu() {
     return PopupMenuButton(
       itemBuilder: (BuildContext context) => [
-        const PopupMenuItem(
-          value: 1,
-          child: Text('Import backup'),
-        ),
+        PopupMenuItem(
+            value: 1,
+            child: Text('Import backup'),
+            onTap: () {
+              appStore.getVault().backupImport();
+            }),
         PopupMenuItem(
             value: 2,
             child: const Text('Export backup'),

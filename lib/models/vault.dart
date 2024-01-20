@@ -212,6 +212,40 @@ class Vault {
     }
   }
 
+  void backupImport() async {
+    final directory = appStore.appDirectory.value;
+
+    FilePickerResult? result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['zip'],
+    );
+
+    if (result == null) return;
+
+    File file = File(result.files.single.path!);
+    File zipFile = File('${directory.path}/Paranoid/vault.zip');
+    await file.copy(zipFile.path);
+
+    final decoder = ZipDecoder();
+    final zip = decoder.decodeBytes(zipFile.readAsBytesSync());
+
+    // get the templates.json file and save it in a variable as a string
+    final templateFile = zip.firstWhere((file) => file.name == 'templates.json');
+    String templateJSON = utf8.decode(templateFile.content);
+    _templateManager.fromJSONAppend(templateJSON, false);
+
+    // get the vault.json file and save it in a variable as a string
+    final vaultFile = zip.firstWhere((file) => file.name == 'vault.json');
+    String vaultJSON = utf8.decode(vaultFile.content);
+    entriesFromJSON(vaultJSON);
+
+    // save the vault
+    saveVault(force: true);
+
+    // delete the zip file
+    deleteBackup();
+  }
+
   Future<bool> entriesLoad() async {
     final directory = appStore.appDirectory.value;
 

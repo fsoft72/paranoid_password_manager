@@ -88,11 +88,16 @@ class TemplateManager {
     return map;
   }
 
-  // create the templates starting from a JSON string
-  void fromJson(List<dynamic> map) {
-    _templates.clear();
+  void fromJSONAppend(String json, bool clear) {
+    Map<String, dynamic> map = jsonDecode(json);
 
-    for (var element in map) {
+    if (clear) _templates.clear();
+
+    if (map['templates'] == null || map['templates'].length == 0) {
+      map['templates'] = [];
+    }
+
+    for (var element in map['templates']) {
       final template = FormTemplate.fromJson(element);
       _templates[template.id] = template;
     }
@@ -131,13 +136,7 @@ class TemplateManager {
 
     String json = await file.readAsString();
 
-    Map<String, dynamic> map = jsonDecode(json);
-
-    if (map['templates'] == null || map['templates'].length == 0) {
-      map['templates'] = [];
-    }
-
-    fromJson(map['templates']);
+    fromJSONAppend(json, true);
 
     isDirty = false;
 
