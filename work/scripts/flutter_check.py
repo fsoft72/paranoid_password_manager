@@ -95,16 +95,21 @@ if "MainActivity.kt" not in files:
 
 # Check if MainActivity.kt contains the correct package name
 
-main_activity = open(
-    "android/app/src/main/kotlin/%s/MainActivity.kt"
-    % app_info["package"].replace(".", "/")
-).read()
+dname = "android/app/src/main/kotlin/%s" % app_info["package"].replace(".", "/")
+
+main_activity = open("%s/MainActivity.kt" % dname).read()
 
 if app_info["package"] not in main_activity:
     print(
         "Error: package name not found in MainActivity.kt (package %s)"
         % app_info["package"]
     )
+    exit(1)
+
+# Check if MainActivity.kt contains FlutterFragmentActivity
+if "FlutterFragmentActivity" not in main_activity:
+    print("Error: FlutterFragmentActivity not found in MainActivity.kt")
+    print("       check: android/app/src/main/kotlin/%s/MainActivity.kt" % dname)
     exit(1)
 
 
