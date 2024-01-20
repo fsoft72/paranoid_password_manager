@@ -57,12 +57,15 @@ class HomeScreen extends StatelessWidget {
               // Handle home button press
             },
           ),
+          const SizedBox(width: 10),
+          /*
           IconButton(
             icon: const Icon(Icons.favorite),
             onPressed: () {
               // Handle favorite button press
             },
           ),
+					*/
           FloatingActionButton(
             child: const Icon(Icons.add),
             onPressed: () {
@@ -70,12 +73,15 @@ class HomeScreen extends StatelessWidget {
               // Handle add button press
             },
           ),
+          const SizedBox(width: 10),
+          /*
           IconButton(
             icon: const Icon(Icons.notifications),
             onPressed: () {
               // Handle notifications button press
             },
           ),
+					*/
           IconButton(
             icon: const Icon(Icons.settings),
             onPressed: () {
