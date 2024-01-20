@@ -118,6 +118,8 @@ class Vault {
       "enc": enc,
     });
 
+    await createVaultDir();
+
     final file = File('${directory.path}/Paranoid/vault.meta.tmp');
     await file.writeAsString(json);
     await file.rename('${directory.path}/Paranoid/vault.meta');
@@ -145,15 +147,18 @@ class Vault {
     return true;
   }
 
-  void saveVault({bool force = false}) async {
+  Future<bool> createVaultDir() async {
     final directory = appStore.appDirectory.value;
 
     // create the Paranoid directory if it doesn't exist
     final paranoidDir = Directory('${directory.path}/Paranoid');
-    if (!await paranoidDir.exists()) {
-      await paranoidDir.create();
-    }
+    if (!await paranoidDir.exists()) await paranoidDir.create();
 
+    return true;
+  }
+
+  void saveVault({bool force = false}) async {
+    createVaultDir();
     await _templateManager.save(force);
     await entriesSave(force);
 
