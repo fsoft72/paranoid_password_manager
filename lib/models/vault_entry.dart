@@ -66,9 +66,15 @@ class VaultEntry {
       return true;
     }
 
-    for (var value in values.values) {
-      if (value.toLowerCase().contains(query)) {
-        return true;
+    // pass all fields in the form
+    for (var field in form.fields) {
+      // if field is sensitive, skip it
+      if (field.sensitive) continue;
+
+      if (values[field.id] != null) {
+        if (values[field.id]!.toLowerCase().contains(query)) {
+          return true;
+        }
       }
     }
 
