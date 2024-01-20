@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/screens/create_master_password.dart';
-import 'package:paranoid_password_manager/screens/home.dart';
 import 'models/vault.dart';
 import 'config/store.dart';
 import 'screens/master_password_screen.dart';
