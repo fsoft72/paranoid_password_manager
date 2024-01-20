@@ -14,6 +14,7 @@ class TemplateEditScreen extends StatelessWidget {
   late RxList<FieldDescription> fields;
   RxBool modified = false.obs;
   RxString name = ''.obs;
+  bool isModified = false;
 
   TemplateEditScreen({super.key, required this.template}) {
     // make a copy of template.fields
@@ -37,6 +38,7 @@ class TemplateEditScreen extends StatelessWidget {
             FieldDescription? result = await Get.to(() => TemplateFieldEditScreen(field: fields[i]));
             if (result != null) {
               fields[i] = result;
+              isModified = true;
             }
           },
         ),
@@ -44,6 +46,7 @@ class TemplateEditScreen extends StatelessWidget {
           icon: const Icon(Icons.delete),
           onPressed: () {
             fields.removeAt(i);
+            isModified = true;
           },
         ),
         IS_DESKTOP ? const SizedBox(width: 30) : const SizedBox(width: 0),
@@ -51,69 +54,101 @@ class TemplateEditScreen extends StatelessWidget {
     );
   }
 
+  Widget _fieldsList() {
+    return Obx(
+      () => ReorderableListView(
+        children: [
+          for (var i = 0; i < fields.length; i++)
+            ListTile(
+              key: Key(fields[i].id),
+              leading: IS_DESKTOP ? null : const Icon(Icons.drag_handle),
+              title: Text(fields[i].name),
+              trailing: _field(fields, i),
+            ),
+        ],
+        onReorder: (oldIndex, newIndex) {
+          if (newIndex > oldIndex) {
+            newIndex -= 1;
+          }
+          final field = fields[oldIndex];
+          fields.removeAt(oldIndex);
+          fields.insert(newIndex, field);
+          isModified = true;
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: TextEdit(
-          value: template.name.value,
-          onChanged: (newTitle) {
-            name.value = newTitle;
-          },
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.check),
-            onPressed: () {
-              // Go back to the previous screen
-              // Copy the fields list to the template.fields list
-              template.fields.clear();
-              for (var field in fields) {
-                template.fields.add(FieldDescription.fromJson(field.toJson()));
-              }
+    return WillPopScope(
+      onWillPop: () async {
+        if (!isModified) return true;
 
-              template.name = name;
-
-              // Go back to the previous screen and pass the refresh flag to true
-              Get.back(result: true);
+        return await Get.dialog(
+              AlertDialog(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(5), // Adjust border radius here
+                ),
+                title: const Text('Confirm'),
+                content: const Text('You didn\'t save your changes. Are you sure you want to leave?'),
+                actions: <Widget>[
+                  TextButton(
+                    child: const Text('No'),
+                    onPressed: () => Get.back(result: false),
+                  ),
+                  TextButton(
+                    child: const Text('Yes', style: TextStyle(color: Colors.white)),
+                    onPressed: () => Get.back(result: true),
+                  ),
+                ],
+              ),
+            ) ??
+            false;
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: TextEdit(
+            value: template.name.value,
+            onChanged: (newTitle) {
+              name.value = newTitle;
             },
           ),
-        ],
-      ),
-      body: Obx(
-        () => ReorderableListView(
-          children: [
-            for (var i = 0; i < fields.length; i++)
-              ListTile(
-                key: Key(fields[i].id),
-                // leading: const Icon(Icons.drag_handle),
-                title: Text(fields[i].name),
-                trailing: _field(fields, i),
-              ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.check),
+              onPressed: () {
+                // Go back to the previous screen
+                // Copy the fields list to the template.fields list
+                template.fields.clear();
+                for (var field in fields) {
+                  template.fields.add(FieldDescription.fromJson(field.toJson()));
+                }
+
+                template.name = name;
+
+                // Go back to the previous screen and pass the refresh flag to true
+                Get.back(result: true);
+              },
+            ),
           ],
-          onReorder: (oldIndex, newIndex) {
-            if (newIndex > oldIndex) {
-              newIndex -= 1;
-            }
-            final field = fields[oldIndex];
-            fields.removeAt(oldIndex);
-            fields.insert(newIndex, field);
+        ),
+        body: _fieldsList(),
+        floatingActionButton: FloatingActionButton(
+          child: const Icon(Icons.add),
+          onPressed: () {
+            FieldDescription field = FieldDescription.fromJson({
+              "id": generateID(),
+              "name": "New Field",
+              "type": "text",
+              "sensitive": false,
+              "required": false,
+              "url": false,
+            });
+            fields.add(field);
+            isModified = true;
           },
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        child: const Icon(Icons.add),
-        onPressed: () {
-          FieldDescription field = FieldDescription.fromJson({
-            "id": generateID(),
-            "name": "New Field",
-            "type": "text",
-            "sensitive": false,
-            "required": false,
-            "url": false,
-          });
-          fields.add(field);
-        },
       ),
     );
   }
