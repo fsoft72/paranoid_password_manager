@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:paranoid_password_manager/config/env.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 import 'package:get/get.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'form_template.dart';
 import 'template_manager.dart';
@@ -50,9 +53,8 @@ class Vault {
     return result;
   }
 
-  String toJson() {
+  String entriesToJSON() {
     String json = jsonEncode({
-      "templates": _templateManager.toJson(),
       "entries": _entries.map((e) => e.toJson()).toList(),
     });
 
@@ -64,9 +66,7 @@ class Vault {
     final file = File('${directory.path}/Paranoid/vault.meta');
 
     // check if the file exists
-    if (!file.existsSync()) {
-      return false;
-    }
+    if (!file.existsSync()) return false;
 
     appStore.vaultExists.value = true;
 
@@ -120,15 +120,32 @@ class Vault {
 
     final file = File('${directory.path}/Paranoid/vault.meta.tmp');
     await file.writeAsString(json);
-
-    final tmpFile = File('${directory.path}/Paranoid/vault.meta.tmp');
-    await tmpFile.rename('${directory.path}/Paranoid/vault.meta');
+    await file.rename('${directory.path}/Paranoid/vault.meta');
 
     return true;
   }
 
-  void saveVault() async {
-    final json = toJson();
+  Future<bool> entriesSave(bool force) async {
+    final directory = appStore.appDirectory.value;
+    String json = entriesToJSON();
+
+    // Save the entries in a plain JSON file if the user wants it
+    if (appStore.saveJSON.value == true || DEBUG_MODE) {
+      final file = File('${directory.path}/Paranoid/vault.json.tmp');
+      await file.writeAsString(json);
+      await file.rename('${directory.path}/Paranoid/vault.json');
+    }
+
+    // Save the entries in an encrypted file
+    final encFile = File('${directory.path}/Paranoid/vault.enc.tmp');
+    final encJSON = encryptString(json, appStore.getPassword());
+    await encFile.writeAsString(encJSON);
+    await encFile.rename('${directory.path}/Paranoid/vault.enc');
+
+    return true;
+  }
+
+  void saveVault({bool force = false}) async {
     final directory = appStore.appDirectory.value;
 
     // create the Paranoid directory if it doesn't exist
@@ -137,59 +154,80 @@ class Vault {
       await paranoidDir.create();
     }
 
-    if (appStore.saveJSON.value == true || DEBUG_MODE) {
-      final file = File('${directory.path}/Paranoid/vault.json.tmp');
-      await file.writeAsString(json);
-
-      // if we are here, the file has been written correctly
-      // now we can rename the file
-      final tmpFile = File('${directory.path}/Paranoid/vault.json.tmp');
-      await tmpFile.rename('${directory.path}/Paranoid/vault.json');
-    }
-
-    final encFile = File('${directory.path}/Paranoid/vault.enc.tmp');
-    final encJSON = encryptString(json, appStore.getPassword());
-    await encFile.writeAsString(encJSON);
-
-    final tmpEncFile = File('${directory.path}/Paranoid/vault.enc.tmp');
-    await tmpEncFile.rename('${directory.path}/Paranoid/vault.enc');
+    await _templateManager.save(force);
+    await entriesSave(force);
 
     await saveMeta();
 
     appStore.vaultExists.value = true;
   }
 
-  void loadVault() async {
+  // Creates a zip containing the vault (in clear) and the templates
+  void createZip() async {
     final directory = appStore.appDirectory.value;
 
-    /*
-    if (DEBUG_MODE) {
-      final file = File('${directory.path}/Paranoid/vault.json');
-      // check if the file exists
-      if (!await file.exists()) {
+    // first of all, save the vault
+    saveVault();
+
+    // create the zip file
+    final zipFile = File('${directory.path}/Paranoid/vault.zip.tmp');
+    final encoder = ZipFileEncoder();
+    encoder.create(zipFile.path);
+    encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/vault.json')), 'vault.json');
+    encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/templates.json')), 'templates.json');
+    encoder.close();
+    zipFile.rename('${directory.path}/Paranoid/vault.zip');
+  }
+
+  void deleteBackup() async {
+    final directory = appStore.appDirectory.value;
+
+    // delete the zip file
+    final zipFile = File('${directory.path}/Paranoid/vault.zip');
+    if (await zipFile.exists()) await zipFile.delete();
+  }
+
+  void backupExport() async {
+    final directory = appStore.appDirectory.value;
+    createZip();
+
+    if (!IS_DESKTOP) {
+      await Share.shareXFiles([XFile('${directory.path}/Paranoid/vault.zip')]);
+      deleteBackup();
+    } else {
+      String? outputFile = await FilePicker.platform.saveFile(
+        dialogTitle: 'Please select an output file:',
+        fileName: 'paranoid-export.zip',
+      );
+
+      if (outputFile == null) {
+        deleteBackup();
         return;
       }
 
-      String json = await file.readAsString();
-      fromJson(json);
-    }
-		*/
-
-    if (appStore.getPassword().isNotEmpty) {
-      final encFile = File('${directory.path}/Paranoid/vault.enc');
-      // check if the file exists
-      if (!await encFile.exists()) {
-        return;
-      }
-
-      String encJSON = await encFile.readAsString();
-      String json = decryptString(encJSON, appStore.getPassword());
-      fromJson(json);
+      // copy the file
+      final zipFile = File('${directory.path}/Paranoid/vault.zip');
+      await zipFile.copy(outputFile);
+      deleteBackup();
     }
   }
 
-  // create the vault starting from a JSON string
-  void fromJson(String json) {
+  Future<bool> entriesLoad() async {
+    final directory = appStore.appDirectory.value;
+
+    final encFile = File('${directory.path}/Paranoid/vault.enc');
+
+    // check if the file exists
+    if (!await encFile.exists()) return false;
+
+    String encJSON = await encFile.readAsString();
+    String json = decryptString(encJSON, appStore.getPassword());
+    entriesFromJSON(json);
+
+    return true;
+  }
+
+  void entriesFromJSON(String json) {
     Map<String, dynamic> map = jsonDecode(json);
 
     // check if map['entries'] exists and is not null or empty
@@ -197,16 +235,17 @@ class Vault {
       map['entries'] = [];
     }
 
-    if (map['templates'] == null || map['templates'].length == 0) {
-      map['templates'] = [];
-    }
-
-    _templateManager.fromJson(map['templates']);
-
     _entries.clear();
 
     for (var element in map['entries']) {
       _entries.add(VaultEntry.fromJson(element));
+    }
+  }
+
+  void loadVault() async {
+    if (appStore.getPassword().isNotEmpty) {
+      await _templateManager.load();
+      await entriesLoad();
     }
   }
 
@@ -220,6 +259,10 @@ class Vault {
 
   void templateRemove(FormTemplate template) {
     return _templateManager.removeTemplate(template);
+  }
+
+  void templatesSave(bool force) async {
+    await _templateManager.save(force);
   }
 
   String templateInUse(FormTemplate template) {

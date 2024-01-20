@@ -38,6 +38,7 @@ class TemplateManagerScreen extends StatelessWidget {
                       onPressed: () {
                         vault.duplicateTemplate(templates[index]);
                         templates.refresh();
+                        appStore.getVault().templatesSave(true);
                       },
                     ),
                     IconButton(
@@ -66,7 +67,7 @@ class TemplateManagerScreen extends StatelessWidget {
                         }
 
                         vault.templateRemove(templates[index]);
-                        // Handle delete button press
+                        appStore.getVault().templatesSave(true);
                       },
                     ),
                   ],

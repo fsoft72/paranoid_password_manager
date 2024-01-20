@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:get/get.dart';
 
+import '../config/store.dart';
 import 'form_template.dart';
 import '../utils.dart';
 
@@ -9,6 +13,7 @@ import '../utils.dart';
 /// It is also responsible for saving and loading the templates from the disk in encrypted form and for decrypting them.
 class TemplateManager {
   final RxMap<String, FormTemplate> _templates = <String, FormTemplate>{}.obs;
+  bool isDirty = false;
 
   TemplateManager();
 
@@ -22,6 +27,7 @@ class TemplateManager {
     }
 
     template.name.value = name;
+    isDirty = true;
 
     return addTemplate(template);
   }
@@ -36,6 +42,7 @@ class TemplateManager {
 
     // force update of the list
     templates.refresh();
+    isDirty = true;
     return template;
   }
 
@@ -52,6 +59,7 @@ class TemplateManager {
     _templates[newTemplate.id] = newTemplate;
     // force update of the list
     templates.refresh();
+    isDirty = true;
 
     return newTemplate;
   }
@@ -61,6 +69,7 @@ class TemplateManager {
     _templates.remove(template.id);
     // force update of the list
     templates.refresh();
+    isDirty = true;
   }
 
   FormTemplate? getTemplate(String id) {
@@ -87,5 +96,51 @@ class TemplateManager {
       final template = FormTemplate.fromJson(element);
       _templates[template.id] = template;
     }
+
+    isDirty = true;
+  }
+
+  Future<bool> save(bool force) async {
+    final directory = appStore.appDirectory.value;
+
+    print("=== TEMPLATE SAVE: $isDirty $force -> (${!isDirty && !force})");
+
+    if (!isDirty && !force) return true;
+
+    String json = jsonEncode({
+      "templates": toJson(),
+    });
+
+    // Save the templates in a plain JSON file
+    final tmpTemplateFile = File('${directory.path}/Paranoid/templates.json.tmp');
+    await tmpTemplateFile.writeAsString(json);
+    await tmpTemplateFile.rename('${directory.path}/Paranoid/templates.json');
+
+    isDirty = false;
+
+    return true;
+  }
+
+  Future<bool> load() async {
+    final directory = appStore.appDirectory.value;
+
+    final file = File('${directory.path}/Paranoid/templates.json');
+
+    // check if the file exists
+    if (!await file.exists()) return false;
+
+    String json = await file.readAsString();
+
+    Map<String, dynamic> map = jsonDecode(json);
+
+    if (map['templates'] == null || map['templates'].length == 0) {
+      map['templates'] = [];
+    }
+
+    fromJson(map['templates']);
+
+    isDirty = false;
+
+    return true;
   }
 }

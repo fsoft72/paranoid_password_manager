@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/env.dart';
 import '../components/text_edit.dart';
+import '../config/store.dart';
 import '../models/form_template.dart';
 import '../models/field_description.dart';
 import '../utils.dart';
@@ -81,6 +82,7 @@ class TemplateEditScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: deprecated_member_use
     return WillPopScope(
       onWillPop: () async {
         if (!isModified) return true;
@@ -99,7 +101,10 @@ class TemplateEditScreen extends StatelessWidget {
                   ),
                   TextButton(
                     child: const Text('Yes', style: TextStyle(color: Colors.white)),
-                    onPressed: () => Get.back(result: true),
+                    onPressed: () => {
+                      appStore.getVault().templatesSave(true),
+                      Get.back(result: true),
+                    },
                   ),
                 ],
               ),
@@ -121,11 +126,14 @@ class TemplateEditScreen extends StatelessWidget {
                 // Go back to the previous screen
                 // Copy the fields list to the template.fields list
                 template.fields.clear();
+
                 for (var field in fields) {
                   template.fields.add(FieldDescription.fromJson(field.toJson()));
                 }
 
                 template.name = name;
+
+                appStore.getVault().templatesSave(true);
 
                 // Go back to the previous screen and pass the refresh flag to true
                 Get.back(result: true);

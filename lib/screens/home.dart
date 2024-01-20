@@ -93,11 +93,39 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  Widget _menu() {
+    return PopupMenuButton(
+      itemBuilder: (BuildContext context) => [
+        const PopupMenuItem(
+          value: 1,
+          child: Text('Import backup'),
+        ),
+        PopupMenuItem(
+            value: 2,
+            child: const Text('Export backup'),
+            onTap: () {
+              appStore.getVault().backupExport();
+            }),
+        const PopupMenuItem(
+          value: 3,
+          child: Text('Option 3'),
+        ),
+      ],
+      icon: const Icon(Icons.more_vert),
+      onSelected: (value) {
+        // Add your menu button logic here
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: _searchBar(),
+        actions: [
+          _menu(),
+        ],
         // Add any other app bar customization here
       ),
       body: Obx(
