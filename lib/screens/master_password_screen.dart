@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/config/version.dart';
 import 'package:paranoid_password_manager/screens/loading_screen.dart';
 import '../components/text_edit.dart';
 import '../config/store.dart';
@@ -74,6 +75,11 @@ class MasterPasswordScreen extends StatelessWidget {
                   },
                 ),
                 _biometricButton(),
+                const SizedBox(height: 50),
+                const Text(
+                  APP_VERSION,
+                  style: TextStyle(fontSize: 12),
+                ),
               ],
             ),
           ),

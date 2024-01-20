@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../components/text_edit.dart';
 import '../config/store.dart';
+import '../config/version.dart';
 import 'home.dart';
 
 class CreateMasterPassword extends StatelessWidget {
@@ -62,6 +63,11 @@ class CreateMasterPassword extends StatelessWidget {
                     appStore.getVault().saveMeta();
                     Get.off(() => HomeScreen());
                   },
+                ),
+                const SizedBox(height: 50),
+                const Text(
+                  APP_VERSION,
+                  style: TextStyle(fontSize: 12),
                 ),
               ],
             ),
