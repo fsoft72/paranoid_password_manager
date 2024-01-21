@@ -50,3 +50,7 @@ String decryptString(String source, String masterPassword) {
 
   return decrypted;
 }
+
+String toMD5(String source) {
+  return md5.convert(utf8.encode(source)).toString();
+}

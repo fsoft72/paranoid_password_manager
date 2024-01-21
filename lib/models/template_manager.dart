@@ -108,8 +108,6 @@ class TemplateManager {
   Future<bool> save(bool force) async {
     final directory = appStore.appDirectory.value;
 
-    print("=== TEMPLATE SAVE: $isDirty $force -> (${!isDirty && !force})");
-
     if (!isDirty && !force) return true;
 
     String json = jsonEncode({

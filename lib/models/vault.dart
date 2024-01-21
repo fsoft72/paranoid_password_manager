@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
@@ -7,6 +8,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:paranoid_password_manager/config/env.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/config/version.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'form_template.dart';
@@ -14,6 +16,9 @@ import 'template_manager.dart';
 
 import 'vault_entry.dart';
 import '../utils.dart';
+
+// ignore: constant_identifier_names
+const SAVE_FORMAT = 1;
 
 class Vault {
   final RxList<VaultEntry> _entries = <VaultEntry>[].obs;
@@ -85,37 +90,54 @@ class Vault {
     String json = await file.readAsString();
     Map<String, dynamic> map = jsonDecode(json);
 
-    // check if map['dt'] exists and is not null or empty
-    if (map['dt'] == null || map['dt'].isEmpty) {
-      return false;
-    }
-
     // check if map['enc'] exists and is not null or empty
     if (map['enc'] == null || map['enc'].isEmpty) {
       return false;
     }
 
-    // try to encrypt dt and compare it with enc
-    final enc2 = encryptString(map['dt'], appStore.getPassword());
+    // convert dt in List<int>
+    final dtInt = map['dt'];
+    final enc = mkEncCheck(dtInt);
 
-    if (enc2 != map['enc']) {
+    if (enc != map['enc']) {
       return false;
     }
 
     return true;
   }
 
+  String getPartialPassword(String dt) {
+    String pwd = appStore.getPassword().substring(0, min(4, appStore.getPassword().length));
+    // Convert pwd in md5
+    String pwdMD5 = toMD5(pwd);
+    // add dt to pwdMD5
+    String pwdMD5dt = pwdMD5 + dt;
+    // Convert pwdMD5dt in md5
+    String randomized = toMD5(pwdMD5dt);
+
+    // Get the first 16 chars
+    return randomized.substring(0, 16);
+  }
+
+  String mkEncCheck(dtInt) {
+    final dt = dtInt.toString();
+    final dtMD5 = md5.convert(utf8.encode(dt)).toString();
+    final enc = encryptString(dtMD5, getPartialPassword(dt));
+
+    return enc;
+  }
+
   Future<bool> saveMeta() async {
     final directory = appStore.appDirectory.value;
     // Get the DateTime.now() in milliseconds as a string
-    final dt = DateTime.now().millisecondsSinceEpoch.toString();
-    final dtMD5 = md5.convert(utf8.encode(dt)).hashCode.toString();
-    final enc = encryptString(dtMD5, appStore.getPassword());
+    final dtInt = DateTime.now().millisecondsSinceEpoch;
+    final enc = mkEncCheck(dtInt);
 
     final json = jsonEncode({
-      "version": DateTime.now().millisecondsSinceEpoch,
-      "dt": dtMD5,
+      "version": APP_VERSION,
+      "dt": dtInt,
       "enc": enc,
+      "format": SAVE_FORMAT,
     });
 
     await createVaultDir();
