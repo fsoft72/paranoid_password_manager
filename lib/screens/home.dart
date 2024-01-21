@@ -1,5 +1,6 @@
 // ignore_for_file: must_be_immutable
 
+import 'package:upgrader/upgrader.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../config/store.dart';
@@ -122,28 +123,30 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: _searchBar(),
-        actions: [
-          _menu(),
-        ],
-        // Add any other app bar customization here
-      ),
-      body: Obx(
-        () => ListView.builder(
-          itemCount: entries.length,
-          itemBuilder: (context, index) {
-            return ListTile(
-              title: Text(entries[index].title),
-              onTap: () {
-                Get.to(() => EntryViewScreen(vaultEntry: entries[index]));
-              },
-            );
-          },
+    return UpgradeAlert(
+      child: Scaffold(
+        appBar: AppBar(
+          title: _searchBar(),
+          actions: [
+            _menu(),
+          ],
+          // Add any other app bar customization here
         ),
+        body: Obx(
+          () => ListView.builder(
+            itemCount: entries.length,
+            itemBuilder: (context, index) {
+              return ListTile(
+                title: Text(entries[index].title),
+                onTap: () {
+                  Get.to(() => EntryViewScreen(vaultEntry: entries[index]));
+                },
+              );
+            },
+          ),
+        ),
+        bottomNavigationBar: _bottom(),
       ),
-      bottomNavigationBar: _bottom(),
     );
   }
 }
