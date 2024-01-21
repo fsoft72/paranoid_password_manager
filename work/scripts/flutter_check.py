@@ -170,6 +170,13 @@ if app_info["package"] not in build_gradle:
     )
     exit(1)
 
+# Check if build.gradle has a real number in versionCode
+if "flutterVersionCode.toInteger()" in build_gradle:
+    print("Error: versionCode must be a real number in android/app/build.gradle")
+    print(
+        "       check: android/app/build.gradle  - change flutterVersionCode.toInteger() to a real number"
+    )
+    exit(1)
 
 # Check the app name also in ios/Runner.xcodeproj/project.pbxproj
 
