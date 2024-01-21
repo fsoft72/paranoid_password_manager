@@ -17,7 +17,8 @@ class ConfigurationController extends GetxController {
 
     if (passwordController1.text == passwordController2.text) {
       final vault = appStore.getVault();
-      appStore.setPassword(passwordController1.text);
+
+      appStore.setMasterPassword(passwordController1.text);
       await vault.saveMeta();
       await vault.entriesSave(true);
       // Save the password here

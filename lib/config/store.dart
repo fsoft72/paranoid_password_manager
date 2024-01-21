@@ -76,7 +76,7 @@ class AppStore extends GetxController {
   }
 
   void setMasterPassword(String value) async {
-    password.value = value;
+    setPassword(value);
     if (enableBiometric.value) {
       await secureStorage.write(key: 'masterPassword', value: value);
     }
