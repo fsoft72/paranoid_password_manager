@@ -3,7 +3,9 @@
 import 'package:upgrader/upgrader.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../config/store.dart';
+import '../config/version.dart';
 import '../models/vault.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
@@ -94,6 +96,45 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  void showAbout() {
+    showAboutDialog(
+      context: Get.context!,
+      applicationName: 'Paranoid Password Manager',
+      applicationVersion: APP_VERSION,
+      applicationIcon: const Icon(Icons.security),
+      children: [
+        const Text('Paranoid Password Manager is a password manager.'),
+        const Text('Developed by Fabio Rotondo - OS3 srl.'),
+        const Text(''),
+        GestureDetector(
+          onTap: () {
+            launchUrl(Uri.parse("https://www.paranoidpasswordmanager.com"));
+          },
+          child: const Text(
+            'Official website',
+            style: TextStyle(
+              color: Colors.blue,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+        ),
+        const Text(''),
+        GestureDetector(
+          onTap: () {
+            launchUrl(Uri.parse("https://www.os3.it"));
+          },
+          child: const Text(
+            'OS3 official website',
+            style: TextStyle(
+              color: Colors.blue,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _menu() {
     return PopupMenuButton(
       itemBuilder: (BuildContext context) => [
@@ -109,10 +150,11 @@ class HomeScreen extends StatelessWidget {
             onTap: () {
               appStore.getVault().backupExport();
             }),
-        const PopupMenuItem(
+        PopupMenuItem(
           value: 3,
-          child: Text('Option 3'),
-        ),
+          onTap: showAbout,
+          child: const Text('About'),
+        )
       ],
       icon: const Icon(Icons.more_vert),
       onSelected: (value) {
