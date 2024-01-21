@@ -10,17 +10,18 @@ class ConfigurationController extends GetxController {
   final TextEditingController passwordController1 = TextEditingController();
   final TextEditingController passwordController2 = TextEditingController();
 
-  void savePassword() {
+  void savePassword() async {
     if (passwordController1.text.isEmpty || passwordController2.text.isEmpty) {
       return;
     }
 
     if (passwordController1.text == passwordController2.text) {
+      final vault = appStore.getVault();
       appStore.setPassword(passwordController1.text);
+      await vault.saveMeta();
+      await vault.entriesSave(true);
       // Save the password here
       Get.snackbar('Success', 'Password saved successfully');
-
-      Get.off(() => HomeScreen());
     } else {
       Get.snackbar('Error', 'Passwords do not match');
     }
@@ -85,6 +86,20 @@ class ConfigurationScreen extends StatelessWidget {
           ),
           const SizedBox(height: 20.0),
           _biometrics(),
+          const SizedBox(height: 10.0),
+          ElevatedButton(
+            onPressed: () {
+              controller.savePassword();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+            ),
+            child: const Text(
+              'Set new Master Password',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+          const SizedBox(height: 20.0),
           const Text(
             'The password is not stored anywhere, please be careful!',
             style: TextStyle(color: Colors.red),
@@ -140,14 +155,6 @@ class ConfigurationScreen extends StatelessWidget {
       builder: (controller) => Scaffold(
         appBar: AppBar(
           title: const Text('Configuration'),
-          /*
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.check),
-              onPressed: controller.savePassword,
-            ),
-          ],
-					*/
         ),
         body: ListView(
           padding: const EdgeInsets.all(16.0),
