@@ -149,6 +149,34 @@ class Vault {
     return true;
   }
 
+  String enc3(String source, String masterPassword) {
+    // Convert masterPassword in md5
+    String mp = toMD5(masterPassword);
+    // split mp in 3 parts
+    List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
+
+    // encode the source with the 3 parts
+    String enc = encryptString(source, parts[0]);
+    enc = encryptString(enc, parts[1]);
+    enc = encryptString(enc, parts[2]);
+
+    return enc;
+  }
+
+  String dec3(String source, String masterPassword) {
+    // Convert masterPassword in md5
+    String mp = toMD5(masterPassword);
+    // split mp in 3 parts
+    List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
+
+    // decode the source with the 3 parts
+    String dec = decryptString(source, parts[2]);
+    dec = decryptString(dec, parts[1]);
+    dec = decryptString(dec, parts[0]);
+
+    return dec;
+  }
+
   Future<bool> entriesSave(bool force) async {
     final directory = appStore.appDirectory.value;
     String json = entriesToJSON();
@@ -162,7 +190,7 @@ class Vault {
 
     // Save the entries in an encrypted file
     final encFile = File('${directory.path}/Paranoid/vault.enc.tmp');
-    final encJSON = encryptString(json, appStore.getPassword());
+    final encJSON = enc3(json, appStore.getPassword());
     await encFile.writeAsString(encJSON);
     await encFile.rename('${directory.path}/Paranoid/vault.enc');
 
@@ -282,7 +310,7 @@ class Vault {
     if (!await encFile.exists()) return false;
 
     String encJSON = await encFile.readAsString();
-    String json = decryptString(encJSON, appStore.getPassword());
+    String json = dec3(encJSON, appStore.getPassword());
     entriesFromJSON(json);
 
     return true;
