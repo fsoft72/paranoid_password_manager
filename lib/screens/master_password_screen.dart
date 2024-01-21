@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/version.dart';
 import 'package:paranoid_password_manager/screens/loading_screen.dart';
@@ -38,6 +39,11 @@ class MasterPasswordScreen extends StatelessWidget {
     ]);
   }
 
+  void login(String pwd) {
+    appStore.setPassword(pwd);
+    Get.off(() => const LoadingScreen());
+  }
+
   @override
   Widget build(BuildContext context) {
     RxString password = "".obs;
@@ -58,20 +64,27 @@ class MasterPasswordScreen extends StatelessWidget {
                   style: TextStyle(fontSize: 24),
                 ),
                 const SizedBox(height: 50),
-                TextEdit(
-                  value: "",
-                  obscureText: true,
-                  onChanged: (value) {
-                    password.value = value;
+                RawKeyboardListener(
+                  focusNode: FocusNode(),
+                  onKey: (RawKeyEvent event) {
+                    if (event is RawKeyDownEvent && event.logicalKey == LogicalKeyboardKey.enter) {
+                      login(password.value);
+                    }
                   },
+                  child: TextEdit(
+                    value: "",
+                    obscureText: true,
+                    onChanged: (value) {
+                      password.value = value;
+                    },
+                  ),
                 ),
                 const SizedBox(height: 50),
                 ElevatedButton(
                   child: const Text('Submit'),
                   onPressed: () {
                     // Handle password submission
-                    appStore.setPassword(password.value);
-                    Get.off(() => const LoadingScreen());
+                    login(password.value);
                   },
                 ),
                 _biometricButton(),
