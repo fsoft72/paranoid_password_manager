@@ -7,7 +7,7 @@ import '../config/store.dart';
 
 class BiometricEnable extends StatelessWidget {
   RxBool enableBiometric = appStore.enableBiometric;
-  final silent;
+  final bool silent;
 
   BiometricEnable({super.key, required this.silent});
 

@@ -1,3 +1,5 @@
+// ignore_for_file: must_be_immutable
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -7,12 +9,14 @@ class TextEdit extends StatelessWidget {
   late final TextEditingController textEditingController;
   late final Function(String)? onChanged;
   late final bool obscureText;
+  late String placeholder;
 
   TextEdit({
     Key? key,
     required String value,
     this.obscureText = false,
     this.onChanged,
+    this.placeholder = "",
   }) : super(key: key) {
     text.value = value;
     showPassword.value = !obscureText;
@@ -34,6 +38,7 @@ class TextEdit extends StatelessWidget {
             () => TextField(
               controller: textEditingController,
               obscureText: !showPassword.value,
+              decoration: InputDecoration(hintText: placeholder),
               style: const TextStyle(
                 fontSize: 14,
               ),

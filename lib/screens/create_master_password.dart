@@ -27,12 +27,13 @@ class CreateMasterPassword extends StatelessWidget {
               children: [
                 const Text(
                   'Create a master password',
-                  style: TextStyle(fontSize: 24),
+                  style: TextStyle(fontSize: 20),
                 ),
                 const SizedBox(height: 20),
                 TextEdit(
                   value: "",
                   obscureText: true,
+                  placeholder: "Your password",
                   onChanged: (value) {
                     password1.value = value;
                   },
@@ -40,10 +41,16 @@ class CreateMasterPassword extends StatelessWidget {
                 const SizedBox(height: 40),
                 TextEdit(
                   value: "",
+                  placeholder: "Confirm password",
                   obscureText: true,
                   onChanged: (value) {
                     password2.value = value;
                   },
+                ),
+                const SizedBox(height: 30),
+                const Text(
+                  'The password is not stored anywhere, please be careful!',
+                  style: TextStyle(color: Colors.red, fontSize: 12),
                 ),
                 const SizedBox(height: 30),
                 BiometricEnable(silent: true),
