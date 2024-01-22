@@ -10,6 +10,7 @@ import '../models/vault.dart';
 
 const SETTING_SAVE_JSON = "saveJSON";
 const SETTING_ENABLE_BIOMETRIC = "enableBiometric";
+const SETTING_MASTER_PASSWORD = "masterPassword";
 
 class AppStore extends GetxController {
   // Define your global state variables here
@@ -59,10 +60,10 @@ class AppStore extends GetxController {
     secureStorage.write(key: SETTING_SAVE_JSON, value: value.toString());
   }
 
-  void setEnableBiometric(bool value) {
+  void setEnableBiometric(bool value) async {
     enableBiometric.value = value;
 
-    secureStorage.write(key: SETTING_ENABLE_BIOMETRIC, value: value.toString());
+    await secureStorage.write(key: SETTING_ENABLE_BIOMETRIC, value: value.toString());
 
     if (value == false) {
       deleteMasterPassword();
@@ -72,18 +73,18 @@ class AppStore extends GetxController {
   }
 
   void getMasterPassword() async {
-    password.value = await secureStorage.read(key: 'masterPassword') ?? "";
+    password.value = await secureStorage.read(key: SETTING_MASTER_PASSWORD) ?? "";
   }
 
   void setMasterPassword(String value) async {
     setPassword(value);
     if (enableBiometric.value) {
-      await secureStorage.write(key: 'masterPassword', value: value);
+      await secureStorage.write(key: SETTING_MASTER_PASSWORD, value: value);
     }
   }
 
   Future<bool> checkIsMasterPasswordSaved() async {
-    final p = await secureStorage.read(key: 'masterPassword');
+    final p = await secureStorage.read(key: SETTING_MASTER_PASSWORD);
 
     if (p != null && p.isNotEmpty) return true;
 
@@ -91,7 +92,7 @@ class AppStore extends GetxController {
   }
 
   void deleteMasterPassword() async {
-    await secureStorage.delete(key: 'masterPassword');
+    await secureStorage.delete(key: SETTING_MASTER_PASSWORD);
   }
 
   void setPassword(String password) {
