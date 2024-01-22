@@ -69,7 +69,7 @@ class CreateMasterPassword extends StatelessWidget {
                     }
 
                     // Handle password submission
-                    appStore.setPassword(password1.value);
+                    appStore.setMasterPassword(password1.value);
                     appStore.getVault().saveMeta();
                     Get.off(() => HomeScreen());
                   },
