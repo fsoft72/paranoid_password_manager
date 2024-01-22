@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 
-import 'home.dart';
+import '../components/biometric_enable.dart';
 
 class ConfigurationController extends GetxController {
   final TextEditingController passwordController1 = TextEditingController();
@@ -32,31 +32,8 @@ class ConfigurationController extends GetxController {
 class ConfigurationScreen extends StatelessWidget {
   ConfigurationScreen({super.key});
   RxBool saveJSON = appStore.saveJSON;
-  RxBool enableBiometric = appStore.enableBiometric;
 
   Widget _masterPassword(ConfigurationController controller) {
-    Widget _biometrics() {
-      if (appStore.supportsBiometric.value == false) {
-        return const Text('Biometric authentication is not supported on this device');
-      }
-
-      return Row(
-        children: [
-          Obx(
-            () => Switch(
-              value: enableBiometric.value,
-              onChanged: (value) {
-                enableBiometric.value = value;
-                appStore.setEnableBiometric(value);
-              },
-            ),
-          ),
-          const SizedBox(width: 5.0),
-          const Text("Enable biometric authentication"),
-        ],
-      );
-    }
-
     return Container(
       padding: const EdgeInsets.all(10.0),
       decoration: BoxDecoration(
@@ -86,7 +63,8 @@ class ConfigurationScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20.0),
-          _biometrics(),
+          // _biometrics(),
+          BiometricEnable(silent: false),
           const SizedBox(height: 10.0),
           ElevatedButton(
             onPressed: () {

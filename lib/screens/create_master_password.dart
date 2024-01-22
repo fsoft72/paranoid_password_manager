@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/components/biometric_enable.dart';
 import '../components/text_edit.dart';
 import '../config/store.dart';
 import '../config/version.dart';
@@ -44,6 +45,8 @@ class CreateMasterPassword extends StatelessWidget {
                     password2.value = value;
                   },
                 ),
+                const SizedBox(height: 30),
+                BiometricEnable(silent: true),
                 const SizedBox(height: 50),
                 ElevatedButton(
                   child: const Text('Submit'),
