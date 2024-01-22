@@ -33,6 +33,27 @@ class ConfigurationScreen extends StatelessWidget {
   ConfigurationScreen({super.key});
   RxBool saveJSON = appStore.saveJSON;
 
+  Widget _settings() {
+    return Container(
+      padding: const EdgeInsets.all(10.0),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.grey),
+        borderRadius: BorderRadius.circular(5.0),
+      ),
+      child: Column(
+        children: <Widget>[
+          const Text(
+            'Settings',
+            style: TextStyle(fontSize: 20.0, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10.0),
+          BiometricEnable(silent: false),
+          const SizedBox(height: 10.0),
+        ],
+      ),
+    );
+  }
+
   Widget _masterPassword(ConfigurationController controller) {
     return Container(
       padding: const EdgeInsets.all(10.0),
@@ -62,9 +83,6 @@ class ConfigurationScreen extends StatelessWidget {
               labelText: 'Confirm password',
             ),
           ),
-          const SizedBox(height: 20.0),
-          // _biometrics(),
-          BiometricEnable(silent: false),
           const SizedBox(height: 10.0),
           ElevatedButton(
             onPressed: () {
@@ -138,6 +156,8 @@ class ConfigurationScreen extends StatelessWidget {
         body: ListView(
           padding: const EdgeInsets.all(16.0),
           children: [
+            _settings(),
+            const SizedBox(height: 10.0),
             _masterPassword(controller),
             const SizedBox(height: 10.0),
             _miscSettings(),
