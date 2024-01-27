@@ -80,19 +80,21 @@ class EntryEditScreen extends StatelessWidget {
         ),
         actions: [
           ElevatedButton(
-            onPressed: () {
-              saveData();
-            },
-            child: const Text('Save'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.edit),
+            // icon: const Icon(Icons.edit),
             onPressed: () {
               // use GetX to navigate to TemplateEditScreen and pass the template object
               Get.to(() => TemplateEditScreen(template: template));
             },
+            child: const Text('Template'),
           ),
-          _menu(),
+          IconButton(
+            icon: const Icon(Icons.check),
+            onPressed: () {
+              saveData();
+            },
+            // child: const Text('Save'),
+          ),
+          // _menu(),
         ],
       ),
       body: Column(

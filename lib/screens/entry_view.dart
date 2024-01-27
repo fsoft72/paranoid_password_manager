@@ -111,7 +111,7 @@ class EntryViewScreen extends StatelessWidget {
               Get.to(() => EntryEditScreen(vaultEntry: vaultEntry));
             },
           ),
-          _menu(),
+          // _menu(),
         ],
       ),
       body: Column(
