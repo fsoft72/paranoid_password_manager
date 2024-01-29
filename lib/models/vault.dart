@@ -48,6 +48,14 @@ class Vault {
     saveVault();
   }
 
+  Future<bool> delEntry(VaultEntry entry) async {
+    _entries.removeWhere((element) => element.id == entry.id);
+
+    saveVault();
+
+    return true;
+  }
+
   RxList<VaultEntry> search(String query) {
     RxList<VaultEntry> result = <VaultEntry>[].obs;
     for (var entry in _entries) {
