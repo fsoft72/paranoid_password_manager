@@ -103,12 +103,12 @@ class HomeScreen extends StatelessWidget {
       applicationVersion: APP_VERSION,
       applicationIcon: const Icon(Icons.security),
       children: [
-        const Text('Paranoid Password Manager is a password manager.'),
+        const Text('The super secure password manager.'),
         const Text('Developed by Fabio Rotondo - OS3 srl.'),
         const Text(''),
         GestureDetector(
           onTap: () {
-            launchUrl(Uri.parse("https://www.paranoidpasswordmanager.com"));
+            launchUrl(Uri.parse("https://paranoidpm.os3sites.com"));
           },
           child: const Text(
             'Official website',
