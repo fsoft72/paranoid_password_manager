@@ -3,16 +3,38 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/config/store.dart';
+import 'package:paranoid_password_manager/liwe3/dialog.dart';
 import 'package:paranoid_password_manager/screens/template_edit.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
 import 'entry_edit.dart';
+import 'home.dart';
 
 class EntryViewScreen extends StatelessWidget {
   final VaultEntry vaultEntry;
 
   const EntryViewScreen({super.key, required this.vaultEntry});
+
+  void deleteRecord() {
+    // Open a dialog to confirm deletion
+    void ok() async {
+      final vault = appStore.getVault();
+
+      await vault.delEntry(vaultEntry);
+      Get.off(HomeScreen());
+    }
+
+    void cancel() {
+      print("Cancel");
+    }
+
+    confirmDialog(
+      confirm: ok,
+      cancel: cancel,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -21,10 +43,17 @@ class EntryViewScreen extends StatelessWidget {
     Widget _menu() {
       return PopupMenuButton(
         itemBuilder: (BuildContext context) => [
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 1,
-            child: Text('Option 1'),
+            onTap: () => Get.to(() => TemplateEditScreen(template: template)),
+            child: const Text('Edit Template'),
           ),
+          PopupMenuItem(
+            value: 2,
+            onTap: deleteRecord,
+            child: const Text('Delete Record'),
+          ),
+          /*
           const PopupMenuItem(
             value: 2,
             child: Text('Option 2'),
@@ -33,6 +62,7 @@ class EntryViewScreen extends StatelessWidget {
             value: 3,
             child: Text('Option 3'),
           ),
+					*/
         ],
         icon: const Icon(Icons.more_vert),
         onSelected: (value) {
@@ -97,13 +127,6 @@ class EntryViewScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(vaultEntry.title),
         actions: [
-          ElevatedButton(
-            onPressed: () {
-              // use GetX to navigate to TemplateEditScreen and pass the template object
-              Get.to(() => TemplateEditScreen(template: template));
-            },
-            child: const Text('Template'),
-          ),
           IconButton(
             icon: const Icon(Icons.edit),
             onPressed: () {
@@ -111,7 +134,7 @@ class EntryViewScreen extends StatelessWidget {
               Get.to(() => EntryEditScreen(vaultEntry: vaultEntry));
             },
           ),
-          // _menu(),
+          _menu(),
         ],
       ),
       body: Column(
