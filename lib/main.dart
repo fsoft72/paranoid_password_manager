@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_fgbg/flutter_fgbg.dart';
 import 'package:get/get.dart';
+import 'liwe3/utils.dart';
 import 'screens/create_master_password.dart';
 import 'models/vault.dart';
 import 'config/store.dart';
@@ -32,6 +33,8 @@ class MyApp extends StatelessWidget {
           return FGBGNotifier(
             onEvent: (event) {
               String evt = event.toString();
+
+              zprint('=== Event: $evt');
 
               if (evt == 'FGBGType.foreground') {
                 appStore.stopTimer();
