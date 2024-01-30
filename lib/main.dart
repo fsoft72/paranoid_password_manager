@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_fgbg/flutter_fgbg.dart';
 import 'package:get/get.dart';
-import 'package:paranoid_password_manager/screens/create_master_password.dart';
+import 'screens/create_master_password.dart';
 import 'models/vault.dart';
 import 'config/store.dart';
 import 'screens/master_password_screen.dart';
@@ -28,14 +29,25 @@ class MyApp extends StatelessWidget {
         } else {
           vault.vaultExists();
 
-          return GetMaterialApp(
-            title: 'Paranoid Password Manager',
-            theme: ThemeData.dark(
-              useMaterial3: true,
+          return FGBGNotifier(
+            onEvent: (event) {
+              String evt = event.toString();
+
+              if (evt == 'FGBGType.foreground') {
+                appStore.stopTimer();
+              } else if (evt == 'FGBGType.background') {
+                appStore.startTimer();
+              }
+            },
+            child: GetMaterialApp(
+              title: 'Paranoid Password Manager',
+              theme: ThemeData.dark(
+                useMaterial3: true,
+              ),
+              home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
+              // home: TemplateEditScreen(template: appStore.getVault().templates[0]),
+              debugShowCheckedModeBanner: false,
             ),
-            home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
-            // home: TemplateEditScreen(template: appStore.getVault().templates[0]),
-            debugShowCheckedModeBanner: false,
           );
         }
       },

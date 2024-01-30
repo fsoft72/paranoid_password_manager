@@ -49,6 +49,36 @@ class ConfigurationScreen extends StatelessWidget {
           const SizedBox(height: 10.0),
           BiometricEnable(silent: false),
           const SizedBox(height: 10.0),
+          const Text(
+            'Inactivity Timeout',
+            style: TextStyle(fontSize: 16.0, fontWeight: FontWeight.bold),
+          ),
+          const Text(
+            'The app will lock after this many minutes of inactivity, 0 to disable',
+            style: TextStyle(fontSize: 12.0),
+          ),
+          const SizedBox(height: 10.0),
+          Row(
+            children: [
+              Expanded(
+                child: Obx(
+                  () => Slider(
+                    value: appStore.inactivityTimeout.value.toDouble(),
+                    min: 0,
+                    max: 60,
+                    divisions: 59,
+                    label: appStore.inactivityTimeout.value.toString(),
+                    onChanged: (double value) {
+                      appStore.setInactivityTimeout(value.toInt());
+                    },
+                  ),
+                ),
+              ),
+              Obx(
+                () => Text(appStore.inactivityTimeout.value.toString()),
+              ),
+            ],
+          ),
         ],
       ),
     );
