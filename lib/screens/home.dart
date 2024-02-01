@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../config/store.dart';
 import '../config/version.dart';
+import '../liwe3/utils.dart';
 import '../models/vault.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
@@ -25,9 +26,9 @@ class HomeScreen extends StatelessWidget {
     List<VaultEntry> entr = [];
 
     if (searchQuery.value == '') {
-      entr = vault.entries;
+      entr = [...vault.entries];
     } else {
-      entr = vault.search(searchQuery.value);
+      entr = [...vault.search(searchQuery.value)];
     }
 
     entr.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
@@ -182,16 +183,31 @@ class HomeScreen extends StatelessWidget {
           ],
           // Add any other app bar customization here
         ),
-        body: ListView.builder(
-          itemCount: entries.length,
-          itemBuilder: (context, index) {
-            return ListTile(
-              title: Text(entries[index].title),
-              onTap: () {
-                Get.to(() => EntryViewScreen(vaultEntry: entries[index]));
-              },
-            );
-          },
+        body: Obx(
+          () => ListView.builder(
+            itemCount: entries.length,
+            itemBuilder: (context, index) {
+              return Dismissible(
+                key: Key(entries[index].title),
+                direction: DismissDirection.endToStart,
+                onDismissed: (direction) {
+                  vault.delEntry(entries[index]);
+                },
+                background: Container(
+                  alignment: Alignment.centerRight,
+                  padding: const EdgeInsets.only(right: 20.0),
+                  color: Colors.red,
+                  child: const Icon(Icons.delete, color: Colors.white),
+                ),
+                child: ListTile(
+                  title: Text(entries[index].title),
+                  onTap: () {
+                    Get.to(() => EntryViewScreen(vaultEntry: entries[index]));
+                  },
+                ),
+              );
+            },
+          ),
         ),
         bottomNavigationBar: _bottom(),
       ),
