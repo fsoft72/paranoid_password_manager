@@ -11,10 +11,11 @@ from PIL import Image
 
 # Create the list of images to process
 
-images = os.listdir("work/gfx/ios/6_7")
+images = os.listdir("work/gfx/ios/screens")
 
 # List of target directories and resolutions
 targets = {
+    "6_7": (1290, 2796),
     "6_5": (1242, 2688),
     "5_5": (1242, 2208),
 }
@@ -35,7 +36,7 @@ for target, size in targets.items():
 
         # Open the image
 
-        im = Image.open(f"work/gfx/ios/6_7/{image}")
+        im = Image.open(f"work/gfx/ios/screens/{image}")
 
         # Resize the image
 
