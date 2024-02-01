@@ -19,12 +19,20 @@ class HomeScreen extends StatelessWidget {
 
   Vault get vault => appStore.getVault();
   RxString searchQuery = ''.obs;
-  RxList<VaultEntry> get entries {
+  // RxList<VaultEntry> get entries {
+  List<VaultEntry> get entries {
+    // Create a VaultEntry list
+    List<VaultEntry> entr = [];
+
     if (searchQuery.value == '') {
-      return vault.entries;
+      entr = vault.entries;
     } else {
-      return vault.search(searchQuery.value);
+      entr = vault.search(searchQuery.value);
     }
+
+    entr.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+
+    return entr;
   }
 
   List<FormTemplate> get templates => vault.templates;
@@ -174,18 +182,16 @@ class HomeScreen extends StatelessWidget {
           ],
           // Add any other app bar customization here
         ),
-        body: Obx(
-          () => ListView.builder(
-            itemCount: entries.length,
-            itemBuilder: (context, index) {
-              return ListTile(
-                title: Text(entries[index].title),
-                onTap: () {
-                  Get.to(() => EntryViewScreen(vaultEntry: entries[index]));
-                },
-              );
-            },
-          ),
+        body: ListView.builder(
+          itemCount: entries.length,
+          itemBuilder: (context, index) {
+            return ListTile(
+              title: Text(entries[index].title),
+              onTap: () {
+                Get.to(() => EntryViewScreen(vaultEntry: entries[index]));
+              },
+            );
+          },
         ),
         bottomNavigationBar: _bottom(),
       ),
