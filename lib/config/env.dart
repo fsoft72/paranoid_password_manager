@@ -1,1 +1,1 @@
-env.dart.prod
+env.dart.dev
