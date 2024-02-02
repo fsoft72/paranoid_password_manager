@@ -148,6 +148,7 @@ class AppStore extends GetxController {
     stopTimer();
     zprint("=== Inactivity timer started - minutes: ${inactivityTimeout.value}");
     _inactivityTimer = Timer(Duration(minutes: inactivityTimeout.value), inactivity);
+    // _inactivityTimer = Timer(Duration(seconds: inactivityTimeout.value), inactivity);
   }
 
   void stopTimer() {

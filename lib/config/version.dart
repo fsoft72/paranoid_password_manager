@@ -1,3 +1,3 @@
 // ignore_for_file: constant_identifier_names
 
-const String APP_VERSION = '1.2.1';
+const String APP_VERSION = '1.2.2';
