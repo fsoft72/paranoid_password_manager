@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_fgbg/flutter_fgbg.dart';
 import 'package:get/get.dart';
 import 'liwe3/utils.dart';
 import 'screens/create_master_password.dart';
@@ -32,7 +31,9 @@ class MyApp extends StatelessWidget with WidgetsBindingObserver {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
       appStore.stopTimer();
-    } else if (state == AppLifecycleState.paused) {
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.inactive) {
       appStore.startTimer();
     }
   }
