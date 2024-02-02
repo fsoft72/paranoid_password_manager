@@ -54,30 +54,23 @@ class ConfigurationScreen extends StatelessWidget {
             style: TextStyle(fontSize: 16.0, fontWeight: FontWeight.bold),
           ),
           const Text(
-            'The app will lock after this many minutes of inactivity, 0 to disable',
+            'The app will lock after this many minutes of inactivity',
             style: TextStyle(fontSize: 12.0),
           ),
           const SizedBox(height: 10.0),
-          Row(
-            children: [
-              Expanded(
-                child: Obx(
-                  () => Slider(
-                    value: appStore.inactivityTimeout.value.toDouble(),
-                    min: 0,
-                    max: 60,
-                    divisions: 59,
-                    label: appStore.inactivityTimeout.value.toString(),
-                    onChanged: (double value) {
-                      appStore.setInactivityTimeout(value.toInt());
-                    },
-                  ),
-                ),
-              ),
-              Obx(
-                () => Text(appStore.inactivityTimeout.value.toString()),
-              ),
-            ],
+          Obx(
+            () => DropdownButton<int>(
+              value: appStore.inactivityTimeout.value,
+              items: <int>[0, 5, 10, 15, 30, 60].map<DropdownMenuItem<int>>((int value) {
+                return DropdownMenuItem<int>(
+                  value: value,
+                  child: Text(value == 0 ? 'Disabled' : '$value min'),
+                );
+              }).toList(),
+              onChanged: (int? newValue) {
+                appStore.setInactivityTimeout(newValue!);
+              },
+            ),
           ),
         ],
       ),
