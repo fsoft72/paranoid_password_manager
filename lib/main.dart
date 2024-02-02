@@ -8,11 +8,34 @@ import 'config/store.dart';
 import 'screens/master_password_screen.dart';
 
 void main() {
-  runApp(const MyApp());
+  WidgetsFlutterBinding.ensureInitialized();
+
+  runApp(MyApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class MyApp extends StatelessWidget with WidgetsBindingObserver {
+  MyApp({super.key}) {
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+/*
+  @override
+  void dispose() {
+    WidgetsBinding.instance?.removeObserver(this);
+    super.dispose();
+  }
+	*/
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    zprint('=== STATE: $state');
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      appStore.stopTimer();
+    } else if (state == AppLifecycleState.paused) {
+      appStore.startTimer();
+    }
+  }
 
   // This widget is the root of your application.
   @override
@@ -30,27 +53,14 @@ class MyApp extends StatelessWidget {
         } else {
           vault.vaultExists();
 
-          return FGBGNotifier(
-            onEvent: (event) {
-              String evt = event.toString();
-
-              zprint('=== Event: $evt');
-
-              if (evt == 'FGBGType.foreground') {
-                appStore.stopTimer();
-              } else if (evt == 'FGBGType.background') {
-                appStore.startTimer();
-              }
-            },
-            child: GetMaterialApp(
-              title: 'Paranoid Password Manager',
-              theme: ThemeData.dark(
-                useMaterial3: true,
-              ),
-              home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
-              // home: TemplateEditScreen(template: appStore.getVault().templates[0]),
-              debugShowCheckedModeBanner: false,
+          return GetMaterialApp(
+            title: 'Paranoid Password Manager',
+            theme: ThemeData.dark(
+              useMaterial3: true,
             ),
+            home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
+            // home: TemplateEditScreen(template: appStore.getVault().templates[0]),
+            debugShowCheckedModeBanner: false,
           );
         }
       },
