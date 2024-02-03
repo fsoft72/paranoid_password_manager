@@ -156,8 +156,8 @@ class HomeScreen extends StatelessWidget {
         PopupMenuItem(
             value: 2,
             child: const Text('Export backup'),
-            onTap: () {
-              appStore.getVault().backupExport();
+            onTap: () async {
+              await appStore.getVault().backupExport();
             }),
         PopupMenuItem(
           value: 3,
