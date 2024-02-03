@@ -32,3 +32,28 @@ void confirmDialog({
     ),
   );
 }
+
+void alertDialog({
+  String title = 'Alert',
+  String content = 'Alert message',
+  Function? confirm,
+}) {
+  Get.dialog(
+    AlertDialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(5), // Adjust border radius here
+      ),
+      title: Text(title),
+      content: Text(content),
+      actions: [
+        TextButton(
+          child: const Text('OK', style: TextStyle(color: Colors.white)),
+          onPressed: () {
+            Get.back();
+            if (confirm != null) confirm();
+          },
+        ),
+      ],
+    ),
+  );
+}
