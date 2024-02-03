@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 import 'package:paranoid_password_manager/liwe3/dialog.dart';
 import 'package:paranoid_password_manager/screens/template_edit.dart';
+import '../liwe3/utils.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
@@ -27,7 +28,7 @@ class EntryViewScreen extends StatelessWidget {
     }
 
     void cancel() {
-      print("Cancel");
+      zprint("Cancel");
     }
 
     confirmDialog(

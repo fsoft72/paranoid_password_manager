@@ -11,7 +11,6 @@ import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/version.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../liwe3/utils.dart';
 import 'form_template.dart';
 import 'template_manager.dart';
 

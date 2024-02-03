@@ -26,6 +26,7 @@ class EntryEditScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     FormTemplate template = vaultEntry.form;
 
+    /*
     Widget _menu() {
       return PopupMenuButton(
         itemBuilder: (BuildContext context) => [
@@ -48,6 +49,7 @@ class EntryEditScreen extends StatelessWidget {
         },
       );
     }
+		*/
 
     Widget _buildField(FieldDescription field, String value) {
       return Column(
