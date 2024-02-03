@@ -5,12 +5,15 @@ import 'dart:math';
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:paranoid_password_manager/config/env.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/version.dart';
+import 'package:paranoid_password_manager/liwe3/dialog.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../liwe3/utils.dart';
 import 'form_template.dart';
 import 'template_manager.dart';
 
@@ -245,12 +248,22 @@ class Vault {
   Future<void> deleteBackup() async {
     final directory = appStore.appDirectory.value;
 
+    // delete all zip files in directory
+    final files = directory.listSync();
+    for (var file in files) {
+      if (file.path.endsWith('.zip')) {
+        await file.delete();
+      }
+    }
+
+    /*
     // delete the zip file
     final zipFile = File('${directory.path}/Paranoid/vault.zip');
     if (await zipFile.exists()) await zipFile.delete();
 
     final zipFile2 = File('${directory.path}/Paranoid/vault (1).zip');
     if (await zipFile2.exists()) await zipFile2.delete();
+		*/
   }
 
   Future<void> backupExport() async {
@@ -261,8 +274,13 @@ class Vault {
     if (!IS_DESKTOP) {
       // zprint("=== SHARE: ${zip.path} ${directory.path}/Paranoid/vault.zip");
       // await Share.shareXFiles([XFile('${directory.path}/Paranoid/vault.zip')]);
-      await Share.shareXFiles([XFile(zip.path)]);
-      deleteBackup();
+      try {
+        await Share.shareXFiles([XFile(zip.path)]);
+        deleteBackup();
+      } on PlatformException catch (e) {
+        alertDialog(title: 'Share Error', content: e.message ?? 'An error occurred');
+        zprint("=== ERROR: ${e.message}");
+      }
     } else {
       String? outputFile = await FilePicker.platform.saveFile(
         dialogTitle: 'Please select an output file:',
