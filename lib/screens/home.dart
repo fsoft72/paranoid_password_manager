@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../config/store.dart';
 import '../config/version.dart';
+import '../liwe3/dialog.dart';
 import '../models/vault.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
