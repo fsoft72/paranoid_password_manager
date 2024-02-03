@@ -218,7 +218,7 @@ class Vault {
     return true;
   }
 
-  void saveVault({bool force = false}) async {
+  Future<void> saveVault({bool force = false}) async {
     createVaultDir();
     await _templateManager.save(force);
     await entriesSave(force);
@@ -229,20 +229,32 @@ class Vault {
   }
 
   // Creates a zip containing the vault (in clear) and the templates
-  Future<File> createZip() async {
+  Future<File?> createZip() async {
     final directory = appStore.appDirectory.value;
+    String json = entriesToJSON();
 
     // first of all, save the vault
-    saveVault();
+    await saveVault();
+
+    final file = File('${directory.path}/Paranoid/vault.json.tmp');
+    await file.writeAsString(json);
+    await file.rename('${directory.path}/Paranoid/vault-zip.json');
 
     // create the zip file
-    final zipFile = File('${directory.path}/Paranoid/vault.zip.tmp');
-    final encoder = ZipFileEncoder();
-    encoder.create(zipFile.path);
-    await encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/vault.json')), 'vault.json');
-    await encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/templates.json')), 'templates.json');
-    encoder.close();
-    return zipFile.rename('${directory.path}/Paranoid/vault.zip');
+    try {
+      final zipFile = File('${directory.path}/Paranoid/vault.zip.tmp');
+      final encoder = ZipFileEncoder();
+      encoder.create(zipFile.path);
+      await encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/vault-zip.json')), 'vault.json');
+      await encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/templates.json')), 'templates.json');
+      encoder.close();
+      file.delete();
+      return zipFile.rename('${directory.path}/Paranoid/vault.zip');
+    } catch (e) {
+      alertDialog(title: 'Error', content: e.toString());
+    }
+
+    return null;
   }
 
   Future<void> deleteBackup() async {
@@ -255,31 +267,28 @@ class Vault {
         await file.delete();
       }
     }
-
-    /*
-    // delete the zip file
-    final zipFile = File('${directory.path}/Paranoid/vault.zip');
-    if (await zipFile.exists()) await zipFile.delete();
-
-    final zipFile2 = File('${directory.path}/Paranoid/vault (1).zip');
-    if (await zipFile2.exists()) await zipFile2.delete();
-		*/
   }
 
   Future<void> backupExport() async {
     await deleteBackup();
 
-    final File zip = await createZip();
+    final File? zip = await createZip();
+
+    if (zip == null) {
+      alertDialog(title: 'Error', content: 'Error creating zip');
+      return;
+    }
 
     if (!IS_DESKTOP) {
-      // zprint("=== SHARE: ${zip.path} ${directory.path}/Paranoid/vault.zip");
-      // await Share.shareXFiles([XFile('${directory.path}/Paranoid/vault.zip')]);
       try {
         await Share.shareXFiles([XFile(zip.path)]);
         deleteBackup();
       } on PlatformException catch (e) {
         alertDialog(title: 'Share Error', content: e.message ?? 'An error occurred');
         zprint("=== ERROR: ${e.message}");
+      } catch (e) {
+        alertDialog(title: 'Share Error', content: e.toString());
+        zprint("=== ERROR: ${e.toString()}");
       }
     } else {
       String? outputFile = await FilePicker.platform.saveFile(
