@@ -11,6 +11,7 @@ import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/version.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../liwe3/utils.dart';
 import 'form_template.dart';
 import 'template_manager.dart';
 
@@ -226,7 +227,7 @@ class Vault {
   }
 
   // Creates a zip containing the vault (in clear) and the templates
-  void createZip() async {
+  Future<File> createZip() async {
     final directory = appStore.appDirectory.value;
 
     // first of all, save the vault
@@ -236,26 +237,32 @@ class Vault {
     final zipFile = File('${directory.path}/Paranoid/vault.zip.tmp');
     final encoder = ZipFileEncoder();
     encoder.create(zipFile.path);
-    encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/vault.json')), 'vault.json');
-    encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/templates.json')), 'templates.json');
+    await encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/vault.json')), 'vault.json');
+    await encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/templates.json')), 'templates.json');
     encoder.close();
-    zipFile.rename('${directory.path}/Paranoid/vault.zip');
+    return zipFile.rename('${directory.path}/Paranoid/vault.zip');
   }
 
-  void deleteBackup() async {
+  Future<void> deleteBackup() async {
     final directory = appStore.appDirectory.value;
 
     // delete the zip file
     final zipFile = File('${directory.path}/Paranoid/vault.zip');
     if (await zipFile.exists()) await zipFile.delete();
+
+    final zipFile2 = File('${directory.path}/Paranoid/vault (1).zip');
+    if (await zipFile2.exists()) await zipFile2.delete();
   }
 
-  void backupExport() async {
-    final directory = appStore.appDirectory.value;
-    createZip();
+  Future<void> backupExport() async {
+    await deleteBackup();
+
+    final File zip = await createZip();
 
     if (!IS_DESKTOP) {
-      await Share.shareXFiles([XFile('${directory.path}/Paranoid/vault.zip')]);
+      // zprint("=== SHARE: ${zip.path} ${directory.path}/Paranoid/vault.zip");
+      // await Share.shareXFiles([XFile('${directory.path}/Paranoid/vault.zip')]);
+      await Share.shareXFiles([XFile(zip.path)]);
       deleteBackup();
     } else {
       String? outputFile = await FilePicker.platform.saveFile(
@@ -264,14 +271,16 @@ class Vault {
       );
 
       if (outputFile == null) {
-        deleteBackup();
+        await zip.delete();
+        await deleteBackup();
         return;
       }
 
       // copy the file
-      final zipFile = File('${directory.path}/Paranoid/vault.zip');
-      await zipFile.copy(outputFile);
-      deleteBackup();
+      // final zipFile = File('${directory.path}/Paranoid/vault.zip');
+      await zip.copy(outputFile);
+      await zip.delete();
+      await deleteBackup();
     }
   }
 
