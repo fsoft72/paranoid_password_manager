@@ -3,10 +3,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:liwe3/components/dialog.dart';
+import 'package:liwe3/utils/debug.dart';
 import 'package:paranoid_password_manager/config/store.dart';
-import 'package:paranoid_password_manager/liwe3/dialog.dart';
 import 'package:paranoid_password_manager/screens/template_edit.dart';
-import '../liwe3/utils.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';

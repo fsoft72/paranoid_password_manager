@@ -6,14 +6,14 @@ import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:liwe3/components/dialog.dart';
+import 'package:liwe3/utils/debug.dart';
 import 'package:paranoid_password_manager/config/env.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/version.dart';
-import 'package:paranoid_password_manager/liwe3/dialog.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../liwe3/utils.dart';
 import 'form_template.dart';
 import 'template_manager.dart';
 
