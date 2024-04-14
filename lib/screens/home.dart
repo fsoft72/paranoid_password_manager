@@ -198,22 +198,6 @@ class HomeScreen extends StatelessWidget {
                         },
                       )) ??
                       false;
-                  /*
-                  bool confirm = await Get.defaultDialog(
-                    title: 'Delete entry',
-                    middleText: 'Are you sure you want to delete ${ent.title}?',
-                    textConfirm: 'Yes',
-                    textCancel: 'No',
-                    confirmTextColor: Colors.white,
-                    onConfirm: () {
-                      vault.delEntry(ent);
-                      Get.back(result: true); // Close the dialog and return true.
-                    },
-                    onCancel: () {
-                      Get.back(result: false); // Close the dialog and return false.
-                    },
-                  );
-								*/
                   return confirm; // If confirmDialog returns false, the dismiss action is cancelled.
                 },
                 background: Container(
