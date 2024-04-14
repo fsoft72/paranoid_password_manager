@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:liwe3/components/tag_input.dart';
 import 'package:paranoid_password_manager/screens/home.dart';
 import '../components/text_edit.dart';
 import '../config/store.dart';
@@ -115,6 +116,7 @@ class EntryEditScreen extends StatelessWidget {
               ),
             ),
           ),
+          TagInput()
         ],
       ),
     );

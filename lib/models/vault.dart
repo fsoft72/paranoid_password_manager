@@ -238,17 +238,18 @@ class Vault {
 
     final file = File('${directory.path}/Paranoid/vault.json.tmp');
     await file.writeAsString(json);
-    await file.rename('${directory.path}/Paranoid/vault-zip.json');
 
     // create the zip file
     try {
       final zipFile = File('${directory.path}/Paranoid/vault.zip.tmp');
       final encoder = ZipFileEncoder();
       encoder.create(zipFile.path);
-      await encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/vault-zip.json')), 'vault.json');
+      await encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/vault.json.tmp')), 'vault.json');
       await encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/templates.json')), 'templates.json');
       encoder.close();
-      file.delete();
+
+      await file.delete();
+
       return zipFile.rename('${directory.path}/Paranoid/vault.zip');
     } catch (e) {
       alertDialog(title: 'Error', content: e.toString());

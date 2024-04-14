@@ -1,5 +1,7 @@
 // ignore_for_file: must_be_immutable
 
+import 'package:liwe3/components/dialog.dart';
+import 'package:liwe3/components/txt.dart';
 import 'package:upgrader/upgrader.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -118,12 +120,10 @@ class HomeScreen extends StatelessWidget {
           onTap: () {
             launchUrl(Uri.parse("https://paranoidpm.os3sites.com"));
           },
-          child: const Text(
+          child: const Txt(
             'Official website',
-            style: TextStyle(
-              color: Colors.blue,
-              decoration: TextDecoration.underline,
-            ),
+            color: Colors.blue,
+            isUnderline: true,
           ),
         ),
         const Text(''),
@@ -131,12 +131,10 @@ class HomeScreen extends StatelessWidget {
           onTap: () {
             launchUrl(Uri.parse("https://www.os3.it"));
           },
-          child: const Text(
+          child: const Txt(
             'OS3 official website',
-            style: TextStyle(
-              color: Colors.blue,
-              decoration: TextDecoration.underline,
-            ),
+            color: Colors.blue,
+            isUnderline: true,
           ),
         ),
       ],
@@ -189,8 +187,26 @@ class HomeScreen extends StatelessWidget {
               return Dismissible(
                 key: Key(entries[index].title),
                 direction: DismissDirection.endToStart,
+                confirmDismiss: (direction) async {
+                  var ent = entries[index];
+                  bool confirm = await Get.defaultDialog(
+                    title: 'Delete entry',
+                    middleText: 'Are you sure you want to delete ${ent.title}?',
+                    textConfirm: 'Yes',
+                    textCancel: 'No',
+                    confirmTextColor: Colors.white,
+                    onConfirm: () {
+                      vault.delEntry(ent);
+                      Get.back(result: true); // Close the dialog and return true.
+                    },
+                    onCancel: () {
+                      Get.back(result: false); // Close the dialog and return false.
+                    },
+                  );
+                  return confirm; // If confirmDialog returns false, the dismiss action is cancelled.
+                },
                 onDismissed: (direction) {
-                  vault.delEntry(entries[index]);
+                  // This is now empty because the deletion is handled in confirmDismiss.
                 },
                 background: Container(
                   alignment: Alignment.centerRight,
