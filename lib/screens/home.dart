@@ -189,14 +189,15 @@ class HomeScreen extends StatelessWidget {
                 direction: DismissDirection.endToStart,
                 confirmDismiss: (direction) async {
                   var ent = entries[index];
-                  bool confirm = await confirmDialog(
-                    title: 'Delete entry',
-                    content: 'Are you sure you want to delete ${ent.title}?',
-                    confirm: () {
-                      vault.delEntry(ent);
-                      Get.back(result: true); // Close the dialog and return true.
-                    },
-                  );
+                  bool confirm = (await confirmDialog(
+                        title: 'Delete entry',
+                        content: 'Are you sure you want to delete ${ent.title}?',
+                        confirm: () {
+                          vault.delEntry(ent);
+                          Get.back(result: true); // Close the dialog and return true.
+                        },
+                      )) ??
+                      false;
                   /*
                   bool confirm = await Get.defaultDialog(
                     title: 'Delete entry',
