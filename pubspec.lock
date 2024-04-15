@@ -340,10 +340,10 @@ packages:
     dependency: "direct main"
     description:
       name: liwe3
-      sha256: d9a7ac945ae4caf723713b5bbdb6faf2080656abb10b01a667bbf787524c1db5
+      sha256: "7976472a76d1dbc8f3a6ae47a07e113ae9d8adca242862652a8c701630da33c7"
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.1"
+    version: "0.1.2"
   local_auth:
     dependency: "direct main"
     description:

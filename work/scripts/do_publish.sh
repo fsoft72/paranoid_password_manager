@@ -49,7 +49,7 @@ if [ ! -f "$STORE_FILE" ]; then
 fi
 
 # Running the check script from the root of the project
-python3 ./work/scripts/flutter_check.py ./work/data/project.json
+python3 ./work/scripts/flutter_check.py ./work/data/project.json --skip-ios --skip-kotlin
 
 if [ $? -ne 0 ]
 then

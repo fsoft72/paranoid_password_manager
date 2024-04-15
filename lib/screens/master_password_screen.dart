@@ -3,9 +3,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:liwe3/components/button.dart';
+import 'package:liwe3/components/input_text.dart';
+import 'package:liwe3/components/txt.dart';
 import 'package:paranoid_password_manager/config/version.dart';
 import 'package:paranoid_password_manager/screens/loading_screen.dart';
-import '../components/text_edit.dart';
 import '../config/store.dart';
 
 class MasterPasswordScreen extends StatelessWidget {
@@ -52,7 +54,7 @@ class MasterPasswordScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Paranoid Password Manager'),
+        title: const Txt('Paranoid Password Manager'),
       ),
       body: Padding(
         padding: const EdgeInsets.all(30.0),
@@ -61,9 +63,9 @@ class MasterPasswordScreen extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Text(
+                const Txt(
                   'Enter your master password',
-                  style: TextStyle(fontSize: 24),
+                  fontSize: 24,
                 ),
                 const SizedBox(height: 50),
                 RawKeyboardListener(
@@ -73,27 +75,28 @@ class MasterPasswordScreen extends StatelessWidget {
                       login(password.value);
                     }
                   },
-                  child: TextEdit(
-                    value: "",
-                    obscureText: true,
-                    onChanged: (value) {
+                  child: InputText(
+                    label: 'Password',
+                    type: InputType.password,
+                    onChange: (value, _) {
                       password.value = value;
                     },
+                    showBorder: true,
                   ),
                 ),
                 const SizedBox(height: 50),
-                ElevatedButton(
-                  child: const Text('Submit'),
-                  onPressed: () {
+                Button(
+                  label: 'Submit',
+                  onClick: (_) {
                     // Handle password submission
                     login(password.value);
                   },
                 ),
                 _biometricButton(),
                 const SizedBox(height: 50),
-                const Text(
+                const Txt(
                   APP_VERSION,
-                  style: TextStyle(fontSize: 12),
+                  fontSize: 12,
                 ),
               ],
             ),
