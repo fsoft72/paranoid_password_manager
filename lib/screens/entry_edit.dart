@@ -7,6 +7,7 @@ import 'package:paranoid_password_manager/screens/home.dart';
 import 'package:paranoid_password_manager/screens/template_field_edit.dart';
 import '../components/text_edit.dart';
 import '../config/store.dart';
+import '../config/template_field_types.dart';
 import '../screens/template_edit.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
@@ -30,6 +31,35 @@ class EntryEditScreen extends StatelessWidget {
 
     Widget _buildField(FieldDescription field, String value,
         {bool isCustom = false}) {
+      if (field.type == FIELD_TYPE_SECTION) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16.0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  value.isEmpty ? field.name : value,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              if (isCustom)
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                  onPressed: () {
+                    vaultEntry.customFields.remove(field);
+                    vaultEntry.values.remove(field.id);
+                    // Force rebuild
+                    (context as Element).markNeedsBuild();
+                  },
+                ),
+            ],
+          ),
+        );
+      }
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -51,7 +51,8 @@ class TemplateFieldEditScreen extends StatelessWidget {
         padding: const EdgeInsets.all(15.0),
         child: Column(
           children: [
-            TextEdit(value: name.value, onChanged: (value) => name.value = value),
+            TextEdit(
+                value: name.value, onChanged: (value) => name.value = value),
             const SizedBox(height: 20),
             Row(
               children: [
@@ -72,27 +73,27 @@ class TemplateFieldEditScreen extends StatelessWidget {
                 ),
               ],
             ),
-            Obx(
-              () => CheckboxListTile(
-                title: const Text('Sensitive'),
-                value: sensitive.value,
-                onChanged: (value) => sensitive.value = value!,
-              ),
-            ),
-            Obx(
-              () => CheckboxListTile(
-                title: const Text('Required'),
-                value: required.value,
-                onChanged: (value) => required.value = value!,
-              ),
-            ),
-            Obx(
-              () => CheckboxListTile(
-                title: const Text('URL'),
-                value: url.value,
-                onChanged: (value) => url.value = value!,
-              ),
-            ),
+            Obx(() => type.value != FIELD_TYPE_SECTION
+                ? Column(
+                    children: [
+                      CheckboxListTile(
+                        title: const Text('Sensitive'),
+                        value: sensitive.value,
+                        onChanged: (value) => sensitive.value = value!,
+                      ),
+                      CheckboxListTile(
+                        title: const Text('Required'),
+                        value: required.value,
+                        onChanged: (value) => required.value = value!,
+                      ),
+                      CheckboxListTile(
+                        title: const Text('URL'),
+                        value: url.value,
+                        onChanged: (value) => url.value = value!,
+                      ),
+                    ],
+                  )
+                : const SizedBox()),
           ],
         ),
       ),

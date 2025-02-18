@@ -158,16 +158,6 @@ class EntryViewScreen extends StatelessWidget {
 
                   // Custom fields section
                   if (vaultEntry.customFields.isNotEmpty) ...[
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16.0),
-                      child: Text(
-                        'Custom Fields',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
                     ...vaultEntry.customFields.map((field) {
                       final value = vaultEntry.values[field.id] ?? '';
                       if (value == '') {
