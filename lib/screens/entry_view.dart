@@ -111,7 +111,9 @@ class EntryViewScreen extends StatelessWidget {
                 ),
                 if (isSensitive)
                   IconButton(
-                    icon: Obx(() => Icon(showValue.value ? Icons.visibility : Icons.visibility_off)),
+                    icon: Obx(() => Icon(showValue.value
+                        ? Icons.visibility
+                        : Icons.visibility_off)),
                     onPressed: () {
                       showValue.value = !showValue.value;
                     },
@@ -143,21 +145,38 @@ class EntryViewScreen extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(16.0),
-              child: Obx(
-                () => ListView.builder(
-                  itemCount: template.fields.length,
-                  itemBuilder: (context, index) {
-                    final field = template.fields[index];
+              child: ListView(
+                children: [
+                  // Template fields
+                  ...template.fields.map((field) {
                     final value = vaultEntry.values[field.id] ?? '';
-
-                    // if value is empty, skip the field
                     if (value == '') {
                       return const SizedBox();
                     }
-
                     return _buildField(field, value);
-                  },
-                ),
+                  }),
+
+                  // Custom fields section
+                  if (vaultEntry.customFields.isNotEmpty) ...[
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16.0),
+                      child: Text(
+                        'Custom Fields',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    ...vaultEntry.customFields.map((field) {
+                      final value = vaultEntry.values[field.id] ?? '';
+                      if (value == '') {
+                        return const SizedBox();
+                      }
+                      return _buildField(field, value);
+                    }),
+                  ],
+                ],
               ),
             ),
           ),

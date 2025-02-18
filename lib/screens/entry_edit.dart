@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/components/tag_input.dart';
 import 'package:paranoid_password_manager/screens/home.dart';
+import 'package:paranoid_password_manager/screens/template_field_edit.dart';
 import '../components/text_edit.dart';
 import '../config/store.dart';
 import '../screens/template_edit.dart';
@@ -17,7 +18,7 @@ class EntryEditScreen extends StatelessWidget {
   const EntryEditScreen({super.key, required this.vaultEntry});
 
   void saveData() {
-    // Add your save logic here
+    // Ensure both template and custom fields are saved before saving the entry
     appStore.getVault().addEntry(vaultEntry);
 
     Get.offAll(() => HomeScreen());
@@ -27,46 +28,40 @@ class EntryEditScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     FormTemplate template = vaultEntry.form;
 
-    /*
-    Widget _menu() {
-      return PopupMenuButton(
-        itemBuilder: (BuildContext context) => [
-          const PopupMenuItem(
-            value: 1,
-            child: Text('Option 1'),
-          ),
-          const PopupMenuItem(
-            value: 2,
-            child: Text('Option 2'),
-          ),
-          const PopupMenuItem(
-            value: 3,
-            child: Text('Option 3'),
-          ),
-        ],
-        icon: const Icon(Icons.more_vert),
-        onSelected: (value) {
-          // Add your menu button logic here
-        },
-      );
-    }
-		*/
-
-    Widget _buildField(FieldDescription field, String value) {
+    Widget _buildField(FieldDescription field, String value,
+        {bool isCustom = false}) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            field.name,
-            style: const TextStyle(
-              color: Colors.blue,
-              fontSize: 12,
-            ),
+          Row(
+            children: [
+              Text(
+                field.name,
+                style: const TextStyle(
+                  color: Colors.blue,
+                  fontSize: 12,
+                ),
+              ),
+              if (isCustom) ...[
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                  onPressed: () {
+                    vaultEntry.customFields.remove(field);
+                    vaultEntry.values.remove(field.id);
+                    // Force rebuild
+                    (context as Element).markNeedsBuild();
+                  },
+                ),
+              ],
+            ],
           ),
           TextEdit(
               value: value,
               onChanged: (value) {
                 vaultEntry.values[field.id] = value;
+                // Force a save whenever a value changes
+                appStore.getVault().saveVault();
               }),
           const SizedBox(height: 16),
         ],
@@ -105,19 +100,47 @@ class EntryEditScreen extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(16.0),
-              child: ListView.builder(
-                itemCount: template.fields.length,
-                itemBuilder: (context, index) {
-                  final field = template.fields[index];
-                  final value = vaultEntry.values[field.id] ?? '';
-
-                  return _buildField(field, value);
-                },
+              child: ListView(
+                children: [
+                  ...template.fields.map((field) {
+                    final value = vaultEntry.values[field.id] ?? '';
+                    return _buildField(field, value);
+                  }),
+                  if (vaultEntry.customFields.isNotEmpty) ...[
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8.0),
+                      child: Text(
+                        'Custom Fields',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    ...vaultEntry.customFields.map((field) {
+                      final value = vaultEntry.values[field.id] ?? '';
+                      return _buildField(field, value, isCustom: true);
+                    }),
+                  ],
+                ],
               ),
             ),
           ),
           TagInput()
         ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () async {
+          final FieldDescription? newField = await Get.to(
+            () => TemplateFieldEditScreen(field: null),
+          );
+          if (newField != null) {
+            vaultEntry.addCustomField(newField);
+            // Force rebuild
+            (context as Element).markNeedsBuild();
+          }
+        },
+        child: const Icon(Icons.add),
       ),
     );
   }

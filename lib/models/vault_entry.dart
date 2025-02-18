@@ -8,14 +8,14 @@ class VaultEntry {
   late String idTemplate;
   late String title;
   late Map<String, String> values;
-
   late FormTemplate form;
+  late List<FieldDescription> customFields;
 
   VaultEntry({required this.title, required this.idTemplate}) {
     id = generateID();
     values = {};
-
     form = appStore.getVault().getTemplate(idTemplate)!;
+    customFields = [];
   }
 
   Map<String, dynamic> toJson() {
@@ -24,6 +24,7 @@ class VaultEntry {
       'title': title,
       'values': values,
       'idTemplate': idTemplate,
+      'customFields': customFields.map((field) => field.toJson()).toList(),
     };
   }
 
@@ -36,8 +37,14 @@ class VaultEntry {
     entry.title = json['title'];
     entry.idTemplate = json['idTemplate'];
 
-    for (var key in json['values'].keys) {
-      entry.values[key] = json['values'][key];
+    // Initialize values map first
+    entry.values = Map<String, String>.from(json['values'] ?? {});
+
+    // Then load custom fields
+    if (json['customFields'] != null) {
+      entry.customFields = (json['customFields'] as List)
+          .map((field) => FieldDescription.fromJson(field))
+          .toList();
     }
 
     return entry;
@@ -66,11 +73,19 @@ class VaultEntry {
       return true;
     }
 
-    // pass all fields in the form
+    // Check template fields
     for (var field in form.fields) {
-      // if field is sensitive, skip it
       if (field.sensitive) continue;
+      if (values[field.id] != null) {
+        if (values[field.id]!.toLowerCase().contains(query)) {
+          return true;
+        }
+      }
+    }
 
+    // Also check custom fields
+    for (var field in customFields) {
+      if (field.sensitive) continue;
       if (values[field.id] != null) {
         if (values[field.id]!.toLowerCase().contains(query)) {
           return true;
@@ -79,5 +94,12 @@ class VaultEntry {
     }
 
     return false;
+  }
+
+  void addCustomField(FieldDescription field) {
+    field.id = generateID();
+    customFields.add(field);
+    // Initialize the value for this custom field
+    values[field.id] = '';
   }
 }
