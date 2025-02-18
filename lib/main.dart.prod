@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'liwe3/utils.dart';
+import 'package:liwe3/utils/debug.dart';
 import 'screens/create_master_password.dart';
 import 'models/vault.dart';
 import 'config/store.dart';
