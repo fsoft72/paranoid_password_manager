@@ -43,7 +43,7 @@ class IconDialog extends StatelessWidget {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 6,
+                    crossAxisCount: 8,
                     mainAxisSpacing: 8,
                     crossAxisSpacing: 8,
                   ),
@@ -59,7 +59,7 @@ class IconDialog extends StatelessWidget {
                       child: Icon(
                         iconInfo.icon,
                         color: currentIcon == iconKey ? Theme.of(context).colorScheme.primary : null,
-                        size: 24,
+                        size: 32,
                       ),
                     );
                   },
