@@ -15,6 +15,7 @@ import '../screens/entry_view.dart';
 import 'config_screen.dart';
 import 'template_choose.dart';
 import 'template_manager.dart';
+import '../icons.dart';
 
 class HomeScreen extends StatelessWidget {
   HomeScreen({super.key});
@@ -207,6 +208,12 @@ class HomeScreen extends StatelessWidget {
                   child: const Icon(Icons.delete, color: Colors.white),
                 ),
                 child: ListTile(
+                  leading: SizedBox(
+                    width: 40, // Fixed width for consistency
+                    child: entries[index].icon != null && entries[index].icon!.isNotEmpty
+                        ? Icon(AppIcons.getIcon(entries[index].icon))
+                        : null,
+                  ),
                   title: Text(entries[index].title),
                   onTap: () {
                     Get.to(() => EntryViewScreen(vaultEntry: entries[index]));

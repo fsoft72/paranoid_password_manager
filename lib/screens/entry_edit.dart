@@ -3,9 +3,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/components/tag_input.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
-import 'package:paranoid_password_manager/screens/home.dart';
-import 'package:paranoid_password_manager/screens/template_field_edit.dart';
+import '../icons.dart';
+import '../screens/home.dart';
+import '../screens/template_field_edit.dart';
 import '../components/text_edit.dart';
 import '../config/store.dart';
 import '../config/template_field_types.dart';
@@ -29,7 +29,7 @@ class EntryEditScreen extends StatelessWidget {
   }
 
   void _showIconSelector(BuildContext context) {
-    final List<MapEntry<String, IconData>> icons = controller.iconMap.entries.toList();
+    final List<MapEntry<String, IconData>> icons = AppIcons.iconMap.entries.toList();
 
     showDialog(
       context: context,
@@ -91,9 +91,7 @@ class EntryEditScreen extends StatelessWidget {
         leading: GetBuilder<EntryEditController>(
           builder: (controller) => IconButton(
             icon: Icon(
-              vaultEntry.icon != null && controller.iconMap.containsKey(vaultEntry.icon)
-                  ? controller.iconMap[vaultEntry.icon]!
-                  : Icons.folder,
+              vaultEntry.icon != null ? AppIcons.getIcon(vaultEntry.icon) : Icons.folder,
               size: 24,
             ),
             onPressed: () => _showIconSelector(context),
