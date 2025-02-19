@@ -10,8 +10,9 @@ class VaultEntry {
   late Map<String, String> values;
   late FormTemplate form;
   late List<FieldDescription> customFields;
+  String? icon; // Optional icon field
 
-  VaultEntry({required this.title, required this.idTemplate}) {
+  VaultEntry({required this.title, required this.idTemplate, this.icon}) {
     id = generateID();
     values = {};
     form = appStore.getVault().getTemplate(idTemplate)!;
@@ -25,6 +26,7 @@ class VaultEntry {
       'values': values,
       'idTemplate': idTemplate,
       'customFields': customFields.map((field) => field.toJson()).toList(),
+      'icon': icon, // Include icon in JSON serialization
     };
   }
 
@@ -32,6 +34,7 @@ class VaultEntry {
     final VaultEntry entry = VaultEntry(
       title: json['title'],
       idTemplate: json['idTemplate'],
+      icon: json['icon'], // Load icon from JSON
     );
     entry.id = json['id'];
     entry.title = json['title'];
@@ -42,9 +45,7 @@ class VaultEntry {
 
     // Then load custom fields
     if (json['customFields'] != null) {
-      entry.customFields = (json['customFields'] as List)
-          .map((field) => FieldDescription.fromJson(field))
-          .toList();
+      entry.customFields = (json['customFields'] as List).map((field) => FieldDescription.fromJson(field)).toList();
     }
 
     return entry;
@@ -101,5 +102,10 @@ class VaultEntry {
     customFields.add(field);
     // Initialize the value for this custom field
     values[field.id] = '';
+  }
+
+  // Method to change the icon
+  void setIcon(String? iconName) {
+    icon = iconName;
   }
 }
