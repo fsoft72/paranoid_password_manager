@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/components/tag_input.dart';
+import '../components/icon_dialog.dart';
 import '../icons.dart';
 import '../screens/home.dart';
 import '../screens/template_field_edit.dart';
@@ -28,60 +29,6 @@ class EntryEditScreen extends StatelessWidget {
     Get.offAll(() => HomeScreen());
   }
 
-  void _showIconSelector(BuildContext context) {
-    final List<MapEntry<String, IconData>> icons = AppIcons.iconMap.entries.toList();
-
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('Select Icon'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: GridView.builder(
-              shrinkWrap: true,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 6,
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-              ),
-              itemCount: icons.length,
-              itemBuilder: (context, index) {
-                final entry = icons[index];
-                return InkWell(
-                  onTap: () {
-                    controller.setIcon(entry.key);
-                    Navigator.pop(context);
-                  },
-                  child: GetBuilder<EntryEditController>(
-                    builder: (controller) => Icon(
-                      entry.value,
-                      color: vaultEntry.icon == entry.key ? Theme.of(context).colorScheme.primary : null,
-                      size: 24,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                controller.setIcon(null);
-                Navigator.pop(context);
-              },
-              child: const Text('Clear'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     FormTemplate template = vaultEntry.form;
@@ -94,7 +41,11 @@ class EntryEditScreen extends StatelessWidget {
               vaultEntry.icon != null ? AppIcons.getIcon(vaultEntry.icon) : Icons.folder,
               size: 24,
             ),
-            onPressed: () => _showIconSelector(context),
+            onPressed: () => IconDialog.show(
+              context: context,
+              currentIcon: vaultEntry.icon,
+              onIconSelected: controller.setIcon,
+            ),
             tooltip: 'Change icon',
           ),
         ),
