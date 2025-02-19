@@ -21,6 +21,7 @@ class IconDialog extends StatefulWidget {
 class _IconDialogState extends State<IconDialog> {
   late Color pickerColor;
   bool _initialized = false;
+  bool _showColorPicker = false;
 
   @override
   void didChangeDependencies() {
@@ -39,48 +40,64 @@ class _IconDialogState extends State<IconDialog> {
       title: const Text('Select Icon'),
       content: SizedBox(
         width: double.maxFinite,
-        height: 500, // Increased height to accommodate color picker
+        height: 500,
         child: Column(
           children: [
-            // Color Picker Section
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Column(
-                  children: [
-                    const Text('Icon Color', style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    BlockPicker(
-                      pickerColor: pickerColor,
-                      onColorChanged: (Color color) {
-                        setState(() => pickerColor = color);
-                      },
-                      availableColors: const [
-                        Colors.red,
-                        Colors.pink,
-                        Colors.purple,
-                        Colors.deepPurple,
-                        Colors.indigo,
-                        Colors.blue,
-                        Colors.lightBlue,
-                        Colors.cyan,
-                        Colors.teal,
-                        Colors.green,
-                        Colors.lightGreen,
-                        Colors.lime,
-                        Colors.yellow,
-                        Colors.amber,
-                        Colors.orange,
-                        Colors.deepOrange,
-                        Colors.brown,
-                        Colors.grey,
-                        Colors.blueGrey,
+            // Color Picker Toggle Button
+            if (widget.currentIcon != null) // Only show color controls if an icon is selected
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          const Text('Icon Color', style: TextStyle(fontWeight: FontWeight.bold)),
+                          const Spacer(),
+                          IconButton(
+                            icon: Icon(_showColorPicker ? Icons.expand_less : Icons.expand_more),
+                            onPressed: () {
+                              setState(() {
+                                _showColorPicker = !_showColorPicker;
+                              });
+                            },
+                          ),
+                        ],
+                      ),
+                      if (_showColorPicker) ...[
+                        const SizedBox(height: 8),
+                        BlockPicker(
+                          pickerColor: pickerColor,
+                          onColorChanged: (Color color) {
+                            setState(() => pickerColor = color);
+                          },
+                          availableColors: const [
+                            Colors.red,
+                            Colors.pink,
+                            Colors.purple,
+                            Colors.deepPurple,
+                            Colors.indigo,
+                            Colors.blue,
+                            Colors.lightBlue,
+                            Colors.cyan,
+                            Colors.teal,
+                            Colors.green,
+                            Colors.lightGreen,
+                            Colors.lime,
+                            Colors.yellow,
+                            Colors.amber,
+                            Colors.orange,
+                            Colors.deepOrange,
+                            Colors.brown,
+                            Colors.grey,
+                            Colors.blueGrey,
+                          ],
+                        ),
                       ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
             const SizedBox(height: 8),
             // Icons Grid Section
             Expanded(
@@ -152,6 +169,15 @@ class _IconDialogState extends State<IconDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
+        if (widget.currentIcon != null)
+          TextButton(
+            onPressed: () {
+              final colorHex = pickerColor.value.toRadixString(16).substring(2);
+              widget.onIconSelected(widget.currentIcon, colorHex);
+              Navigator.pop(context);
+            },
+            child: const Text('Confirm Color'),
+          ),
       ],
     );
   }
