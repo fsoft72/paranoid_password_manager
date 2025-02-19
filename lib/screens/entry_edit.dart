@@ -13,54 +13,23 @@ import '../screens/template_edit.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
+import '../controllers/entry_edit_controller.dart';
 
-class EntryEditScreen extends StatefulWidget {
+class EntryEditScreen extends StatelessWidget {
   final VaultEntry vaultEntry;
+  late final EntryEditController controller;
 
-  const EntryEditScreen({super.key, required this.vaultEntry});
-
-  @override
-  State<EntryEditScreen> createState() => _EntryEditScreenState();
-}
-
-class _EntryEditScreenState extends State<EntryEditScreen> {
-  // Map to store icon name to IconData mappings
-  final Map<String, IconData> iconMap = {
-    'folder': MdiIcons.folder,
-    'key': MdiIcons.key,
-    'creditCard': MdiIcons.creditCard,
-    'bank': MdiIcons.bank,
-    'web': MdiIcons.web,
-    'email': MdiIcons.email,
-    'account': MdiIcons.account,
-    'wifi': MdiIcons.wifi,
-    'shield': MdiIcons.shield,
-    'database': MdiIcons.database,
-    'server': MdiIcons.server,
-    'cellphone': MdiIcons.cellphone,
-    'desktopClassic': MdiIcons.desktopClassic,
-    'application': MdiIcons.application,
-    'cloud': MdiIcons.cloud,
-    'note': MdiIcons.note,
-    'pound': MdiIcons.pound,
-    'wallet': MdiIcons.wallet,
-    'briefcase': MdiIcons.briefcase,
-    'file': MdiIcons.file,
-    'music': MdiIcons.music,
-    'video': MdiIcons.video,
-    'image': MdiIcons.image,
-    'shopping': MdiIcons.shopping
-  };
+  EntryEditScreen({super.key, required this.vaultEntry}) {
+    controller = Get.put(EntryEditController(vaultEntry: vaultEntry));
+  }
 
   void saveData() {
-    // Ensure both template and custom fields are saved before saving the entry
-    appStore.getVault().addEntry(widget.vaultEntry);
+    appStore.getVault().addEntry(vaultEntry);
     Get.offAll(() => HomeScreen());
   }
 
   void _showIconSelector(BuildContext context) {
-    // Use iconMap to build the icons list
-    final List<MapEntry<String, IconData>> icons = iconMap.entries.toList();
+    final List<MapEntry<String, IconData>> icons = controller.iconMap.entries.toList();
 
     showDialog(
       context: context,
@@ -75,21 +44,21 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
                 crossAxisCount: 6,
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
-              )
+              ),
               itemCount: icons.length,
               itemBuilder: (context, index) {
                 final entry = icons[index];
                 return InkWell(
                   onTap: () {
-                    widget.vaultEntry.setIcon(entry.key);
-                    appStore.getVault().saveVault();
+                    controller.setIcon(entry.key);
                     Navigator.pop(context);
-                    setState(() {});
                   },
-                  child: Icon(
-                    entry.value,
-                    color: widget.vaultEntry.icon == entry.key ? Theme.of(context).colorScheme.primary : null,
-                    size: 24,
+                  child: GetBuilder<EntryEditController>(
+                    builder: (controller) => Icon(
+                      entry.value,
+                      color: vaultEntry.icon == entry.key ? Theme.of(context).colorScheme.primary : null,
+                      size: 24,
+                    ),
                   ),
                 );
               },
@@ -98,10 +67,8 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
           actions: [
             TextButton(
               onPressed: () {
-                widget.vaultEntry.setIcon(null);
-                appStore.getVault().saveVault();
+                controller.setIcon(null);
                 Navigator.pop(context);
-                setState(() {});
               },
               child: const Text('Clear'),
             ),
@@ -117,24 +84,26 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    FormTemplate template = widget.vaultEntry.form;
+    FormTemplate template = vaultEntry.form;
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          icon: Icon(
-            widget.vaultEntry.icon != null && iconMap.containsKey(widget.vaultEntry.icon)
-                ? iconMap[widget.vaultEntry.icon]!
-                : Icons.folder,
-            size: 24,
+        leading: GetBuilder<EntryEditController>(
+          builder: (controller) => IconButton(
+            icon: Icon(
+              vaultEntry.icon != null && controller.iconMap.containsKey(vaultEntry.icon)
+                  ? controller.iconMap[vaultEntry.icon]!
+                  : Icons.folder,
+              size: 24,
+            ),
+            onPressed: () => _showIconSelector(context),
+            tooltip: 'Change icon',
           ),
-          onPressed: () => _showIconSelector(context),
-          tooltip: 'Change icon',
         ),
         title: TextEdit(
-          value: widget.vaultEntry.title,
+          value: vaultEntry.title,
           onChanged: (newTitle) {
-            widget.vaultEntry.title = newTitle;
+            vaultEntry.title = newTitle;
           },
         ),
         actions: [
@@ -158,10 +127,10 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
               child: ListView(
                 children: [
                   ...template.fields.map((field) {
-                    final value = widget.vaultEntry.values[field.id] ?? '';
+                    final value = vaultEntry.values[field.id] ?? '';
                     return _buildField(field, value);
                   }),
-                  if (widget.vaultEntry.customFields.isNotEmpty) ...[
+                  if (vaultEntry.customFields.isNotEmpty) ...[
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 8.0),
                       child: Text(
@@ -172,8 +141,8 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
                         ),
                       ),
                     ),
-                    ...widget.vaultEntry.customFields.map((field) {
-                      final value = widget.vaultEntry.values[field.id] ?? '';
+                    ...vaultEntry.customFields.map((field) {
+                      final value = vaultEntry.values[field.id] ?? '';
                       return _buildField(field, value, isCustom: true);
                     }),
                   ],
@@ -190,8 +159,8 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
             () => TemplateFieldEditScreen(field: null),
           );
           if (newField != null) {
-            widget.vaultEntry.addCustomField(newField);
-            setState(() {});
+            vaultEntry.addCustomField(newField);
+            controller.update();
           }
         },
         child: const Icon(Icons.add),
@@ -218,9 +187,9 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
               IconButton(
                 icon: const Icon(Icons.delete_outline, size: 20),
                 onPressed: () {
-                  widget.vaultEntry.customFields.remove(field);
-                  widget.vaultEntry.values.remove(field.id);
-                  setState(() {});
+                  vaultEntry.customFields.remove(field);
+                  vaultEntry.values.remove(field.id);
+                  controller.update();
                 },
               ),
           ],
@@ -245,9 +214,9 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
               IconButton(
                 icon: const Icon(Icons.delete_outline, size: 20),
                 onPressed: () {
-                  widget.vaultEntry.customFields.remove(field);
-                  widget.vaultEntry.values.remove(field.id);
-                  setState(() {});
+                  vaultEntry.customFields.remove(field);
+                  vaultEntry.values.remove(field.id);
+                  controller.update();
                 },
               ),
             ],
@@ -256,7 +225,7 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
         TextEdit(
             value: value,
             onChanged: (value) {
-              widget.vaultEntry.values[field.id] = value;
+              vaultEntry.values[field.id] = value;
               appStore.getVault().saveVault();
             }),
         const SizedBox(height: 16),
