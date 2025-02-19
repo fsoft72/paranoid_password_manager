@@ -37,13 +37,15 @@ class EntryEditScreen extends StatelessWidget {
       appBar: AppBar(
         leading: GetBuilder<EntryEditController>(
           builder: (controller) => IconButton(
-            icon: Icon(
-              vaultEntry.icon != null ? AppIcons.getIcon(vaultEntry.icon) : Icons.folder,
-              size: 24,
+            icon: AppIcons.getColoredIcon(
+              vaultEntry.icon,
+              vaultEntry.iconColor,
+              24,
             ),
-            onPressed: () => IconDialog.show(
+            onPressed: () => showIconDialog(
               context: context,
               currentIcon: vaultEntry.icon,
+              currentColor: controller.currentIconColor,
               onIconSelected: controller.setIcon,
             ),
             tooltip: 'Change icon',

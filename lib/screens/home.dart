@@ -211,7 +211,7 @@ class HomeScreen extends StatelessWidget {
                   leading: SizedBox(
                     width: 40, // Fixed width for consistency
                     child: entries[index].icon != null && entries[index].icon!.isNotEmpty
-                        ? Icon(AppIcons.getIcon(entries[index].icon))
+                        ? AppIcons.getColoredIcon(entries[index].icon, entries[index].iconColor)
                         : null,
                   ),
                   title: Text(entries[index].title),

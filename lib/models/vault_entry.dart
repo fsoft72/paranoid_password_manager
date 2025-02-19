@@ -11,8 +11,9 @@ class VaultEntry {
   late FormTemplate form;
   late List<FieldDescription> customFields;
   String? icon; // Optional icon field
+  String? iconColor; // New field for icon color
 
-  VaultEntry({required this.title, required this.idTemplate, this.icon}) {
+  VaultEntry({required this.title, required this.idTemplate, this.icon, this.iconColor}) {
     id = generateID();
     values = {};
     form = appStore.getVault().getTemplate(idTemplate)!;
@@ -27,6 +28,7 @@ class VaultEntry {
       'idTemplate': idTemplate,
       'customFields': customFields.map((field) => field.toJson()).toList(),
       'icon': icon, // Include icon in JSON serialization
+      'iconColor': iconColor, // Include iconColor in JSON
     };
   }
 
@@ -35,6 +37,7 @@ class VaultEntry {
       title: json['title'],
       idTemplate: json['idTemplate'],
       icon: json['icon'], // Load icon from JSON
+      iconColor: json['iconColor'], // Load iconColor from JSON
     );
     entry.id = json['id'];
     entry.title = json['title'];
@@ -105,7 +108,8 @@ class VaultEntry {
   }
 
   // Method to change the icon
-  void setIcon(String? iconName) {
+  void setIcon(String? iconName, [String? color]) {
     icon = iconName;
+    iconColor = color;
   }
 }

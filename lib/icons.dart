@@ -119,4 +119,21 @@ class AppIcons {
     }
     return iconMap[iconKey]!.icon;
   }
+
+  static Icon getColoredIcon(String? iconKey, String? colorHex, [double? size]) {
+    IconData iconData;
+    Color? color;
+
+    if (iconKey == null || !iconMap.containsKey(iconKey)) {
+      iconData = Icons.description;
+    } else {
+      iconData = iconMap[iconKey]!.icon;
+    }
+
+    if (colorHex != null) {
+      color = Color(int.parse(colorHex, radix: 16) | 0xFF000000);
+    }
+
+    return Icon(iconData, color: color, size: size);
+  }
 }
