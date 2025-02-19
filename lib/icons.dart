@@ -1,132 +1,122 @@
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
+class IconInfo {
+  final IconData icon;
+  final String category;
+
+  IconInfo({required this.icon, required this.category});
+}
+
 class AppIcons {
-  static final Map<String, List<String>> iconCategories = {
-    'General': [
-      'folder',
-      'key',
-      'creditCard',
-      'bank',
-      'web',
-      'email',
-      'account',
-      'wifi',
-      'shield',
-      'database',
-      'server',
-      'cellphone',
-      'desktopClassic',
-      'application',
-      'cloud',
-      'note',
-      'pound',
-      'wallet',
-      'briefcase',
-      'file',
-      'music',
-      'video',
-      'image',
-      'shopping'
-    ],
-    'Social Media': [
-      'facebook',
-      'instagram',
-      'twitter',
-      'linkedin',
-      'whatsapp',
-      'snapchat',
-      'tiktok',
-      'skype',
-      'slack'
-    ],
-    'Tech Companies': ['google', 'microsoft', 'apple', 'dropbox', 'github', 'gitlab', 'android'],
-    'Entertainment': ['spotify', 'youtube', 'netflix', 'twitch', 'steam', 'playstation', 'xbox', 'nintendo'],
-    'Payment & Finance': ['visa', 'mastercard', 'bitcoin', 'ethereum'],
-    'Cloud Services': ['aws', 'azure', 'googleCloud', 'digitalOcean'],
-    'Productivity': ['office365', 'googleDrive', 'googleMail', 'outlook'],
+  static final Map<String, String> iconCategoriesNames = {
+    'general': 'General',
+    'social': 'Social Media',
+    'tech': 'Tech Companies',
+    'entertainment': 'Entertainment',
+    'payment': 'Payment & Finance',
+    'cloud': 'Cloud Services',
+    'productivity': 'Productivity',
   };
 
-  static final Map<String, IconData> iconMap = {
-    // Existing categories
-    'folder': MdiIcons.folder,
-    'key': MdiIcons.key,
-    'creditCard': MdiIcons.creditCard,
-    'bank': MdiIcons.bank,
-    'web': MdiIcons.web,
-    'email': MdiIcons.email,
-    'account': MdiIcons.account,
-    'wifi': MdiIcons.wifi,
-    'shield': MdiIcons.shield,
-    'database': MdiIcons.database,
-    'server': MdiIcons.server,
-    'cellphone': MdiIcons.cellphone,
-    'desktopClassic': MdiIcons.desktopClassic,
-    'application': MdiIcons.application,
-    'cloud': MdiIcons.cloud,
-    'note': MdiIcons.note,
-    'pound': MdiIcons.pound,
-    'wallet': MdiIcons.wallet,
-    'briefcase': MdiIcons.briefcase,
-    'file': MdiIcons.file,
-    'music': MdiIcons.music,
-    'video': MdiIcons.video,
-    'image': MdiIcons.image,
-    'shopping': MdiIcons.shopping,
+  static Map<String, List<String>> getIconCategories() {
+    Map<String, List<String>> categories = {};
 
-    // Social Media & Communication
-    'facebook': MdiIcons.facebook,
-    'instagram': MdiIcons.instagram,
-    'twitter': MdiIcons.twitter,
-    'linkedin': MdiIcons.linkedin,
-    'whatsapp': MdiIcons.whatsapp,
-    'snapchat': MdiIcons.snapchat,
-    'tiktok': MdiIcons.videoVintage, // TikTok-like icon
-    'skype': MdiIcons.skype,
-    'slack': MdiIcons.slack,
+    // Initialize categories with empty lists
+    for (var entry in iconCategoriesNames.entries) {
+      categories[entry.value] = [];
+    }
+
+    // Populate categories from iconMap
+    for (var entry in iconMap.entries) {
+      String categoryKey = entry.value.category;
+      String categoryName = iconCategoriesNames[categoryKey] ?? categoryKey;
+      categories[categoryName]?.add(entry.key);
+    }
+
+    return categories;
+  }
+
+  static final Map<String, IconInfo> iconMap = {
+    // General
+    'folder': IconInfo(icon: MdiIcons.folder, category: 'general'),
+    'key': IconInfo(icon: MdiIcons.key, category: 'general'),
+    'creditCard': IconInfo(icon: MdiIcons.creditCard, category: 'general'),
+    'bank': IconInfo(icon: MdiIcons.bank, category: 'general'),
+    'web': IconInfo(icon: MdiIcons.web, category: 'general'),
+    'email': IconInfo(icon: MdiIcons.email, category: 'general'),
+    'account': IconInfo(icon: MdiIcons.account, category: 'general'),
+    'wifi': IconInfo(icon: MdiIcons.wifi, category: 'general'),
+    'shield': IconInfo(icon: MdiIcons.shield, category: 'general'),
+    'database': IconInfo(icon: MdiIcons.database, category: 'general'),
+    'server': IconInfo(icon: MdiIcons.server, category: 'general'),
+    'cellphone': IconInfo(icon: MdiIcons.cellphone, category: 'general'),
+    'desktopClassic': IconInfo(icon: MdiIcons.desktopClassic, category: 'general'),
+    'application': IconInfo(icon: MdiIcons.application, category: 'general'),
+    'cloud': IconInfo(icon: MdiIcons.cloud, category: 'general'),
+    'note': IconInfo(icon: MdiIcons.note, category: 'general'),
+    'pound': IconInfo(icon: MdiIcons.pound, category: 'general'),
+    'wallet': IconInfo(icon: MdiIcons.wallet, category: 'general'),
+    'briefcase': IconInfo(icon: MdiIcons.briefcase, category: 'general'),
+    'file': IconInfo(icon: MdiIcons.file, category: 'general'),
+    'music': IconInfo(icon: MdiIcons.music, category: 'general'),
+    'video': IconInfo(icon: MdiIcons.video, category: 'general'),
+    'image': IconInfo(icon: MdiIcons.image, category: 'general'),
+    'shopping': IconInfo(icon: MdiIcons.shopping, category: 'general'),
+
+    // Social Media
+    'facebook': IconInfo(icon: MdiIcons.facebook, category: 'social'),
+    'instagram': IconInfo(icon: MdiIcons.instagram, category: 'social'),
+    'twitter': IconInfo(icon: MdiIcons.twitter, category: 'social'),
+    'linkedin': IconInfo(icon: MdiIcons.linkedin, category: 'social'),
+    'whatsapp': IconInfo(icon: MdiIcons.whatsapp, category: 'social'),
+    'snapchat': IconInfo(icon: MdiIcons.snapchat, category: 'social'),
+    'tiktok': IconInfo(icon: MdiIcons.videoVintage, category: 'social'),
+    'skype': IconInfo(icon: MdiIcons.skype, category: 'social'),
+    'slack': IconInfo(icon: MdiIcons.slack, category: 'social'),
 
     // Tech Companies
-    'google': MdiIcons.google,
-    'microsoft': MdiIcons.microsoft,
-    'apple': MdiIcons.apple,
-    'dropbox': MdiIcons.dropbox,
-    'github': MdiIcons.github,
-    'gitlab': MdiIcons.gitlab,
-    'android': MdiIcons.android,
+    'google': IconInfo(icon: MdiIcons.google, category: 'tech'),
+    'microsoft': IconInfo(icon: MdiIcons.microsoft, category: 'tech'),
+    'apple': IconInfo(icon: MdiIcons.apple, category: 'tech'),
+    'dropbox': IconInfo(icon: MdiIcons.dropbox, category: 'tech'),
+    'github': IconInfo(icon: MdiIcons.github, category: 'tech'),
+    'gitlab': IconInfo(icon: MdiIcons.gitlab, category: 'tech'),
+    'android': IconInfo(icon: MdiIcons.android, category: 'tech'),
 
-    // Entertainment & Media
-    'spotify': MdiIcons.spotify,
-    'youtube': MdiIcons.youtube,
-    'netflix': MdiIcons.netflix,
-    'twitch': MdiIcons.twitch,
-    'steam': MdiIcons.steam,
-    'playstation': MdiIcons.sonyPlaystation,
-    'xbox': MdiIcons.microsoftXbox,
-    'nintendo': MdiIcons.nintendoSwitch,
+    // Entertainment
+    'spotify': IconInfo(icon: MdiIcons.spotify, category: 'entertainment'),
+    'youtube': IconInfo(icon: MdiIcons.youtube, category: 'entertainment'),
+    'netflix': IconInfo(icon: MdiIcons.netflix, category: 'entertainment'),
+    'twitch': IconInfo(icon: MdiIcons.twitch, category: 'entertainment'),
+    'steam': IconInfo(icon: MdiIcons.steam, category: 'entertainment'),
+    'playstation': IconInfo(icon: MdiIcons.sonyPlaystation, category: 'entertainment'),
+    'xbox': IconInfo(icon: MdiIcons.microsoftXbox, category: 'entertainment'),
+    'nintendo': IconInfo(icon: MdiIcons.nintendoSwitch, category: 'entertainment'),
 
     // Payment & Finance
-    'visa': MdiIcons.creditCardOutline,
-    'mastercard': MdiIcons.creditCardOutline,
-    'bitcoin': MdiIcons.bitcoin,
-    'ethereum': MdiIcons.ethereum,
+    'visa': IconInfo(icon: MdiIcons.creditCardOutline, category: 'payment'),
+    'mastercard': IconInfo(icon: MdiIcons.creditCardOutline, category: 'payment'),
+    'bitcoin': IconInfo(icon: MdiIcons.bitcoin, category: 'payment'),
+    'ethereum': IconInfo(icon: MdiIcons.ethereum, category: 'payment'),
 
     // Cloud Services
-    'aws': MdiIcons.aws,
-    'azure': MdiIcons.microsoftAzure,
-    'googleCloud': MdiIcons.googleCloud,
-    'digitalOcean': MdiIcons.digitalOcean,
+    'aws': IconInfo(icon: MdiIcons.aws, category: 'cloud'),
+    'azure': IconInfo(icon: MdiIcons.microsoftAzure, category: 'cloud'),
+    'googleCloud': IconInfo(icon: MdiIcons.googleCloud, category: 'cloud'),
+    'digitalOcean': IconInfo(icon: MdiIcons.digitalOcean, category: 'cloud'),
 
     // Productivity
-    'office365': MdiIcons.microsoftOffice,
-    'googleDrive': MdiIcons.googleDrive,
-    'googleMail': MdiIcons.gmail,
-    'outlook': MdiIcons.microsoftOutlook,
+    'office365': IconInfo(icon: MdiIcons.microsoftOffice, category: 'productivity'),
+    'googleDrive': IconInfo(icon: MdiIcons.googleDrive, category: 'productivity'),
+    'googleMail': IconInfo(icon: MdiIcons.gmail, category: 'productivity'),
+    'outlook': IconInfo(icon: MdiIcons.microsoftOutlook, category: 'productivity'),
   };
 
   static IconData getIcon(String? iconKey) {
     if (iconKey == null || !iconMap.containsKey(iconKey)) {
       return Icons.description; // Default icon
     }
-    return iconMap[iconKey]!;
+    return iconMap[iconKey]!.icon;
   }
 }

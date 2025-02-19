@@ -13,18 +13,19 @@ class IconDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final categories = AppIcons.getIconCategories();
+
     return AlertDialog(
       title: const Text('Select Icon'),
       content: SizedBox(
         width: double.maxFinite,
-        height: 400, // Fixed height for scrollable content
+        height: 400,
         child: ListView.builder(
           shrinkWrap: true,
-          itemCount: AppIcons.iconCategories.length,
+          itemCount: categories.length,
           itemBuilder: (context, categoryIndex) {
-            String categoryName = AppIcons.iconCategories.keys.elementAt(categoryIndex);
-            List<String> categoryIcons = AppIcons.iconCategories[categoryName]!;
-
+            String categoryName = categories.keys.elementAt(categoryIndex);
+            List<String> categoryIcons = categories[categoryName]!;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -49,14 +50,14 @@ class IconDialog extends StatelessWidget {
                   itemCount: categoryIcons.length,
                   itemBuilder: (context, index) {
                     final iconKey = categoryIcons[index];
-                    final icon = AppIcons.iconMap[iconKey]!;
+                    final iconInfo = AppIcons.iconMap[iconKey]!;
                     return InkWell(
                       onTap: () {
                         onIconSelected(iconKey);
                         Navigator.pop(context);
                       },
                       child: Icon(
-                        icon,
+                        iconInfo.icon,
                         color: currentIcon == iconKey ? Theme.of(context).colorScheme.primary : null,
                         size: 24,
                       ),
