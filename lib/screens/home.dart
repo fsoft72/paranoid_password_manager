@@ -28,9 +28,13 @@ class HomeScreen extends StatelessWidget {
     List<VaultEntry> entr = [];
 
     if (searchQuery.value == '') {
-      entr = [...vault.entries];
+      entr = [
+        ...vault.entries
+      ];
     } else {
-      entr = [...vault.search(searchQuery.value)];
+      entr = [
+        ...vault.search(searchQuery.value)
+      ];
     }
 
     entr.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
@@ -108,37 +112,150 @@ class HomeScreen extends StatelessWidget {
   }
 
   void showAbout() {
-    showAboutDialog(
+    showDialog(
       context: Get.context!,
-      applicationName: 'Paranoid Password Manager',
-      applicationVersion: APP_VERSION,
-      applicationIcon: const Icon(Icons.security),
-      children: [
-        const Text('The super secure password manager.'),
-        const Text('Developed by Fabio Rotondo - OS3 srl.'),
-        const Text(''),
-        GestureDetector(
-          onTap: () {
-            launchUrl(Uri.parse("https://paranoidpm.os3sites.com"));
-          },
-          child: const Txt(
-            'Official website',
-            color: Colors.blue,
-            isUnderline: true,
+      builder: (context) => Dialog(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  color: Theme.of(context).colorScheme.primary,
+                  width: double.infinity,
+                  child: Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withOpacity(0.2),
+                        ),
+                        child: const Icon(
+                          Icons.security,
+                          size: 48,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Paranoid Password Manager',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Version $APP_VERSION',
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(0.8),
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'The super secure password manager.',
+                        style: TextStyle(fontSize: 16),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          const Icon(Icons.code, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Wrap(
+                              children: const [
+                                Text(
+                                  'Developed by ',
+                                  style: TextStyle(fontSize: 14),
+                                ),
+                                Text(
+                                  'Fabio Rotondo',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: const [
+                          Icon(Icons.business, size: 20),
+                          SizedBox(width: 8),
+                          Text(
+                            'OS3 srl',
+                            style: TextStyle(fontSize: 14),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      InkWell(
+                        onTap: () {
+                          launchUrl(Uri.parse("https://paranoidpm.os3sites.com"));
+                        },
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.language,
+                                size: 20,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Visit Website',
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8.0, bottom: 8.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Close'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const Text(''),
-        GestureDetector(
-          onTap: () {
-            launchUrl(Uri.parse("https://www.os3.it"));
-          },
-          child: const Txt(
-            'OS3 official website',
-            color: Colors.blue,
-            isUnderline: true,
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -210,9 +327,7 @@ class HomeScreen extends StatelessWidget {
                 child: ListTile(
                   leading: SizedBox(
                     width: 40, // Fixed width for consistency
-                    child: entries[index].icon != null && entries[index].icon!.isNotEmpty
-                        ? AppIcons.getColoredIcon(entries[index].icon, entries[index].iconColor)
-                        : null,
+                    child: entries[index].icon != null && entries[index].icon!.isNotEmpty ? AppIcons.getColoredIcon(entries[index].icon, entries[index].iconColor) : null,
                   ),
                   title: Text(entries[index].title),
                   onTap: () {
