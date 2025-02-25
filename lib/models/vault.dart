@@ -298,7 +298,9 @@ class Vault {
 
     if (!IS_DESKTOP) {
       try {
-        await Share.shareXFiles([XFile(zip.path)]);
+        await Share.shareXFiles([
+          XFile(zip.path)
+        ]);
         deleteBackup();
       } on PlatformException catch (e) {
         alertDialog(title: 'Share Error', content: e.message ?? 'An error occurred');
@@ -313,7 +315,9 @@ class Vault {
         acceptedTypeGroups: [
           XTypeGroup(
             label: 'ZIP files',
-            extensions: ['zip'],
+            extensions: [
+              'zip'
+            ],
           ),
         ],
       );
@@ -338,7 +342,9 @@ class Vault {
       acceptedTypeGroups: [
         XTypeGroup(
           label: 'ZIP files',
-          extensions: ['zip'],
+          extensions: [
+            'zip'
+          ],
         ),
       ],
     );
@@ -353,7 +359,7 @@ class Vault {
       // Decrypt the zip file with the provided password
       final encryptedContent = await encZipFile.readAsString();
       final decryptedBytes = base64Decode(dec3(encryptedContent, password));
-      
+
       final decryptedZipFile = File('${directory.path}/Paranoid/vault.zip');
       await decryptedZipFile.writeAsBytes(decryptedBytes);
       await encZipFile.delete();
@@ -377,7 +383,7 @@ class Vault {
       // delete the zip file
       await decryptedZipFile.delete();
       deleteBackup();
-      
+
       alertDialog(title: 'Success', content: 'Backup imported successfully');
     } catch (e) {
       alertDialog(title: 'Error', content: 'Invalid backup file or wrong password');
