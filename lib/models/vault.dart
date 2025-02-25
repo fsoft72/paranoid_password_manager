@@ -263,8 +263,8 @@ class Vault {
         // Encrypt the zip file with the provided password
         final encryptedZip = File('${directory.path}/Paranoid/vault.enc.xzip.tmp');
         final zipBytes = await zipFile.readAsBytes();
-        final encryptedBytes = enc3(base64Encode(zipBytes), password);
-        await encryptedZip.writeAsString(encryptedBytes);
+        final encryptedBytes = encryptBytes(zipBytes, password);
+        await encryptedZip.writeAsBytes(encryptedBytes);
         await zipFile.delete();
         return encryptedZip.rename('${directory.path}/Paranoid/vault.enc.xzip');
       } else {
@@ -371,8 +371,8 @@ class Vault {
         await file.copy(encZipFile.path);
 
         // Decrypt the zip file with the provided password
-        final encryptedContent = await encZipFile.readAsString();
-        final decryptedBytes = base64Decode(dec3(encryptedContent, password));
+        final encryptedBytes = await encZipFile.readAsBytes();
+        final decryptedBytes = decryptBytes(encryptedBytes, password);
 
         final decryptedZipFile = File('${directory.path}/Paranoid/vault.zip');
         await decryptedZipFile.writeAsBytes(decryptedBytes);

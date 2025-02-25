@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:encrypt/encrypt.dart';
@@ -47,6 +48,28 @@ String decryptString(String source, String masterPassword) {
 
   final encrypter = encrypt.Encrypter(encrypt.AES(key));
   final decrypted = encrypter.decrypt64(source, iv: iv);
+
+  return decrypted;
+}
+
+// Encrypt bytes using AES and returns encrypted bytes
+List<int> encryptBytes(List<int> source, String masterPassword) {
+  final key = buildKey(masterPassword);
+  final iv = buildIV(masterPassword);
+
+  final encrypter = encrypt.Encrypter(encrypt.AES(key));
+  final encrypted = encrypter.encryptBytes(source, iv: iv);
+
+  return encrypted.bytes;
+}
+
+List<int> decryptBytes(List<int> source, String masterPassword) {
+  final key = buildKey(masterPassword);
+  final iv = buildIV(masterPassword);
+
+  final encrypter = encrypt.Encrypter(encrypt.AES(key));
+  final encrypted = encrypt.Encrypted(Uint8List.fromList(source));
+  final decrypted = encrypter.decryptBytes(encrypted, iv: iv);
 
   return decrypted;
 }
