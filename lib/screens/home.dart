@@ -1,7 +1,6 @@
 // ignore_for_file: must_be_immutable
 
 import 'package:liwe3/components/dialog.dart';
-import 'package:liwe3/components/txt.dart';
 import 'package:upgrader/upgrader.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -131,7 +130,7 @@ class HomeScreen extends StatelessWidget {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Colors.white.withOpacity(0.2),
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest,
                         ),
                         child: const Icon(
                           Icons.security,
@@ -153,7 +152,7 @@ class HomeScreen extends StatelessWidget {
                       Text(
                         'Version $APP_VERSION',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.8),
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest,
                           fontSize: 14,
                         ),
                       ),
@@ -214,7 +213,7 @@ class HomeScreen extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(8),
-                            color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
+                            color: Theme.of(context).colorScheme.primaryContainer,
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -324,15 +323,35 @@ class HomeScreen extends StatelessWidget {
                   color: Colors.red,
                   child: const Icon(Icons.delete, color: Colors.white),
                 ),
-                child: ListTile(
-                  leading: SizedBox(
-                    width: 40, // Fixed width for consistency
-                    child: entries[index].icon != null && entries[index].icon!.isNotEmpty ? AppIcons.getColoredIcon(entries[index].icon, entries[index].iconColor) : null,
+                child: Card(
+                  margin: const EdgeInsets.symmetric(horizontal: 3.0, vertical: 1.0),
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  elevation: 0,
+                  child: ListTile(
+                    visualDensity: const VisualDensity(vertical: -4),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 5.0, vertical: 2.0),
+                    leading: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Center(
+                        child: entries[index].icon != null && entries[index].icon!.isNotEmpty ? AppIcons.getColoredIcon(entries[index].icon, entries[index].iconColor, 20) : Icon(Icons.description, size: 20, color: Theme.of(context).colorScheme.primary),
+                      ),
+                    ),
+                    title: Text(
+                      entries[index].title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    onTap: () {
+                      Get.to(() => EntryViewScreen(vaultEntry: entries[index]));
+                    },
                   ),
-                  title: Text(entries[index].title),
-                  onTap: () {
-                    Get.to(() => EntryViewScreen(vaultEntry: entries[index]));
-                  },
                 ),
               );
             },

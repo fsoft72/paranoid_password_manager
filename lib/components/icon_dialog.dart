@@ -43,16 +43,19 @@ class _IconDialogState extends State<IconDialog> {
         height: 500,
         child: Column(
           children: [
-            // Color Picker Toggle Button
-            if (widget.currentIcon != null) // Only show color controls if an icon is selected
+            if (widget.currentIcon != null)
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(8.0),
+                  padding: const EdgeInsets.all(16.0),
                   child: Column(
                     children: [
                       Row(
                         children: [
-                          const Text('Icon Color', style: TextStyle(fontWeight: FontWeight.bold)),
+                          const Text('Icon Color',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              )),
                           const Spacer(),
                           IconButton(
                             icon: Icon(_showColorPicker ? Icons.expand_less : Icons.expand_more),
@@ -65,7 +68,7 @@ class _IconDialogState extends State<IconDialog> {
                         ],
                       ),
                       if (_showColorPicker) ...[
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 16),
                         BlockPicker(
                           pickerColor: pickerColor,
                           onColorChanged: (Color color) {
@@ -98,8 +101,7 @@ class _IconDialogState extends State<IconDialog> {
                   ),
                 ),
               ),
-            const SizedBox(height: 8),
-            // Icons Grid Section
+            const SizedBox(height: 16),
             Expanded(
               child: ListView.builder(
                 shrinkWrap: true,
@@ -111,7 +113,7 @@ class _IconDialogState extends State<IconDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8.0),
+                        padding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 8.0),
                         child: Text(
                           categoryName,
                           style: const TextStyle(
@@ -124,9 +126,10 @@ class _IconDialogState extends State<IconDialog> {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 8,
-                          mainAxisSpacing: 8,
-                          crossAxisSpacing: 8,
+                          crossAxisCount: 6,
+                          mainAxisSpacing: 16,
+                          crossAxisSpacing: 16,
+                          childAspectRatio: 1,
                         ),
                         itemCount: categoryIcons.length,
                         itemBuilder: (context, index) {
@@ -134,21 +137,29 @@ class _IconDialogState extends State<IconDialog> {
                           final iconInfo = AppIcons.iconMap[iconKey]!;
                           final isSelected = widget.currentIcon == iconKey;
 
-                          return InkWell(
-                            onTap: () {
-                              final colorHex = pickerColor.value.toRadixString(16).substring(2);
-                              widget.onIconSelected(iconKey, colorHex);
-                              Navigator.pop(context);
-                            },
-                            child: Icon(
-                              iconInfo.icon,
-                              color: isSelected ? pickerColor : null,
-                              size: 32,
+                          return Material(
+                            color: isSelected ? Theme.of(context).colorScheme.primaryContainer : Theme.of(context).colorScheme.surfaceVariant,
+                            borderRadius: BorderRadius.circular(12),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () {
+                                final colorHex = pickerColor.value.toRadixString(16).substring(2);
+                                widget.onIconSelected(iconKey, colorHex);
+                                Navigator.pop(context);
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.all(8),
+                                child: Icon(
+                                  iconInfo.icon,
+                                  color: isSelected ? pickerColor : Theme.of(context).colorScheme.onSurfaceVariant,
+                                  size: 32,
+                                ),
+                              ),
                             ),
                           );
                         },
                       ),
-                      const Divider(),
+                      const SizedBox(height: 16),
                     ],
                   );
                 },
