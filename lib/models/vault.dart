@@ -238,7 +238,7 @@ class Vault {
   }
 
   // Creates a zip containing the vault (in clear) and the templates
-  Future<File?> createZip() async {
+  Future<File?> createZip(String password) async {
     final directory = appStore.appDirectory.value;
     String json = entriesToJSON();
 
@@ -259,7 +259,14 @@ class Vault {
 
       await file.delete();
 
-      return zipFile.rename('${directory.path}/Paranoid/vault.zip');
+      // Encrypt the zip file with the provided password
+      final encryptedZip = File('${directory.path}/Paranoid/vault.enc.zip.tmp');
+      final zipBytes = await zipFile.readAsBytes();
+      final encryptedBytes = enc3(base64Encode(zipBytes), password);
+      await encryptedZip.writeAsString(encryptedBytes);
+      await zipFile.delete();
+
+      return encryptedZip.rename('${directory.path}/Paranoid/vault.enc.zip');
     } catch (e) {
       alertDialog(title: 'Error', content: e.toString());
     }
@@ -279,10 +286,10 @@ class Vault {
     }
   }
 
-  Future<void> backupExport() async {
+  Future<void> backupExport(String password) async {
     await deleteBackup();
 
-    final File? zip = await createZip();
+    final File? zip = await createZip(password);
 
     if (zip == null) {
       alertDialog(title: 'Error', content: 'Error creating zip');
@@ -291,9 +298,7 @@ class Vault {
 
     if (!IS_DESKTOP) {
       try {
-        await Share.shareXFiles([
-          XFile(zip.path)
-        ]);
+        await Share.shareXFiles([XFile(zip.path)]);
         deleteBackup();
       } on PlatformException catch (e) {
         alertDialog(title: 'Share Error', content: e.message ?? 'An error occurred');
@@ -304,13 +309,11 @@ class Vault {
       }
     } else {
       final location = await getSaveLocation(
-        suggestedName: 'paranoid-export.zip',
+        suggestedName: 'paranoid-export.enc.zip',
         acceptedTypeGroups: [
           XTypeGroup(
             label: 'ZIP files',
-            extensions: [
-              'zip'
-            ],
+            extensions: ['zip'],
           ),
         ],
       );
@@ -328,44 +331,58 @@ class Vault {
     }
   }
 
-  void backupImport() async {
+  Future<void> backupImport(String password) async {
     final directory = appStore.appDirectory.value;
 
     final XFile? result = await openFile(
       acceptedTypeGroups: [
         XTypeGroup(
           label: 'ZIP files',
-          extensions: [
-            'zip'
-          ],
+          extensions: ['zip'],
         ),
       ],
     );
 
     if (result == null) return;
 
-    File file = File(result.path);
-    File zipFile = File('${directory.path}/Paranoid/vault.zip');
-    await file.copy(zipFile.path);
+    try {
+      File file = File(result.path);
+      File encZipFile = File('${directory.path}/Paranoid/vault.enc.zip');
+      await file.copy(encZipFile.path);
 
-    final decoder = ZipDecoder();
-    final zip = decoder.decodeBytes(zipFile.readAsBytesSync());
+      // Decrypt the zip file with the provided password
+      final encryptedContent = await encZipFile.readAsString();
+      final decryptedBytes = base64Decode(dec3(encryptedContent, password));
+      
+      final decryptedZipFile = File('${directory.path}/Paranoid/vault.zip');
+      await decryptedZipFile.writeAsBytes(decryptedBytes);
+      await encZipFile.delete();
 
-    // get the templates.json file and save it in a variable as a string
-    final templateFile = zip.firstWhere((file) => file.name == 'templates.json');
-    String templateJSON = utf8.decode(templateFile.content);
-    _templateManager.fromJSONAppend(templateJSON, false);
+      final decoder = ZipDecoder();
+      final zip = decoder.decodeBytes(decryptedZipFile.readAsBytesSync());
 
-    // get the vault.json file and save it in a variable as a string
-    final vaultFile = zip.firstWhere((file) => file.name == 'vault.json');
-    String vaultJSON = utf8.decode(vaultFile.content);
-    entriesFromJSON(vaultJSON);
+      // get the templates.json file and save it in a variable as a string
+      final templateFile = zip.firstWhere((file) => file.name == 'templates.json');
+      String templateJSON = utf8.decode(templateFile.content);
+      _templateManager.fromJSONAppend(templateJSON, false);
 
-    // save the vault
-    saveVault(force: true);
+      // get the vault.json file and save it in a variable as a string
+      final vaultFile = zip.firstWhere((file) => file.name == 'vault.json');
+      String vaultJSON = utf8.decode(vaultFile.content);
+      entriesFromJSON(vaultJSON);
 
-    // delete the zip file
-    deleteBackup();
+      // save the vault
+      saveVault(force: true);
+
+      // delete the zip file
+      await decryptedZipFile.delete();
+      deleteBackup();
+      
+      alertDialog(title: 'Success', content: 'Backup imported successfully');
+    } catch (e) {
+      alertDialog(title: 'Error', content: 'Invalid backup file or wrong password');
+      deleteBackup();
+    }
   }
 
   Future<bool> entriesLoad() async {

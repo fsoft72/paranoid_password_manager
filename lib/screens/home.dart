@@ -264,14 +264,26 @@ class HomeScreen extends StatelessWidget {
         PopupMenuItem(
             value: 1,
             child: const Text('Import backup'),
-            onTap: () {
-              appStore.getVault().backupImport();
+            onTap: () async {
+              final password = await promptForPassword(
+                title: 'Import Backup',
+                message: 'Enter the password to decrypt the backup file:',
+              );
+              if (password != null) {
+                appStore.getVault().backupImport(password);
+              }
             }),
         PopupMenuItem(
             value: 2,
             child: const Text('Export backup'),
             onTap: () async {
-              await appStore.getVault().backupExport();
+              final password = await promptForPassword(
+                title: 'Export Backup',
+                message: 'Enter a password to encrypt the backup file:',
+              );
+              if (password != null) {
+                await appStore.getVault().backupExport(password);
+              }
             }),
         PopupMenuItem(
           value: 3,
@@ -283,6 +295,41 @@ class HomeScreen extends StatelessWidget {
       onSelected: (value) {
         // Add your menu button logic here
       },
+    );
+  }
+
+  Future<String?> promptForPassword({required String title, required String message}) {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: Get.context!,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(message),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              obscureText: true,
+              decoration: const InputDecoration(
+                hintText: 'Password',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
     );
   }
 
