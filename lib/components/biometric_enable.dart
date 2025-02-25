@@ -6,10 +6,9 @@ import 'package:get/get.dart';
 import '../config/store.dart';
 
 class BiometricEnable extends StatelessWidget {
-  RxBool enableBiometric = appStore.enableBiometric;
   final bool silent;
 
-  BiometricEnable({super.key, required this.silent});
+  const BiometricEnable({super.key, required this.silent});
 
   @override
   Widget build(BuildContext context) {
@@ -25,9 +24,8 @@ class BiometricEnable extends StatelessWidget {
       children: [
         Obx(
           () => Switch(
-            value: enableBiometric.value,
+            value: appStore.enableBiometric.value,
             onChanged: (value) {
-              enableBiometric.value = value;
               appStore.setEnableBiometric(value);
             },
           ),

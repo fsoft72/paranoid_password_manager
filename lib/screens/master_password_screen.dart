@@ -1,12 +1,8 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:liwe3/components/button.dart';
-import 'package:liwe3/components/input_text.dart';
-import 'package:liwe3/components/txt.dart';
-import 'package:paranoid_password_manager/config/version.dart';
+import '../config/version.dart';
 import 'package:paranoid_password_manager/screens/loading_screen.dart';
 import '../config/store.dart';
 
@@ -21,25 +17,47 @@ class MasterPasswordScreen extends StatelessWidget {
     }
 
     return Column(children: [
-      const SizedBox(height: 50),
-      ElevatedButton(
-        style: ButtonStyle(
-          backgroundColor: MaterialStateProperty.all<Color>(Colors.grey),
+      const SizedBox(height: 30),
+      Container(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF6750A4).withOpacity(0.3),
+              blurRadius: 12,
+              spreadRadius: 2,
+            ),
+          ],
         ),
-        child: const Icon(Icons.fingerprint, size: 60.0, color: Colors.white),
-        onPressed: () async {
-          appStore.auth
-              .authenticate(
-            localizedReason: 'Please authenticate to unlock your vault',
-          )
-              .then((value) {
-            if (value) {
-              appStore.getMasterPassword();
-              Get.off(() => const LoadingScreen());
-            }
-          });
-        },
-      )
+        child: ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            shape: const CircleBorder(),
+            padding: const EdgeInsets.all(20),
+            backgroundColor: const Color(0xFF6750A4),
+          ),
+          child: const Icon(Icons.fingerprint, size: 40.0, color: Colors.white),
+          onPressed: () async {
+            appStore.auth
+                .authenticate(
+              localizedReason: 'Please authenticate to unlock your vault',
+            )
+                .then((value) {
+              if (value) {
+                appStore.getMasterPassword();
+                Get.off(() => const LoadingScreen());
+              }
+            });
+          },
+        ),
+      ),
+      const SizedBox(height: 16),
+      const Text(
+        'Use Biometric Login',
+        style: TextStyle(
+          color: Colors.grey,
+          fontSize: 14,
+        ),
+      ),
     ]);
   }
 
@@ -53,52 +71,61 @@ class MasterPasswordScreen extends StatelessWidget {
     RxString password = "".obs;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Txt('Paranoid Password Manager'),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(30.0),
-        child: Center(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Txt(
-                  'Enter your master password',
-                  fontSize: 24,
-                ),
-                const SizedBox(height: 50),
-                RawKeyboardListener(
-                  focusNode: FocusNode(),
-                  onKey: (RawKeyEvent event) {
-                    if (event is RawKeyDownEvent && event.logicalKey == LogicalKeyboardKey.enter) {
-                      login(password.value);
-                    }
-                  },
-                  child: InputText(
-                    label: 'Password',
-                    type: InputType.password,
-                    onChange: (value, _) {
-                      password.value = value;
-                    },
-                    showBorder: true,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24.0),
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const SizedBox(height: 60),
+                  Icon(
+                    Icons.security,
+                    size: 80,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
-                ),
-                const SizedBox(height: 50),
-                Button(
-                  label: 'Submit',
-                  onClick: (_) {
-                    // Handle password submission
-                    login(password.value);
-                  },
-                ),
-                _biometricButton(),
-                const SizedBox(height: 50),
-                const Txt(
-                  APP_VERSION,
-                  fontSize: 12,
-                ),
-              ],
+                  const SizedBox(height: 24),
+                  Text(
+                    'Paranoid Password Manager',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).colorScheme.onBackground,
+                    ),
+                  ),
+                  const SizedBox(height: 48),
+                  TextField(
+                    decoration: const InputDecoration(
+                      hintText: 'Enter master password',
+                      prefixIcon: Icon(Icons.lock_outline),
+                    ),
+                    obscureText: true,
+                    onChanged: (value) => password.value = value,
+                    onSubmitted: login,
+                  ),
+                  const SizedBox(height: 24),
+                  ElevatedButton(
+                    onPressed: () => login(password.value),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                      child: Text(
+                        'Unlock Vault',
+                        style: TextStyle(fontSize: 16),
+                      ),
+                    ),
+                  ),
+                  _biometricButton(),
+                  const SizedBox(height: 24),
+                  Text(
+                    'v$APP_VERSION',
+                    style: const TextStyle(
+                      color: Colors.grey,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
