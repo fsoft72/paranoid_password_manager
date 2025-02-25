@@ -238,7 +238,7 @@ class Vault {
   }
 
   // Creates a zip containing the vault (in clear) and the templates
-  Future<File?> createZip(String password) async {
+  Future<File?> createZip(String? password) async {
     final directory = appStore.appDirectory.value;
     String json = entriesToJSON();
 
@@ -259,14 +259,18 @@ class Vault {
 
       await file.delete();
 
-      // Encrypt the zip file with the provided password
-      final encryptedZip = File('${directory.path}/Paranoid/vault.enc.zip.tmp');
-      final zipBytes = await zipFile.readAsBytes();
-      final encryptedBytes = enc3(base64Encode(zipBytes), password);
-      await encryptedZip.writeAsString(encryptedBytes);
-      await zipFile.delete();
-
-      return encryptedZip.rename('${directory.path}/Paranoid/vault.enc.zip');
+      if (password != null && password.isNotEmpty) {
+        // Encrypt the zip file with the provided password
+        final encryptedZip = File('${directory.path}/Paranoid/vault.enc.xzip.tmp');
+        final zipBytes = await zipFile.readAsBytes();
+        final encryptedBytes = enc3(base64Encode(zipBytes), password);
+        await encryptedZip.writeAsString(encryptedBytes);
+        await zipFile.delete();
+        return encryptedZip.rename('${directory.path}/Paranoid/vault.enc.xzip');
+      } else {
+        // Return unencrypted zip
+        return zipFile.rename('${directory.path}/Paranoid/vault.zip');
+      }
     } catch (e) {
       alertDialog(title: 'Error', content: e.toString());
     }
@@ -277,16 +281,16 @@ class Vault {
   Future<void> deleteBackup() async {
     final directory = appStore.appDirectory.value;
 
-    // delete all zip files in directory
+    // delete all zip and xzip files in directory
     final files = directory.listSync();
     for (var file in files) {
-      if (file.path.endsWith('.zip')) {
+      if (file.path.endsWith('.zip') || file.path.endsWith('.xzip')) {
         await file.delete();
       }
     }
   }
 
-  Future<void> backupExport(String password) async {
+  Future<void> backupExport(String? password) async {
     await deleteBackup();
 
     final File? zip = await createZip(password);
@@ -311,13 +315,17 @@ class Vault {
       }
     } else {
       final location = await getSaveLocation(
-        suggestedName: 'paranoid-export.enc.zip',
+        suggestedName: password != null && password.isNotEmpty ? 'paranoid-export.xzip' : 'paranoid-export.zip',
         acceptedTypeGroups: [
           XTypeGroup(
             label: 'ZIP files',
-            extensions: [
-              'zip'
-            ],
+            extensions: password != null && password.isNotEmpty
+                ? [
+                    'xzip'
+                  ]
+                : [
+                    'zip'
+                  ],
           ),
         ],
       );
@@ -335,7 +343,7 @@ class Vault {
     }
   }
 
-  Future<void> backupImport(String password) async {
+  Future<void> backupImport(String? password) async {
     final directory = appStore.appDirectory.value;
 
     final XFile? result = await openFile(
@@ -343,7 +351,8 @@ class Vault {
         XTypeGroup(
           label: 'ZIP files',
           extensions: [
-            'zip'
+            'zip',
+            'xzip'
           ],
         ),
       ],
@@ -353,19 +362,31 @@ class Vault {
 
     try {
       File file = File(result.path);
-      File encZipFile = File('${directory.path}/Paranoid/vault.enc.zip');
-      await file.copy(encZipFile.path);
+      if (file.path.endsWith('.xzip')) {
+        if (password == null || password.isEmpty) {
+          alertDialog(title: 'Error', content: 'Password required for encrypted backup');
+          return;
+        }
+        File encZipFile = File('${directory.path}/Paranoid/vault.enc.xzip');
+        await file.copy(encZipFile.path);
 
-      // Decrypt the zip file with the provided password
-      final encryptedContent = await encZipFile.readAsString();
-      final decryptedBytes = base64Decode(dec3(encryptedContent, password));
+        // Decrypt the zip file with the provided password
+        final encryptedContent = await encZipFile.readAsString();
+        final decryptedBytes = base64Decode(dec3(encryptedContent, password));
 
-      final decryptedZipFile = File('${directory.path}/Paranoid/vault.zip');
-      await decryptedZipFile.writeAsBytes(decryptedBytes);
-      await encZipFile.delete();
+        final decryptedZipFile = File('${directory.path}/Paranoid/vault.zip');
+        await decryptedZipFile.writeAsBytes(decryptedBytes);
+        await encZipFile.delete();
+        file = decryptedZipFile;
+      } else {
+        // For .zip files, just copy to temp location
+        File zipFile = File('${directory.path}/Paranoid/vault.zip');
+        await file.copy(zipFile.path);
+        file = zipFile;
+      }
 
       final decoder = ZipDecoder();
-      final zip = decoder.decodeBytes(decryptedZipFile.readAsBytesSync());
+      final zip = decoder.decodeBytes(file.readAsBytesSync());
 
       // get the templates.json file and save it in a variable as a string
       final templateFile = zip.firstWhere((file) => file.name == 'templates.json');
@@ -381,7 +402,7 @@ class Vault {
       saveVault(force: true);
 
       // delete the zip file
-      await decryptedZipFile.delete();
+      await file.delete();
       deleteBackup();
 
       alertDialog(title: 'Success', content: 'Backup imported successfully');
