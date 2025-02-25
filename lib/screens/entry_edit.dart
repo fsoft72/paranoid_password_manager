@@ -82,6 +82,7 @@ class EntryEditScreen extends StatelessWidget {
                     return _buildField(field, value);
                   }),
                   if (vaultEntry.customFields.isNotEmpty) ...[
+                    /*
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 8.0),
                       child: Text(
@@ -92,6 +93,7 @@ class EntryEditScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                    */
                     ...vaultEntry.customFields.map((field) {
                       final value = vaultEntry.values[field.id] ?? '';
                       return _buildField(field, value, isCustom: true);
@@ -177,7 +179,7 @@ class EntryEditScreen extends StatelessWidget {
             value: value,
             onChanged: (value) {
               vaultEntry.values[field.id] = value;
-              appStore.getVault().saveVault();
+              // appStore.getVault().saveVault();
             }),
         const SizedBox(height: 16),
       ],

@@ -152,7 +152,7 @@ class HomeScreen extends StatelessWidget {
                       Text(
                         'Version $APP_VERSION',
                         style: TextStyle(
-                          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                          color: Theme.of(context).colorScheme.surfaceContainerLow,
                           fontSize: 14,
                         ),
                       ),
@@ -169,13 +169,13 @@ class HomeScreen extends StatelessWidget {
                         style: TextStyle(fontSize: 16),
                       ),
                       const SizedBox(height: 16),
-                      Row(
+                      const Row(
                         children: [
-                          const Icon(Icons.code, size: 20),
-                          const SizedBox(width: 8),
+                          Icon(Icons.code, size: 20),
+                          SizedBox(width: 8),
                           Expanded(
                             child: Wrap(
-                              children: const [
+                              children: [
                                 Text(
                                   'Developed by ',
                                   style: TextStyle(fontSize: 14),
@@ -193,8 +193,8 @@ class HomeScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Row(
-                        children: const [
+                      const Row(
+                        children: [
                           Icon(Icons.business, size: 20),
                           SizedBox(width: 8),
                           Text(
@@ -213,7 +213,7 @@ class HomeScreen extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(8),
-                            color: Theme.of(context).colorScheme.primaryContainer,
+                            color: Theme.of(context).colorScheme.tertiaryContainer,
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
