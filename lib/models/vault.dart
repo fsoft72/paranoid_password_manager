@@ -197,6 +197,7 @@ class Vault {
   }
 
   Future<bool> entriesSave(bool force) async {
+    zprint("=== entriesSave $force");
     final directory = appStore.appDirectory.value;
     String json = entriesToJSON();
 
