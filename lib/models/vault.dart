@@ -4,7 +4,7 @@ import 'dart:math';
 
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:liwe3/components/dialog.dart';
 import 'package:liwe3/utils/debug.dart';
@@ -164,7 +164,11 @@ class Vault {
     // Convert masterPassword in md5
     String mp = toMD5(masterPassword);
     // split mp in 3 parts
-    List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
+    List<String> parts = [
+      mp.substring(0, 8),
+      mp.substring(8, 16),
+      mp.substring(16, 32)
+    ];
 
     // encode the source with the 3 parts
     String enc = encryptString(source, parts[0]);
@@ -178,7 +182,11 @@ class Vault {
     // Convert masterPassword in md5
     String mp = toMD5(masterPassword);
     // split mp in 3 parts
-    List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
+    List<String> parts = [
+      mp.substring(0, 8),
+      mp.substring(8, 16),
+      mp.substring(16, 32)
+    ];
 
     // decode the source with the 3 parts
     String dec = decryptString(source, parts[2]);
@@ -282,7 +290,9 @@ class Vault {
 
     if (!IS_DESKTOP) {
       try {
-        await Share.shareXFiles([XFile(zip.path)]);
+        await Share.shareXFiles([
+          XFile(zip.path)
+        ]);
         deleteBackup();
       } on PlatformException catch (e) {
         alertDialog(title: 'Share Error', content: e.message ?? 'An error occurred');
@@ -292,20 +302,26 @@ class Vault {
         zprint("=== ERROR: ${e.toString()}");
       }
     } else {
-      String? outputFile = await FilePicker.platform.saveFile(
-        dialogTitle: 'Please select an output file:',
-        fileName: 'paranoid-export.zip',
+      final location = await getSaveLocation(
+        suggestedName: 'paranoid-export.zip',
+        acceptedTypeGroups: [
+          XTypeGroup(
+            label: 'ZIP files',
+            extensions: [
+              'zip'
+            ],
+          ),
+        ],
       );
 
-      if (outputFile == null) {
+      if (location == null) {
         await zip.delete();
         await deleteBackup();
         return;
       }
 
-      // copy the file
-      // final zipFile = File('${directory.path}/Paranoid/vault.zip');
-      await zip.copy(outputFile);
+      // copy the file to the selected path
+      await zip.copy(location.path);
       await zip.delete();
       await deleteBackup();
     }
@@ -314,14 +330,20 @@ class Vault {
   void backupImport() async {
     final directory = appStore.appDirectory.value;
 
-    FilePickerResult? result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['zip'],
+    final XFile? result = await openFile(
+      acceptedTypeGroups: [
+        XTypeGroup(
+          label: 'ZIP files',
+          extensions: [
+            'zip'
+          ],
+        ),
+      ],
     );
 
     if (result == null) return;
 
-    File file = File(result.files.single.path!);
+    File file = File(result.path);
     File zipFile = File('${directory.path}/Paranoid/vault.zip');
     await file.copy(zipFile.path);
 
