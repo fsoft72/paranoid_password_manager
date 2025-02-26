@@ -77,3 +77,33 @@ List<int> decryptBytes(List<int> source, String masterPassword) {
 String toMD5(String source) {
   return md5.convert(utf8.encode(source)).toString();
 }
+
+// Triple encryption for bytes using 3 parts of the password
+List<int> encBytes3(List<int> source, String password) {
+  // Convert password in md5
+  String mp = toMD5(password);
+  // split mp in 3 parts
+  List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
+
+  // encode the source with the 3 parts
+  List<int> enc = encryptBytes(source, parts[0]);
+  enc = encryptBytes(enc, parts[1]);
+  enc = encryptBytes(enc, parts[2]);
+
+  return enc;
+}
+
+// Triple decryption for bytes using 3 parts of the password
+List<int> decBytes3(List<int> source, String password) {
+  // Convert password in md5
+  String mp = toMD5(password);
+  // split mp in 3 parts
+  List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
+
+  // decode the source with the 3 parts
+  List<int> dec = decryptBytes(source, parts[2]);
+  dec = decryptBytes(dec, parts[1]);
+  dec = decryptBytes(dec, parts[0]);
+
+  return dec;
+}
