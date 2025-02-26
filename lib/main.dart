@@ -57,12 +57,12 @@ class MyApp extends StatelessWidget with WidgetsBindingObserver {
             title: 'Paranoid Password Manager',
             theme: ThemeData(
               useMaterial3: true,
-              colorScheme: ColorScheme.dark(
-                primary: const Color.fromARGB(255, 62, 106, 230),
-                secondary: const Color.fromARGB(255, 109, 133, 211),
-                tertiary: const Color.fromARGB(255, 219, 205, 8),
-                surface: const Color(0xFF1C1B1F),
-                error: const Color(0xFFCF6679),
+              colorScheme: const ColorScheme.dark(
+                primary: Color.fromARGB(255, 62, 106, 230),
+                secondary: Color.fromARGB(255, 109, 133, 211),
+                tertiary: Color.fromARGB(255, 219, 205, 8),
+                surface: Color(0xFF1C1B1F),
+                error: Color(0xFFCF6679),
                 onPrimary: Colors.white,
                 onSecondary: Colors.black,
                 onSurface: Colors.white,
