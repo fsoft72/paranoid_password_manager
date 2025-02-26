@@ -164,11 +164,7 @@ class Vault {
     // Convert masterPassword in md5
     String mp = toMD5(masterPassword);
     // split mp in 3 parts
-    List<String> parts = [
-      mp.substring(0, 8),
-      mp.substring(8, 16),
-      mp.substring(16, 32)
-    ];
+    List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
 
     // encode the source with the 3 parts
     String enc = encryptString(source, parts[0]);
@@ -182,11 +178,7 @@ class Vault {
     // Convert masterPassword in md5
     String mp = toMD5(masterPassword);
     // split mp in 3 parts
-    List<String> parts = [
-      mp.substring(0, 8),
-      mp.substring(8, 16),
-      mp.substring(16, 32)
-    ];
+    List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
 
     // decode the source with the 3 parts
     String dec = decryptString(source, parts[2]);
@@ -197,7 +189,6 @@ class Vault {
   }
 
   Future<bool> entriesSave(bool force) async {
-    zprint("=== entriesSave $force");
     final directory = appStore.appDirectory.value;
     String json = entriesToJSON();
 
@@ -260,13 +251,8 @@ class Vault {
       await file.delete();
 
       if (password != null && password.isNotEmpty) {
-        // Encrypt the zip file with the provided password
-        final encryptedZip = File('${directory.path}/Paranoid/vault.enc.xzip.tmp');
-        final zipBytes = await zipFile.readAsBytes();
-        final encryptedBytes = encryptBytes(zipBytes, password);
-        await encryptedZip.writeAsBytes(encryptedBytes);
-        await zipFile.delete();
-        return encryptedZip.rename('${directory.path}/Paranoid/vault.enc.xzip');
+        // Encrypt the zip file with the provided password using the triple encryption method
+        return _encryptZipFile(zipFile, password);
       } else {
         // Return unencrypted zip
         return zipFile.rename('${directory.path}/Paranoid/vault.zip');
@@ -276,6 +262,20 @@ class Vault {
     }
 
     return null;
+  }
+
+  // Internal method to encrypt a zip file with triple encryption
+  Future<File> _encryptZipFile(File zipFile, String password) async {
+    final directory = appStore.appDirectory.value;
+    final encryptedZip = File('${directory.path}/Paranoid/vault.enc.xzip.tmp');
+
+    final zipBytes = await zipFile.readAsBytes();
+    // Use the triple encryption method instead of single-pass encryption
+    final encryptedBytes = encBytes3(zipBytes, password);
+
+    await encryptedZip.writeAsBytes(encryptedBytes);
+    await zipFile.delete();
+    return encryptedZip.rename('${directory.path}/Paranoid/vault.enc.xzip');
   }
 
   Future<void> deleteBackup() async {
@@ -302,9 +302,7 @@ class Vault {
 
     if (!IS_DESKTOP) {
       try {
-        await Share.shareXFiles([
-          XFile(zip.path)
-        ]);
+        await Share.shareXFiles([XFile(zip.path)]);
         deleteBackup();
       } on PlatformException catch (e) {
         alertDialog(title: 'Share Error', content: e.message ?? 'An error occurred');
@@ -319,13 +317,7 @@ class Vault {
         acceptedTypeGroups: [
           XTypeGroup(
             label: 'ZIP files',
-            extensions: password != null && password.isNotEmpty
-                ? [
-                    'xzip'
-                  ]
-                : [
-                    'zip'
-                  ],
+            extensions: password != null && password.isNotEmpty ? ['xzip'] : ['zip'],
           ),
         ],
       );
@@ -350,10 +342,7 @@ class Vault {
       acceptedTypeGroups: [
         XTypeGroup(
           label: 'ZIP files',
-          extensions: [
-            'zip',
-            'xzip'
-          ],
+          extensions: ['zip', 'xzip'],
         ),
       ],
     );
@@ -367,17 +356,8 @@ class Vault {
           alertDialog(title: 'Error', content: 'Password required for encrypted backup');
           return;
         }
-        File encZipFile = File('${directory.path}/Paranoid/vault.enc.xzip');
-        await file.copy(encZipFile.path);
-
-        // Decrypt the zip file with the provided password
-        final encryptedBytes = await encZipFile.readAsBytes();
-        final decryptedBytes = decryptBytes(encryptedBytes, password);
-
-        final decryptedZipFile = File('${directory.path}/Paranoid/vault.zip');
-        await decryptedZipFile.writeAsBytes(decryptedBytes);
-        await encZipFile.delete();
-        file = decryptedZipFile;
+        // Handle encrypted zip file
+        file = await _decryptZipFile(file, password);
       } else {
         // For .zip files, just copy to temp location
         File zipFile = File('${directory.path}/Paranoid/vault.zip');
@@ -410,6 +390,22 @@ class Vault {
       alertDialog(title: 'Error', content: 'Invalid backup file or wrong password');
       deleteBackup();
     }
+  }
+
+  // Internal method to decrypt a zip file with triple decryption
+  Future<File> _decryptZipFile(File encryptedFile, String password) async {
+    final directory = appStore.appDirectory.value;
+    File encZipFile = File('${directory.path}/Paranoid/vault.enc.xzip');
+    await encryptedFile.copy(encZipFile.path);
+
+    // Decrypt the zip file with the provided password using triple decryption
+    final encryptedBytes = await encZipFile.readAsBytes();
+    final decryptedBytes = decBytes3(encryptedBytes, password);
+
+    final decryptedZipFile = File('${directory.path}/Paranoid/vault.zip');
+    await decryptedZipFile.writeAsBytes(decryptedBytes);
+    await encZipFile.delete();
+    return decryptedZipFile;
   }
 
   Future<bool> entriesLoad() async {
