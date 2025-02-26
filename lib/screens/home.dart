@@ -12,6 +12,7 @@ import '../models/form_template.dart';
 import '../models/vault_entry.dart';
 import '../screens/entry_view.dart';
 import 'config_screen.dart';
+import 'export_data_screen.dart';
 import 'template_choose.dart';
 import 'template_manager.dart';
 import '../icons.dart';
@@ -27,13 +28,9 @@ class HomeScreen extends StatelessWidget {
     List<VaultEntry> entr = [];
 
     if (searchQuery.value == '') {
-      entr = [
-        ...vault.entries
-      ];
+      entr = [...vault.entries];
     } else {
-      entr = [
-        ...vault.search(searchQuery.value)
-      ];
+      entr = [...vault.search(searchQuery.value)];
     }
 
     entr.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
@@ -276,14 +273,8 @@ class HomeScreen extends StatelessWidget {
         PopupMenuItem(
             value: 2,
             child: const Text('Export backup'),
-            onTap: () async {
-              final password = await promptForPassword(
-                title: 'Export Backup',
-                message: 'Enter a password to encrypt the backup file:',
-              );
-              if (password != null) {
-                await appStore.getVault().backupExport(password);
-              }
+            onTap: () {
+              Get.to(() => const ExportDataScreen());
             }),
         PopupMenuItem(
           value: 3,
@@ -385,7 +376,9 @@ class HomeScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Center(
-                        child: entries[index].icon != null && entries[index].icon!.isNotEmpty ? AppIcons.getColoredIcon(entries[index].icon, entries[index].iconColor, 20) : Icon(Icons.description, size: 20, color: Theme.of(context).colorScheme.primary),
+                        child: entries[index].icon != null && entries[index].icon!.isNotEmpty
+                            ? AppIcons.getColoredIcon(entries[index].icon, entries[index].iconColor, 20)
+                            : Icon(Icons.description, size: 20, color: Theme.of(context).colorScheme.primary),
                       ),
                     ),
                     title: Text(

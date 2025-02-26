@@ -45,3 +45,4 @@ app.*.map.json
 /android/app/.cxx
 libflutter_linux_gtk.so
 libapp.so
+pubspec.lock

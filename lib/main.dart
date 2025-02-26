@@ -22,7 +22,9 @@ class MyApp extends StatelessWidget with WidgetsBindingObserver {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
       appStore.stopTimer();
-    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached || state == AppLifecycleState.inactive) {
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.inactive) {
       appStore.startTimer();
     }
   }
@@ -56,16 +58,14 @@ class MyApp extends StatelessWidget with WidgetsBindingObserver {
             theme: ThemeData(
               useMaterial3: true,
               colorScheme: ColorScheme.dark(
-                primary: const Color(0xFF6750A4),
-                secondary: const Color(0xFF03DAC6),
-                tertiary: const Color(0xFFEFB8C8),
+                primary: const Color.fromARGB(255, 62, 106, 230),
+                secondary: const Color.fromARGB(255, 109, 133, 211),
+                tertiary: const Color.fromARGB(255, 219, 205, 8),
                 surface: const Color(0xFF1C1B1F),
-                background: const Color(0xFF1C1B1F),
                 error: const Color(0xFFCF6679),
                 onPrimary: Colors.white,
                 onSecondary: Colors.black,
                 onSurface: Colors.white,
-                onBackground: Colors.white,
                 onError: Colors.black,
                 brightness: Brightness.dark,
               ),
