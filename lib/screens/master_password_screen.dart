@@ -106,6 +106,10 @@ class MasterPasswordScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                    ),
                     onPressed: () => login(password.value),
                     child: const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 32, vertical: 12),
