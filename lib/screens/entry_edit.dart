@@ -75,31 +75,33 @@ class EntryEditScreen extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(16.0),
-              child: ListView(
-                children: [
-                  ...template.fields.map((field) {
-                    final value = vaultEntry.values[field.id] ?? '';
-                    return _buildField(field, value);
-                  }),
-                  if (vaultEntry.customFields.isNotEmpty) ...[
-                    /*
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8.0),
-                      child: Text(
-                        'Custom Fields',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
+              child: GetBuilder<EntryEditController>(
+                builder: (controller) => ListView(
+                  children: [
+                    ...template.fields.map((field) {
+                      final value = vaultEntry.values[field.id] ?? '';
+                      return _buildField(field, value);
+                    }),
+                    if (vaultEntry.customFields.isNotEmpty) ...[
+                      /*
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8.0),
+                        child: Text(
+                          'Custom Fields',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
-                    ),
-                    */
-                    ...vaultEntry.customFields.map((field) {
-                      final value = vaultEntry.values[field.id] ?? '';
-                      return _buildField(field, value, isCustom: true);
-                    }),
+                      */
+                      ...vaultEntry.customFields.map((field) {
+                        final value = vaultEntry.values[field.id] ?? '';
+                        return _buildField(field, value, isCustom: true);
+                      }),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
