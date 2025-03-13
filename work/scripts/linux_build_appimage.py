@@ -11,6 +11,8 @@ import shutil
 APP_IMAGE_TOOL_PATH = os.path.expanduser("~/data/opt/appimagetool-x86_64.AppImage")
 DEST_DIR = os.path.expanduser("~/Desktop")
 
+APP_VERSION = 0  # Updated by read_config_file()
+
 # The script must be run from the root of the project
 if not os.path.exists("work/scripts"):
     print("Please run the script from the root of the project.")
@@ -19,6 +21,22 @@ if not os.path.exists("work/scripts"):
 # Build is done in build/linux directory
 if not os.path.exists("build/linux"):
     os.makedirs("build/linux")
+
+
+def read_config_file():
+    global APP_VERSION
+
+    # Read the config file lib/config/version.dart
+    # And get the version number from APP_VERSION = 1.2.3;
+
+    with open("lib/config/version.dart") as f:
+        lines = f.readlines()
+
+    for line in lines:
+        if "APP_VERSION" in line:
+            APP_VERSION = line.split("=")[1].strip().replace(";", "").replace("'", "")
+            print(f"Building version {APP_VERSION}")
+            break
 
 
 def build_flutter():
@@ -58,6 +76,37 @@ Categories=Utility;
     shutil.copy("work/gfx/app-icon.png", "work/linux/AppImage/icon.png")
 
 
+def _final_appname():
+    return f"Paranoid-Password-Manager-{APP_VERSION}-x86_64"
+
+
+def create_tar_gz():
+    fname = "work/linux/" + _final_appname() + ".tar.gz"
+
+    # Create a tar.gz file
+    subprocess.run(
+        [
+            "tar",
+            "-czf",
+            fname,
+            "-C",
+            "work/linux/AppImage/",
+            ".",
+        ],
+        check=True,
+    )
+
+
+def move_tar_gz():
+    fname = _final_appname() + ".tar.gz"
+    if os.path.exists(DEST_DIR + "/" + fname):
+        os.remove(fname)
+
+    # Move the tar.gz to the desktop
+    shutil.move("work/linux/" + fname, DEST_DIR)
+    print("Tar.gz created successfully.")
+
+
 def create_appimage():
     # Create the AppRun in work/linux/AppImage/
     open("work/linux/AppImage/AppRun", "w").write(
@@ -71,30 +120,37 @@ exec "$HERE/paranoid" "$@"
     # Make the script executable
     os.chmod("work/linux/AppImage/AppRun", 0o755)
 
+    fname = _final_appname() + ".AppImage"
+
     # Call the appimage tool
     subprocess.run(
         [
             APP_IMAGE_TOOL_PATH,
             "work/linux/AppImage/",
-            "work/linux/Paranoid-Password-Manager-x86_64.AppImage",
+            "work/linux/" + fname,
         ],
         check=True,
     )
 
 
 def move_appimage():
-    if os.path.exists(DEST_DIR + "/Paranoid-Password-Manager-x86_64.AppImage"):
-        os.remove(DEST_DIR + "/Paranoid-Password-Manager-x86_64.AppImage")
+    fname = _final_appname() + ".AppImage"
+    if os.path.exists(DEST_DIR + fname):
+        os.remove(DEST_DIR + fname)
 
     # Move the AppImage to the desktop
-    shutil.move("work/linux/Paranoid-Password-Manager-x86_64.AppImage", DEST_DIR)
+    shutil.move("work/linux/" + fname, DEST_DIR)
     print("AppImage created successfully.")
 
 
 if __name__ == "__main__":
+    read_config_file()
+
     build_flutter()
     move_files()
     create_desktop_file()
+    create_tar_gz()
+    move_tar_gz()
     create_appimage()
     move_appimage()
 
