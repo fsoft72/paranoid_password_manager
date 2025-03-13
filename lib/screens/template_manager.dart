@@ -3,13 +3,20 @@ import 'package:get/get.dart';
 import '../config/store.dart';
 import '../models/form_template.dart';
 import '../models/vault.dart';
+import '../icons.dart';
 import 'template_edit.dart';
 
 class TemplateManagerScreen extends StatelessWidget {
   const TemplateManagerScreen({super.key});
 
   Vault get vault => appStore.getVault();
-  RxList<FormTemplate> get templates => vault.templates;
+
+  // Sort templates alphabetically by name
+  RxList<FormTemplate> get templates {
+    final templatesList = vault.templates;
+    templatesList.sort((a, b) => a.name.value.toLowerCase().compareTo(b.name.value.toLowerCase()));
+    return templatesList;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -61,25 +68,35 @@ class TemplateManagerScreen extends StatelessWidget {
                     : ListView.builder(
                         itemCount: templates.length,
                         itemBuilder: (context, index) {
+                          final template = templates[index];
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 8.0),
                             child: Card(
                               child: Obx(
                                 () => ListTile(
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                                  leading: CircleAvatar(
-                                    backgroundColor: Theme.of(context).colorScheme.primary,
-                                    child: Text(
-                                      templates[index].name.value[0].toUpperCase(),
-                                      style: const TextStyle(color: Colors.white),
-                                    ),
-                                  ),
+                                  leading: template.icon.value != null
+                                      ? CircleAvatar(
+                                          backgroundColor: Theme.of(context).colorScheme.surfaceVariant,
+                                          child: AppIcons.getColoredIcon(
+                                            template.icon.value,
+                                            template.iconColor.value,
+                                            24,
+                                          ),
+                                        )
+                                      : CircleAvatar(
+                                          backgroundColor: Theme.of(context).colorScheme.primary,
+                                          child: Text(
+                                            template.name.value.isNotEmpty ? template.name.value[0].toUpperCase() : '?',
+                                            style: const TextStyle(color: Colors.white),
+                                          ),
+                                        ),
                                   title: Text(
-                                    templates[index].name.value,
+                                    template.name.value,
                                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
                                   ),
                                   subtitle: Text(
-                                    '${templates[index].fields.length} fields',
+                                    '${template.fields.length} fields',
                                     style: TextStyle(color: Colors.grey[600]),
                                   ),
                                   trailing: Row(
@@ -89,14 +106,14 @@ class TemplateManagerScreen extends StatelessWidget {
                                         icon: const Icon(Icons.edit),
                                         tooltip: 'Edit template',
                                         onPressed: () {
-                                          Get.to(() => TemplateEditScreen(template: templates[index]));
+                                          Get.to(() => TemplateEditScreen(template: template));
                                         },
                                       ),
                                       IconButton(
                                         icon: const Icon(Icons.copy),
                                         tooltip: 'Duplicate template',
                                         onPressed: () {
-                                          vault.duplicateTemplate(templates[index]);
+                                          vault.duplicateTemplate(template);
                                           templates.refresh();
                                           appStore.getVault().templatesSave(true);
                                         },
@@ -105,8 +122,7 @@ class TemplateManagerScreen extends StatelessWidget {
                                         icon: const Icon(Icons.delete),
                                         tooltip: 'Delete template',
                                         onPressed: () {
-                                          String use = vault.templateInUse(templates[index]);
-
+                                          String use = vault.templateInUse(template);
                                           if (use.isNotEmpty) {
                                             Get.snackbar(
                                               'Error',
@@ -122,8 +138,7 @@ class TemplateManagerScreen extends StatelessWidget {
                                             );
                                             return;
                                           }
-
-                                          vault.templateRemove(templates[index]);
+                                          vault.templateRemove(template);
                                           appStore.getVault().templatesSave(true);
                                         },
                                       ),
