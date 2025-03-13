@@ -10,10 +10,15 @@ class FormTemplate {
   String id = generateID();
   RxString name = ''.obs;
 
+  // Add properties for icon and iconColor
+  Rx<String?> icon = Rx<String?>(null);
+  Rx<String?> iconColor = Rx<String?>(null);
+
   // create an empty FormTemplate object
   FormTemplate({String? templateName}) : _fields = <FieldDescription>[].obs {
     name = (templateName ?? 'New template').obs;
   }
+
   // return the fields list
   List<FieldDescription> get fields => _fields;
 
@@ -22,6 +27,8 @@ class FormTemplate {
       'id': id,
       'name': name.toLowerCase(),
       'fields': _fields.map((e) => e.toJson()).toList(),
+      'icon': icon.value,
+      'iconColor': iconColor.value,
     };
   }
 
@@ -33,6 +40,8 @@ class FormTemplate {
     for (var element in map['fields']) {
       _fields.add(FieldDescription.fromJson(element));
     }
+    icon.value = map['icon'];
+    iconColor.value = map['iconColor'];
   }
 
   // return the FieldDescription object with the given id
@@ -76,10 +85,16 @@ class FormTemplate {
   // add a toString() method to the FormTemplate class
   @override
   String toString() {
-    return 'FormTemplate{id: $id, name: $name, fields: $_fields}';
+    return 'FormTemplate{id: $id, name: $name, fields: $_fields, icon: ${icon.value}, iconColor: ${iconColor.value}}';
   }
 
   void addFieldDescription(FieldDescription fieldDescription) {
     _fields.add(fieldDescription);
+  }
+
+  // Method to set the icon and iconColor
+  void setIcon(String? iconName, [String? color]) {
+    icon.value = iconName;
+    iconColor.value = color;
   }
 }
