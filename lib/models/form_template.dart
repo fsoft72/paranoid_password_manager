@@ -14,6 +14,9 @@ class FormTemplate {
   Rx<String?> icon = Rx<String?>(null);
   Rx<String?> iconColor = Rx<String?>(null);
 
+  // Add a preferred flag
+  RxBool preferred = false.obs;
+
   // create an empty FormTemplate object
   FormTemplate({String? templateName}) : _fields = <FieldDescription>[].obs {
     name = (templateName ?? 'New template').obs;
@@ -29,6 +32,7 @@ class FormTemplate {
       'fields': _fields.map((e) => e.toJson()).toList(),
       'icon': icon.value,
       'iconColor': iconColor.value,
+      'preferred': preferred.value,
     };
   }
 
@@ -42,6 +46,7 @@ class FormTemplate {
     }
     icon.value = map['icon'];
     iconColor.value = map['iconColor'];
+    preferred.value = map['preferred'] ?? false; // Default to false if not present
   }
 
   // return the FieldDescription object with the given id
@@ -85,7 +90,7 @@ class FormTemplate {
   // add a toString() method to the FormTemplate class
   @override
   String toString() {
-    return 'FormTemplate{id: $id, name: $name, fields: $_fields, icon: ${icon.value}, iconColor: ${iconColor.value}}';
+    return 'FormTemplate{id: $id, name: $name, fields: $_fields, icon: ${icon.value}, iconColor: ${iconColor.value}, preferred: ${preferred.value}}';
   }
 
   void addFieldDescription(FieldDescription fieldDescription) {
@@ -96,5 +101,15 @@ class FormTemplate {
   void setIcon(String? iconName, [String? color]) {
     icon.value = iconName;
     iconColor.value = color;
+  }
+
+  // Method to toggle the preferred status
+  void togglePreferred() {
+    preferred.value = !preferred.value;
+  }
+
+  // Method to set the preferred status
+  void setPreferred(bool value) {
+    preferred.value = value;
   }
 }

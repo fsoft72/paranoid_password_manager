@@ -91,9 +91,33 @@ class TemplateManagerScreen extends StatelessWidget {
                                             style: const TextStyle(color: Colors.white),
                                           ),
                                         ),
-                                  title: Text(
-                                    template.name.value,
-                                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                                  title: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          template.name.value,
+                                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                                        ),
+                                      ),
+                                      // Checkbox for preferred status
+                                      Obx(
+                                        () => Checkbox(
+                                          value: template.preferred.value,
+                                          onChanged: (bool? value) {
+                                            template.setPreferred(value ?? false);
+                                            // Save changes
+                                            appStore.getVault().templatesSave(true);
+                                          },
+                                          activeColor: Theme.of(context).colorScheme.primary,
+                                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      const Text(
+                                        'Preferred',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                    ],
                                   ),
                                   subtitle: Text(
                                     '${template.fields.length} fields',
