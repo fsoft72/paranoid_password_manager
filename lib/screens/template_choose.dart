@@ -21,16 +21,18 @@ class TemplateChooseScreen extends StatelessWidget {
       body: ListView.builder(
         itemCount: templates.length,
         itemBuilder: (context, index) {
+          final template = templates[index];
           return ListTile(
-            title: Text(templates[index].name.value),
+            title: Text(template.name.value),
             onTap: () {
               // Handle user click here
-              // create an empty VaultEntry object
+              // create an empty VaultEntry object and inherit template icon
               final entry = VaultEntry(
-                title: 'New ${templates[index].name}',
-                idTemplate: templates[index].id,
+                title: 'New ${template.name}',
+                idTemplate: template.id,
+                icon: template.icon.value,
+                iconColor: template.iconColor.value,
               );
-
               // pass the VaultEntry object to the EntryEdit screen
               Get.to(() => EntryEditScreen(vaultEntry: entry));
             },
