@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../config/store.dart';
+import '../icons.dart';
 import '../models/form_template.dart';
 import '../models/vault.dart';
 import '../models/vault_entry.dart';
@@ -10,7 +11,13 @@ class TemplateChooseScreen extends StatelessWidget {
   const TemplateChooseScreen({super.key});
 
   Vault get vault => appStore.getVault();
-  List<FormTemplate> get templates => vault.templates;
+
+  // Updated to get sorted templates
+  List<FormTemplate> get templates {
+    final List<FormTemplate> sortedTemplates = List.from(vault.templates);
+    sortedTemplates.sort((a, b) => a.name.value.compareTo(b.name.value));
+    return sortedTemplates;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -23,6 +30,7 @@ class TemplateChooseScreen extends StatelessWidget {
         itemBuilder: (context, index) {
           final template = templates[index];
           return ListTile(
+            leading: template.icon.value != null ? AppIcons.getColoredIcon(template.icon.value, template.iconColor.value) : const Icon(Icons.description),
             title: Text(template.name.value),
             onTap: () {
               // Handle user click here
