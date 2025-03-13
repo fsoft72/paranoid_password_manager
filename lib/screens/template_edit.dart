@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/env.dart';
 import '../components/text_edit.dart';
+import '../components/icon_dialog.dart';
 import '../config/store.dart';
 import '../models/form_template.dart';
 import '../models/field_description.dart';
 import '../utils.dart';
+import '../icons.dart';
 import 'template_field_edit.dart';
 
 class TemplateEditScreen extends StatelessWidget {
@@ -16,6 +18,8 @@ class TemplateEditScreen extends StatelessWidget {
   RxBool modified = false.obs;
   RxString name = ''.obs;
   bool isModified = false;
+  Rx<String?> selectedIcon = Rx<String?>(null);
+  Rx<String?> selectedIconColor = Rx<String?>(null);
 
   TemplateEditScreen({super.key, required this.template}) {
     // make a copy of template.fields
@@ -27,6 +31,8 @@ class TemplateEditScreen extends StatelessWidget {
     // assign the copy to the fields variable
     this.fields = fields.obs;
     name = template.name;
+    selectedIcon.value = template.icon.value;
+    selectedIconColor.value = template.iconColor.value;
   }
 
   Widget _field(List<FieldDescription> fields, int i) {
@@ -76,6 +82,73 @@ class TemplateEditScreen extends StatelessWidget {
           fields.insert(newIndex, field);
           isModified = true;
         },
+      ),
+    );
+  }
+
+  Widget _iconSelector(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Template Icon',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Obx(() => Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surfaceVariant,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: selectedIcon.value == null
+                          ? Icon(
+                              Icons.add_photo_alternate,
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            )
+                          : AppIcons.getColoredIcon(
+                              selectedIcon.value,
+                              selectedIconColor.value,
+                              32,
+                            ),
+                    )),
+                const SizedBox(width: 16),
+                ElevatedButton(
+                  onPressed: () async {
+                    await showIconDialog(
+                      context: context,
+                      currentIcon: selectedIcon.value,
+                      currentColor: selectedIconColor.value != null ? Color(int.parse(selectedIconColor.value!, radix: 16) | 0xFF000000) : null,
+                      onIconSelected: (icon, color) {
+                        selectedIcon.value = icon;
+                        selectedIconColor.value = color;
+                        isModified = true;
+                      },
+                    );
+                  },
+                  child: const Text('Select Icon'),
+                ),
+                if (selectedIcon.value != null) ...[
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: () {
+                      selectedIcon.value = null;
+                      selectedIconColor.value = null;
+                      isModified = true;
+                    },
+                    child: const Text('Clear'),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -132,6 +205,7 @@ class TemplateEditScreen extends StatelessWidget {
                 }
 
                 template.name = name;
+                template.setIcon(selectedIcon.value, selectedIconColor.value);
 
                 appStore.getVault().templatesSave(true);
 
@@ -141,7 +215,14 @@ class TemplateEditScreen extends StatelessWidget {
             ),
           ],
         ),
-        body: _fieldsList(),
+        body: Column(
+          children: [
+            _iconSelector(context),
+            Expanded(
+              child: _fieldsList(),
+            ),
+          ],
+        ),
         floatingActionButton: FloatingActionButton(
           child: const Icon(Icons.add),
           onPressed: () {
