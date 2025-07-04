@@ -90,7 +90,7 @@ class MyApp extends StatelessWidget with WidgetsBindingObserver {
                   borderSide: const BorderSide(color: Color(0xFF6750A4), width: 2),
                 ),
               ),
-              cardTheme: CardTheme(
+              cardTheme: CardThemeData(
                 elevation: 4,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
