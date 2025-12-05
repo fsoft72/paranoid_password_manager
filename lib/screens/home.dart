@@ -21,7 +21,7 @@ class HomeScreen extends StatelessWidget {
   HomeScreen({super.key});
 
   Vault get vault => appStore.getVault();
-  RxString searchQuery = ''.obs;
+  RxString get searchQuery => appStore.searchQuery;
   // RxList<VaultEntry> get entries {
   List<VaultEntry> get entries {
     // Create a VaultEntry list
@@ -59,13 +59,28 @@ class HomeScreen extends StatelessWidget {
   List<FormTemplate> get templates => vault.templates;
 
   Widget _searchBar() {
+    final controller = TextEditingController(text: searchQuery.value);
+    controller.addListener(() {
+      searchQuery.value = controller.text;
+    });
+
     return Container(
       constraints: const BoxConstraints(maxWidth: 600),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: TextField(
+      child: Obx(() => TextField(
+        controller: controller,
         decoration: InputDecoration(
           hintText: 'Search passwords...',
           prefixIcon: const Icon(Icons.search),
+          suffixIcon: searchQuery.value.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.clear, size: 20),
+                  onPressed: () {
+                    controller.clear();
+                    searchQuery.value = '';
+                  },
+                )
+              : null,
           filled: true,
           fillColor: Theme.of(Get.context!).colorScheme.surfaceContainerHighest,
           border: OutlineInputBorder(
@@ -74,10 +89,7 @@ class HomeScreen extends StatelessWidget {
           ),
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         ),
-        onChanged: (value) {
-          searchQuery.value = value;
-        },
-      ),
+      )),
     );
   }
 

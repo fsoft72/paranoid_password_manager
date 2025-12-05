@@ -22,6 +22,7 @@ class AppStore extends GetxController {
   Rx<Vault> vault = Rx<Vault>(Vault());
   RxString password = "".obs;
   RxBool vaultExists = false.obs;
+  RxString searchQuery = ''.obs;
 
   Rx<Directory> appDirectory = Rx<Directory>(Directory(""));
   RxBool supportsBiometric = false.obs;
