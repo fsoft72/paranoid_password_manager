@@ -440,10 +440,10 @@ class HomeScreen extends StatelessWidget {
                         child: const Icon(Icons.delete, color: Colors.white),
                       ),
                       child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
                         leading: Container(
-                          width: 56,
-                          height: 56,
+                          width: 48,
+                          height: 48,
                           decoration: BoxDecoration(
                             color: entry.iconColor != null && entry.iconColor!.isNotEmpty
                                 ? Color(int.parse(entry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
@@ -452,8 +452,8 @@ class HomeScreen extends StatelessWidget {
                           ),
                           child: Center(
                             child: entry.icon != null && entry.icon!.isNotEmpty
-                                ? AppIcons.getColoredIcon(entry.icon, 'FFFFFF', 32)
-                                : const Icon(Icons.lock, size: 32, color: Colors.white),
+                                ? AppIcons.getColoredIcon(entry.icon, 'FFFFFF', 28)
+                                : const Icon(Icons.lock, size: 28, color: Colors.white),
                           ),
                         ),
                         title: Text(
@@ -463,17 +463,6 @@ class HomeScreen extends StatelessWidget {
                             fontWeight: FontWeight.w500,
                           ),
                         ),
-                        subtitle: entry.values.isNotEmpty
-                            ? Text(
-                                entry.values.values.first,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              )
-                            : null,
                         onTap: () {
                           Get.to(() => EntryViewScreen(vaultEntry: entry));
                         },
