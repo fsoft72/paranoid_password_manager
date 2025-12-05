@@ -38,6 +38,24 @@ class HomeScreen extends StatelessWidget {
     return entr;
   }
 
+  // Group entries by first letter
+  Map<String, List<VaultEntry>> get groupedEntries {
+    final Map<String, List<VaultEntry>> grouped = {};
+
+    for (final entry in entries) {
+      final firstLetter = entry.title.isNotEmpty
+          ? entry.title[0].toUpperCase()
+          : '#';
+
+      if (!grouped.containsKey(firstLetter)) {
+        grouped[firstLetter] = [];
+      }
+      grouped[firstLetter]!.add(entry);
+    }
+
+    return grouped;
+  }
+
   List<FormTemplate> get templates => vault.templates;
 
   Widget _searchBar() {
@@ -65,45 +83,54 @@ class HomeScreen extends StatelessWidget {
 
   Widget _bottom() {
     return BottomAppBar(
-      color: Colors.grey[900],
+      color: Theme.of(Get.context!).colorScheme.surface,
       elevation: 8,
+      notchMargin: 8.0,
+      shape: const CircularNotchedRectangle(),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           IconButton(
-            icon: const Icon(Icons.edit_note, color: Colors.white),
+            icon: Icon(
+              Icons.key,
+              color: Theme.of(Get.context!).colorScheme.onSurface,
+              size: 28,
+            ),
+            tooltip: 'All items',
+            onPressed: () {
+              // Already on home screen
+            },
+          ),
+          IconButton(
+            icon: Icon(
+              Icons.grid_view,
+              color: Theme.of(Get.context!).colorScheme.onSurface.withValues(alpha: 0.6),
+              size: 28,
+            ),
+            tooltip: 'Browse',
             onPressed: () {
               Get.to(() => const TemplateManagerScreen());
-              // Handle home button press
             },
           ),
-          const SizedBox(width: 10),
-          /*
+          const SizedBox(width: 48), // Space for FAB
           IconButton(
-            icon: const Icon(Icons.favorite),
+            icon: Icon(
+              Icons.search,
+              color: Theme.of(Get.context!).colorScheme.onSurface.withValues(alpha: 0.6),
+              size: 28,
+            ),
+            tooltip: 'Audit',
             onPressed: () {
-              // Handle favorite button press
+              // Audit functionality placeholder
             },
           ),
-					*/
-          FloatingActionButton(
-            child: const Icon(Icons.add),
-            onPressed: () {
-              Get.to(() => const TemplateChooseScreen());
-              // Handle add button press
-            },
-          ),
-          const SizedBox(width: 10),
-          /*
           IconButton(
-            icon: const Icon(Icons.notifications),
-            onPressed: () {
-              // Handle notifications button press
-            },
-          ),
-					*/
-          IconButton(
-            icon: const Icon(Icons.settings, color: Colors.white),
+            icon: Icon(
+              Icons.settings,
+              color: Theme.of(Get.context!).colorScheme.onSurface.withValues(alpha: 0.6),
+              size: 28,
+            ),
+            tooltip: 'Settings',
             onPressed: () {
               Get.to(() => ConfigurationScreen());
             },
@@ -342,83 +369,122 @@ class HomeScreen extends StatelessWidget {
           centerTitle: true,
         ),
         body: Obx(
-          () => ListView.builder(
-            itemCount: entries.length,
-            itemBuilder: (context, index) {
-              return Dismissible(
-                key: Key(entries[index].title),
-                direction: DismissDirection.endToStart,
-                confirmDismiss: (direction) async {
-                  var ent = entries[index];
-                  bool confirm = (await confirmDialog(
-                        title: 'Delete entry',
-                        content: 'Are you sure you want to delete ${ent.title}?',
-                        confirm: () {
-                          vault.delEntry(ent);
-                          Get.back(result: true);
+          () {
+            final grouped = groupedEntries;
+            final letters = grouped.keys.toList()..sort();
+
+            return ListView.builder(
+              itemCount: letters.fold<int>(
+                0,
+                (sum, letter) => sum + 1 + grouped[letter]!.length,
+              ),
+              itemBuilder: (context, index) {
+                int currentIndex = 0;
+
+                for (final letter in letters) {
+                  // Section header
+                  if (index == currentIndex) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                      color: Theme.of(context).colorScheme.surfaceContainerLow,
+                      child: Text(
+                        letter,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                    );
+                  }
+                  currentIndex++;
+
+                  // Items in this section
+                  final itemsInSection = grouped[letter]!;
+                  final itemIndex = index - currentIndex;
+
+                  if (itemIndex < itemsInSection.length) {
+                    final entry = itemsInSection[itemIndex];
+
+                    return Dismissible(
+                      key: Key(entry.title),
+                      direction: DismissDirection.endToStart,
+                      confirmDismiss: (direction) async {
+                        bool confirm = (await confirmDialog(
+                              title: 'Delete entry',
+                              content: 'Are you sure you want to delete ${entry.title}?',
+                              confirm: () {
+                                vault.delEntry(entry);
+                                Get.back(result: true);
+                              },
+                            )) ??
+                            false;
+                        return confirm;
+                      },
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 20.0),
+                        color: Colors.red,
+                        child: const Icon(Icons.delete, color: Colors.white),
+                      ),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                        leading: Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            color: entry.iconColor != null && entry.iconColor!.isNotEmpty
+                                ? Color(int.parse(entry.iconColor!.replaceFirst('#', '0xff')))
+                                : Theme.of(context).colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Center(
+                            child: entry.icon != null && entry.icon!.isNotEmpty
+                                ? AppIcons.getColoredIcon(entry.icon, '#FFFFFF', 32)
+                                : const Icon(Icons.lock, size: 32, color: Colors.white),
+                          ),
+                        ),
+                        title: Text(
+                          entry.title,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: entry.values.isNotEmpty
+                            ? Text(
+                                entry.values.values.first,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              )
+                            : null,
+                        onTap: () {
+                          Get.to(() => EntryViewScreen(vaultEntry: entry));
                         },
-                      )) ??
-                      false;
-                  return confirm;
-                },
-                background: Container(
-                  alignment: Alignment.centerRight,
-                  padding: const EdgeInsets.only(right: 20.0),
-                  color: Colors.red,
-                  child: const Icon(Icons.delete, color: Colors.white),
-                ),
-                child: Card(
-                  margin: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.5),
-                      width: 1,
-                    ),
-                  ),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-                    leading: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Center(
-                        child: entries[index].icon != null && entries[index].icon!.isNotEmpty
-                            ? AppIcons.getColoredIcon(entries[index].icon, entries[index].iconColor, 28)
-                            : Icon(Icons.lock, size: 28, color: Theme.of(context).colorScheme.primary),
-                      ),
-                    ),
-                    title: Text(
-                      entries[index].title,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    subtitle: Text(
-                      '${entries[index].values.length} fields',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    trailing: Icon(
-                      Icons.chevron_right,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                    onTap: () {
-                      Get.to(() => EntryViewScreen(vaultEntry: entries[index]));
-                    },
-                  ),
-                ),
-              );
-            },
-          ),
+                    );
+                  }
+
+                  currentIndex += itemsInSection.length;
+                }
+
+                return const SizedBox.shrink();
+              },
+            );
+          },
         ),
+        floatingActionButton: FloatingActionButton(
+          onPressed: () {
+            Get.to(() => const TemplateChooseScreen());
+          },
+          elevation: 8,
+          child: const Icon(Icons.add, size: 32),
+        ),
+        floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
         bottomNavigationBar: _bottom(),
       ),
     );
