@@ -8,6 +8,8 @@ import 'package:liwe3/utils/debug.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 import 'package:paranoid_password_manager/config/template_field_types.dart';
 import 'package:paranoid_password_manager/screens/template_edit.dart';
+import '../components/icon_dialog.dart';
+import '../icons.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
@@ -63,100 +65,159 @@ class EntryViewScreen extends StatelessWidget {
       );
     }
 
-    Widget _buildField(FieldDescription field, String value) {
+    Widget _buildField(BuildContext context, FieldDescription field, String value) {
       bool isSensitive = field.sensitive;
       final RxBool showValue = isSensitive ? false.obs : true.obs;
 
       if (field.type == FIELD_TYPE_FILE) {
         // For file type, we might want to display the filename or a placeholder.
-        // The actual base64 content is too large to display directly.
-        // We'll show a button to view/change the file and the filename if available.
         String displayValue = "No file selected";
         if (value.isNotEmpty) {
-          // Assuming you might store filename like: "filename.ext:base64string"
-          // Or, you might have a separate field for filename.
-          // For this example, let's just indicate a file is present.
           displayValue = "File selected (click to change)";
         }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(field.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-            TextButton(
-              child: Text(displayValue),
-              onPressed: () {
-                // Potentially open the file or allow changing it.
-                // This part would be similar to the edit screen's file handling.
-                // For viewing, you might decode and open with a suitable app.
-                // For simplicity, this example doesn't implement full view/change here.
-                Get.snackbar(
-                  "File Handling",
-                  "File interaction logic to be implemented here.",
-                  snackPosition: SnackPosition.BOTTOM,
-                );
-              },
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: Colors.grey[900],
+            border: Border(
+              bottom: BorderSide(color: Colors.grey[800]!, width: 1),
             ),
-            const SizedBox(height: 10),
-          ],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: Text(
+                  field.name.toUpperCase(),
+                  style: TextStyle(
+                    color: Colors.grey[400],
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 7,
+                child: TextButton(
+                  child: Text(displayValue),
+                  onPressed: () {
+                    Get.snackbar(
+                      "File Handling",
+                      "File interaction logic to be implemented here.",
+                      snackPosition: SnackPosition.BOTTOM,
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         );
       }
 
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            field.name,
-            style: const TextStyle(
-              color: Colors.blue,
-              fontSize: 12,
-            ),
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.grey[900],
+          border: Border(
+            bottom: BorderSide(color: Colors.grey[800]!, width: 1),
           ),
-          GestureDetector(
-            onTap: () {
-              Get.snackbar(
-                'Clipboard ready',
-                '${field.name} copied to clipboard',
-                snackPosition: SnackPosition.BOTTOM,
-                duration: const Duration(seconds: 3),
-                backgroundColor: Colors.green,
-              );
-              Clipboard.setData(
-                ClipboardData(text: value),
-              );
-            },
-            child: Row(
-              children: [
-                Expanded(
-                  child: Obx(() => Text(
-                        showValue.value ? value : '•' * value.length,
-                        style: const TextStyle(
-                          fontSize: 14,
-                        ),
-                      )),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              flex: 3,
+              child: Text(
+                field.name.replaceAll('_', ' ').capitalize!,
+                style: TextStyle(
+                  color: Colors.grey[400],
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
                 ),
-                if (isSensitive)
+              ),
+            ),
+            Expanded(
+              flex: 7,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Obx(() => field.url
+                        ? GestureDetector(
+                            onTap: () {
+                              // You could open URL here
+                            },
+                            child: Text(
+                              showValue.value ? value : '•' * 8,
+                              style: TextStyle(
+                                color: field.url ? Colors.blue[300] : Colors.white,
+                                fontSize: 14,
+                                decoration: field.url ? TextDecoration.underline : null,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          )
+                        : Text(
+                            showValue.value ? value : '•' * 8,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          )),
+                  ),
+                  const SizedBox(width: 8),
+                  if (isSensitive)
+                    IconButton(
+                      icon: Obx(() => Icon(
+                            showValue.value ? Icons.visibility_off : Icons.visibility,
+                            color: Colors.grey[400],
+                            size: 20,
+                          )),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: () {
+                        showValue.value = !showValue.value;
+                      },
+                    ),
                   IconButton(
-                    icon: Obx(() => Icon(showValue.value ? Icons.visibility : Icons.visibility_off)),
-                    onPressed: () {
-                      showValue.value = !showValue.value;
+                    icon: Icon(
+                      Icons.copy,
+                      color: Colors.grey[400],
+                      size: 20,
+                    ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: value));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('${field.name} copied to clipboard'),
+                            duration: const Duration(seconds: 2),
+                            backgroundColor: Colors.green,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
                     },
                   ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
-        ],
+          ],
+        ),
       );
     }
 
     return Scaffold(
+      backgroundColor: Colors.black,
       appBar: AppBar(
+        backgroundColor: Colors.grey[900],
         title: Text(vaultEntry.title),
         actions: [
           IconButton(
             icon: const Icon(Icons.edit),
             onPressed: () {
-              // use GetX to navigate to EntryEditScreen and pass the vaultEntry object
               Get.to(() => EntryEditScreen(vaultEntry: vaultEntry));
             },
           ),
@@ -165,32 +226,128 @@ class EntryViewScreen extends StatelessWidget {
       ),
       body: Column(
         children: [
+          // Header with icon and subtitle
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.grey[900],
+              border: Border(
+                bottom: BorderSide(color: Colors.grey[800]!, width: 1),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 60,
+                  height: 60,
+                  decoration: BoxDecoration(
+                    color: vaultEntry.iconColor != null
+                        ? Color(int.parse('0xff${vaultEntry.iconColor}'))
+                        : Colors.blue,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Center(
+                    child: AppIcons.getColoredIcon(
+                      vaultEntry.icon,
+                      'FFFFFF', // White color for icon
+                      32,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        vaultEntry.title,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        template.name.value.capitalize ?? '',
+                        style: TextStyle(
+                          color: Colors.grey[400],
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(Icons.star_border, color: Colors.grey[400]),
+                  onPressed: () {
+                    // TODO: Add favorite functionality
+                  },
+                ),
+              ],
+            ),
+          ),
+
+          // Fields list
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: ListView(
-                children: [
-                  // Template fields
-                  ...template.fields.map((field) {
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                // Template fields
+                ...template.fields.map((field) {
+                  final value = vaultEntry.values[field.id] ?? '';
+                  if (value == '') {
+                    return const SizedBox.shrink();
+                  }
+                  return Builder(
+                    builder: (ctx) => _buildField(ctx, field, value),
+                  );
+                }),
+
+                // Custom fields section
+                if (vaultEntry.customFields.isNotEmpty) ...[
+                  ...vaultEntry.customFields.map((field) {
                     final value = vaultEntry.values[field.id] ?? '';
                     if (value == '') {
-                      return const SizedBox();
+                      return const SizedBox.shrink();
                     }
-                    return _buildField(field, value);
+                    return Builder(
+                      builder: (ctx) => _buildField(ctx, field, value),
+                    );
                   }),
-
-                  // Custom fields section
-                  if (vaultEntry.customFields.isNotEmpty) ...[
-                    ...vaultEntry.customFields.map((field) {
-                      final value = vaultEntry.values[field.id] ?? '';
-                      if (value == '') {
-                        return const SizedBox();
-                      }
-                      return _buildField(field, value);
-                    }),
-                  ],
                 ],
-              ),
+
+                // Metadata section at bottom
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[900],
+                    border: Border(
+                      top: BorderSide(color: Colors.grey[800]!, width: 1),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Last Modified: ${DateTime.now().toString().split('.')[0]} CEST',
+                        style: TextStyle(
+                          color: Colors.grey[500],
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Created: ${DateTime.now().toString().split('.')[0]} CEST',
+                        style: TextStyle(
+                          color: Colors.grey[500],
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ],
