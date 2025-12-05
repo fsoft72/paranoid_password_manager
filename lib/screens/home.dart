@@ -434,13 +434,13 @@ class HomeScreen extends StatelessWidget {
                           height: 56,
                           decoration: BoxDecoration(
                             color: entry.iconColor != null && entry.iconColor!.isNotEmpty
-                                ? Color(int.parse(entry.iconColor!.replaceFirst('#', '0xff')))
+                                ? Color(int.parse(entry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
                                 : Theme.of(context).colorScheme.primaryContainer,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Center(
                             child: entry.icon != null && entry.icon!.isNotEmpty
-                                ? AppIcons.getColoredIcon(entry.icon, '#FFFFFF', 32)
+                                ? AppIcons.getColoredIcon(entry.icon, 'FFFFFF', 32)
                                 : const Icon(Icons.lock, size: 32, color: Colors.white),
                           ),
                         ),

@@ -16,6 +16,10 @@ class EntryEditController extends GetxController {
     update();
   }
 
-  Color? get currentIconColor =>
-      vaultEntry.iconColor != null ? Color(int.parse(vaultEntry.iconColor!, radix: 16) | 0xFF000000) : null;
+  Color? get currentIconColor {
+    if (vaultEntry.iconColor == null) return null;
+
+    final colorStr = vaultEntry.iconColor!.replaceFirst('#', '');
+    return Color(int.parse(colorStr, radix: 16) | 0xFF000000);
+  }
 }

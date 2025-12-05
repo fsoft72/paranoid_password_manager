@@ -242,7 +242,7 @@ class EntryViewScreen extends StatelessWidget {
                   height: 60,
                   decoration: BoxDecoration(
                     color: vaultEntry.iconColor != null
-                        ? Color(int.parse('0xff${vaultEntry.iconColor}'))
+                        ? Color(int.parse(vaultEntry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
                         : Colors.blue,
                     borderRadius: BorderRadius.circular(8),
                   ),
