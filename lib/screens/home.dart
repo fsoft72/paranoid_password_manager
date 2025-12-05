@@ -41,31 +41,37 @@ class HomeScreen extends StatelessWidget {
   List<FormTemplate> get templates => vault.templates;
 
   Widget _searchBar() {
-    return Row(
-      // Removed 'const' keyword
-      children: [
-        const Icon(Icons.search),
-        const SizedBox(width: 8),
-        Expanded(
-          child: TextField(
-              decoration: const InputDecoration.collapsed(
-                hintText: 'Search',
-              ),
-              onChanged: (value) {
-                searchQuery.value = value;
-              }),
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 600),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: TextField(
+        decoration: InputDecoration(
+          hintText: 'Search passwords...',
+          prefixIcon: const Icon(Icons.search),
+          filled: true,
+          fillColor: Theme.of(Get.context!).colorScheme.surfaceContainerHighest,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none,
+          ),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         ),
-      ],
+        onChanged: (value) {
+          searchQuery.value = value;
+        },
+      ),
     );
   }
 
   Widget _bottom() {
     return BottomAppBar(
+      color: Colors.grey[900],
+      elevation: 8,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           IconButton(
-            icon: const Icon(Icons.edit_note),
+            icon: const Icon(Icons.edit_note, color: Colors.white),
             onPressed: () {
               Get.to(() => const TemplateManagerScreen());
               // Handle home button press
@@ -97,7 +103,7 @@ class HomeScreen extends StatelessWidget {
           ),
 					*/
           IconButton(
-            icon: const Icon(Icons.settings),
+            icon: const Icon(Icons.settings, color: Colors.white),
             onPressed: () {
               Get.to(() => ConfigurationScreen());
             },
@@ -333,7 +339,7 @@ class HomeScreen extends StatelessWidget {
           actions: [
             _menu(),
           ],
-          // Add any other app bar customization here
+          centerTitle: true,
         ),
         body: Obx(
           () => ListView.builder(
@@ -349,11 +355,11 @@ class HomeScreen extends StatelessWidget {
                         content: 'Are you sure you want to delete ${ent.title}?',
                         confirm: () {
                           vault.delEntry(ent);
-                          Get.back(result: true); // Close the dialog and return true.
+                          Get.back(result: true);
                         },
                       )) ??
                       false;
-                  return confirm; // If confirmDialog returns false, the dismiss action is cancelled.
+                  return confirm;
                 },
                 background: Container(
                   alignment: Alignment.centerRight,
@@ -362,31 +368,47 @@ class HomeScreen extends StatelessWidget {
                   child: const Icon(Icons.delete, color: Colors.white),
                 ),
                 child: Card(
-                  margin: const EdgeInsets.symmetric(horizontal: 3.0, vertical: 1.0),
-                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  margin: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
                   elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.5),
+                      width: 1,
+                    ),
+                  ),
                   child: ListTile(
-                    visualDensity: const VisualDensity(vertical: -4),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 5.0, vertical: 2.0),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
                     leading: Container(
-                      width: 36,
-                      height: 36,
+                      width: 48,
+                      height: 48,
                       decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(8),
+                        color: Theme.of(context).colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: Center(
                         child: entries[index].icon != null && entries[index].icon!.isNotEmpty
-                            ? AppIcons.getColoredIcon(entries[index].icon, entries[index].iconColor, 20)
-                            : Icon(Icons.description, size: 20, color: Theme.of(context).colorScheme.primary),
+                            ? AppIcons.getColoredIcon(entries[index].icon, entries[index].iconColor, 28)
+                            : Icon(Icons.lock, size: 28, color: Theme.of(context).colorScheme.primary),
                       ),
                     ),
                     title: Text(
                       entries[index].title,
                       style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
                       ),
+                    ),
+                    subtitle: Text(
+                      '${entries[index].values.length} fields',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                     onTap: () {
                       Get.to(() => EntryViewScreen(vaultEntry: entries[index]));

@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:liwe3/components/dialog.dart';
 import 'package:liwe3/utils/debug.dart';
 import 'package:paranoid_password_manager/config/store.dart';
+import 'package:paranoid_password_manager/config/template_field_types.dart';
 import 'package:paranoid_password_manager/screens/template_edit.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
@@ -54,16 +55,6 @@ class EntryViewScreen extends StatelessWidget {
             onTap: deleteRecord,
             child: const Text('Delete Record'),
           ),
-          /*
-          const PopupMenuItem(
-            value: 2,
-            child: Text('Option 2'),
-          ),
-          const PopupMenuItem(
-            value: 3,
-            child: Text('Option 3'),
-          ),
-					*/
         ],
         icon: const Icon(Icons.more_vert),
         onSelected: (value) {
@@ -75,6 +66,40 @@ class EntryViewScreen extends StatelessWidget {
     Widget _buildField(FieldDescription field, String value) {
       bool isSensitive = field.sensitive;
       final RxBool showValue = isSensitive ? false.obs : true.obs;
+
+      if (field.type == FIELD_TYPE_FILE) {
+        // For file type, we might want to display the filename or a placeholder.
+        // The actual base64 content is too large to display directly.
+        // We'll show a button to view/change the file and the filename if available.
+        String displayValue = "No file selected";
+        if (value.isNotEmpty) {
+          // Assuming you might store filename like: "filename.ext:base64string"
+          // Or, you might have a separate field for filename.
+          // For this example, let's just indicate a file is present.
+          displayValue = "File selected (click to change)";
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(field.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+            TextButton(
+              child: Text(displayValue),
+              onPressed: () {
+                // Potentially open the file or allow changing it.
+                // This part would be similar to the edit screen's file handling.
+                // For viewing, you might decode and open with a suitable app.
+                // For simplicity, this example doesn't implement full view/change here.
+                Get.snackbar(
+                  "File Handling",
+                  "File interaction logic to be implemented here.",
+                  snackPosition: SnackPosition.BOTTOM,
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
+        );
+      }
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -111,9 +136,7 @@ class EntryViewScreen extends StatelessWidget {
                 ),
                 if (isSensitive)
                   IconButton(
-                    icon: Obx(() => Icon(showValue.value
-                        ? Icons.visibility
-                        : Icons.visibility_off)),
+                    icon: Obx(() => Icon(showValue.value ? Icons.visibility : Icons.visibility_off)),
                     onPressed: () {
                       showValue.value = !showValue.value;
                     },

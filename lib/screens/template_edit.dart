@@ -70,6 +70,7 @@ class TemplateEditScreen extends StatelessWidget {
               key: Key(fields[i].id),
               leading: IS_DESKTOP ? null : const Icon(Icons.drag_handle),
               title: Text(fields[i].name),
+              subtitle: Text('Type: ${fields[i].type}'), // Added to display field type
               trailing: _field(fields, i),
             ),
         ],
@@ -124,7 +125,9 @@ class TemplateEditScreen extends StatelessWidget {
                     await showIconDialog(
                       context: context,
                       currentIcon: selectedIcon.value,
-                      currentColor: selectedIconColor.value != null ? Color(int.parse(selectedIconColor.value!, radix: 16) | 0xFF000000) : null,
+                      currentColor: selectedIconColor.value != null
+                          ? Color(int.parse(selectedIconColor.value!, radix: 16) | 0xFF000000)
+                          : null,
                       onIconSelected: (icon, color) {
                         selectedIcon.value = icon;
                         selectedIconColor.value = color;

@@ -1,5 +1,7 @@
 // ignore_for_file: no_leading_underscores_for_local_identifiers
 
+import 'dart:convert'; // Added for base64Encode
+import 'package:file_selector/file_selector.dart'; // Added for file selection
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/components/tag_input.dart';
@@ -149,6 +151,59 @@ class EntryEditScreen extends StatelessWidget {
               ),
           ],
         ),
+      );
+    }
+
+    if (field.type == FIELD_TYPE_FILE) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                field.name,
+                style: const TextStyle(
+                  color: Colors.blue,
+                  fontSize: 12,
+                ),
+              ),
+              if (isCustom) ...[
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                  onPressed: () {
+                    vaultEntry.customFields.remove(field);
+                    vaultEntry.values.remove(field.id);
+                    controller.update();
+                  },
+                ),
+              ],
+            ],
+          ),
+          ElevatedButton.icon(
+            icon: const Icon(Icons.attach_file),
+            label: Text(value.isNotEmpty ? "File selected" : "Select File"),
+            onPressed: () async {
+              final typeGroup = XTypeGroup(label: 'files', extensions: ['*']);
+              final XFile? file = await openFile(acceptedTypeGroups: [typeGroup]);
+              if (file != null) {
+                final bytes = await file.readAsBytes();
+                final base64String = base64Encode(bytes);
+                vaultEntry.values[field.id] = base64String;
+                controller.update();
+              }
+            },
+          ),
+          if (value.isNotEmpty)
+            TextButton(
+              child: const Text("Clear selected file"),
+              onPressed: () {
+                vaultEntry.values[field.id] = "";
+                controller.update();
+              },
+            ),
+          const SizedBox(height: 16),
+        ],
       );
     }
 
