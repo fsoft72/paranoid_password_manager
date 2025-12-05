@@ -43,9 +43,7 @@ class HomeScreen extends StatelessWidget {
     final Map<String, List<VaultEntry>> grouped = {};
 
     for (final entry in entries) {
-      final firstLetter = entry.title.isNotEmpty
-          ? entry.title[0].toUpperCase()
-          : '#';
+      final firstLetter = entry.title.isNotEmpty ? entry.title[0].toUpperCase() : '#';
 
       if (!grouped.containsKey(firstLetter)) {
         grouped[firstLetter] = [];
@@ -68,28 +66,28 @@ class HomeScreen extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: 600),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Obx(() => TextField(
-        controller: controller,
-        decoration: InputDecoration(
-          hintText: 'Search passwords...',
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: searchQuery.value.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(Icons.clear, size: 20),
-                  onPressed: () {
-                    controller.clear();
-                    searchQuery.value = '';
-                  },
-                )
-              : null,
-          filled: true,
-          fillColor: Theme.of(Get.context!).colorScheme.surfaceContainerHighest,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        ),
-      )),
+            controller: controller,
+            decoration: InputDecoration(
+              hintText: 'Search passwords...',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: searchQuery.value.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear, size: 20),
+                      onPressed: () {
+                        controller.clear();
+                        searchQuery.value = '';
+                      },
+                    )
+                  : null,
+              filled: true,
+              fillColor: Theme.of(Get.context!).colorScheme.surfaceContainerHighest,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            ),
+          )),
     );
   }
 
@@ -104,17 +102,6 @@ class HomeScreen extends StatelessWidget {
         children: [
           IconButton(
             icon: Icon(
-              Icons.key,
-              color: Theme.of(Get.context!).colorScheme.onSurface,
-              size: 28,
-            ),
-            tooltip: 'All items',
-            onPressed: () {
-              // Already on home screen
-            },
-          ),
-          IconButton(
-            icon: Icon(
               Icons.grid_view,
               color: Theme.of(Get.context!).colorScheme.onSurface.withValues(alpha: 0.6),
               size: 28,
@@ -122,18 +109,6 @@ class HomeScreen extends StatelessWidget {
             tooltip: 'Browse',
             onPressed: () {
               Get.to(() => const TemplateManagerScreen());
-            },
-          ),
-          const SizedBox(width: 48), // Space for FAB
-          IconButton(
-            icon: Icon(
-              Icons.search,
-              color: Theme.of(Get.context!).colorScheme.onSurface.withValues(alpha: 0.6),
-              size: 28,
-            ),
-            tooltip: 'Audit',
-            onPressed: () {
-              // Audit functionality placeholder
             },
           ),
           IconButton(
