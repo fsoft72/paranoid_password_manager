@@ -268,7 +268,7 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen>
     final colorScheme = Theme.of(context).colorScheme;
     final screenHeight = MediaQuery.of(context).size.height;
     final topPadding = MediaQuery.of(context).padding.top;
-    final heroHeight = screenHeight * 0.32;
+    final heroHeight = screenHeight * 0.30;
 
     return FadeTransition(
       opacity: _fadeIn,
