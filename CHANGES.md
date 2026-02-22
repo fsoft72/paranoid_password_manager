@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-02-22 - Settings Screen Tabbed Layout
+
+### Updated
+- **Tabbed Configuration Screen**: Restructured the Settings/Configuration screen with three tabs:
+  - **Security**: Biometric enable, inactivity timeout, and master password change
+  - **Sync**: New Google Drive and FTP server sync settings (UI scaffolding)
+  - **Misc**: Save vault as JSON toggle (moved from main settings view)
+- Added `ConfigurationController` fields for sync settings (Google Drive path, FTP host/port/user/password/path)
+- Sync features show placeholder "not yet implemented" snackbar on Sync Now buttons
+
 ## 2025-12-05 - Search Filter Persistence and UX Improvements
 
 ### Fixed

@@ -7,10 +7,23 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 
 import '../components/biometric_enable.dart';
 
+/// Controller for the Configuration screen managing password fields and sync settings.
 class ConfigurationController extends GetxController {
   final TextEditingController passwordController1 = TextEditingController();
   final TextEditingController passwordController2 = TextEditingController();
 
+  // Sync settings
+  final TextEditingController googleDrivePathController = TextEditingController();
+  final TextEditingController ftpHostController = TextEditingController();
+  final TextEditingController ftpPortController = TextEditingController(text: '21');
+  final TextEditingController ftpUserController = TextEditingController();
+  final TextEditingController ftpPasswordController = TextEditingController();
+  final TextEditingController ftpPathController = TextEditingController(text: '/');
+
+  RxBool googleDriveEnabled = false.obs;
+  RxBool ftpEnabled = false.obs;
+
+  /// Saves the new master password after validating both fields match.
   void savePassword() async {
     if (passwordController1.text.isEmpty || passwordController2.text.isEmpty) {
       return;
@@ -46,10 +59,12 @@ class ConfigurationController extends GetxController {
   }
 }
 
+/// Main configuration screen with tabbed layout: Security, Sync, Misc.
 class ConfigurationScreen extends StatelessWidget {
   ConfigurationScreen({super.key});
   RxBool saveJSON = appStore.saveJSON;
 
+  /// Builds a styled card container for grouping related settings.
   Widget _configCard({
     required String title,
     required IconData icon,
@@ -94,7 +109,12 @@ class ConfigurationScreen extends StatelessWidget {
     );
   }
 
-  Widget _settings() {
+  // ---------------------------------------------------------------------------
+  // Security Tab
+  // ---------------------------------------------------------------------------
+
+  /// Builds the security settings card with biometric and inactivity timeout.
+  Widget _securitySettings() {
     return _configCard(
       title: 'Settings',
       icon: MdiIcons.cog,
@@ -140,6 +160,7 @@ class ConfigurationScreen extends StatelessWidget {
     );
   }
 
+  /// Builds the master password change card.
   Widget _masterPassword(ConfigurationController controller) {
     return _configCard(
       title: 'New Master Password',
@@ -209,6 +230,241 @@ class ConfigurationScreen extends StatelessWidget {
     );
   }
 
+  /// Builds the Security tab content with settings and master password cards.
+  Widget _securityTab(ConfigurationController controller) {
+    return ListView(
+      padding: const EdgeInsets.all(16.0),
+      children: [
+        _securitySettings(),
+        _masterPassword(controller),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sync Tab
+  // ---------------------------------------------------------------------------
+
+  /// Builds the Google Drive sync settings card.
+  Widget _googleDriveSync(ConfigurationController controller) {
+    return _configCard(
+      title: 'Google Drive',
+      icon: MdiIcons.googleDrive,
+      iconColor: Colors.blue,
+      children: <Widget>[
+        Row(
+          children: [
+            Obx(
+              () => Switch(
+                value: controller.googleDriveEnabled.value,
+                onChanged: (value) {
+                  controller.googleDriveEnabled.value = value;
+                },
+              ),
+            ),
+            const SizedBox(width: 12.0),
+            const Text(
+              "Enable Google Drive Sync",
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12.0),
+        Obx(
+          () => AnimatedOpacity(
+            opacity: controller.googleDriveEnabled.value ? 1.0 : 0.4,
+            duration: const Duration(milliseconds: 200),
+            child: AbsorbPointer(
+              absorbing: !controller.googleDriveEnabled.value,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: controller.googleDrivePathController,
+                    decoration: InputDecoration(
+                      labelText: 'Remote path',
+                      hintText: '/ParanoidPasswordManager',
+                      prefixIcon: const Icon(Icons.folder_outlined),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16.0),
+                  Center(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Get.snackbar(
+                          'Info',
+                          'Google Drive sync not yet implemented',
+                          backgroundColor: Colors.blue.withOpacity(0.7),
+                          colorText: Colors.white,
+                          margin: const EdgeInsets.all(8),
+                          borderRadius: 8,
+                          duration: const Duration(seconds: 3),
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      ),
+                      icon: const Icon(Icons.sync),
+                      label: const Text('Sync Now'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Builds the FTP sync settings card.
+  Widget _ftpSync(ConfigurationController controller) {
+    return _configCard(
+      title: 'FTP Server',
+      icon: MdiIcons.server,
+      iconColor: Colors.orange,
+      children: <Widget>[
+        Row(
+          children: [
+            Obx(
+              () => Switch(
+                value: controller.ftpEnabled.value,
+                onChanged: (value) {
+                  controller.ftpEnabled.value = value;
+                },
+              ),
+            ),
+            const SizedBox(width: 12.0),
+            const Text(
+              "Enable FTP Sync",
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12.0),
+        Obx(
+          () => AnimatedOpacity(
+            opacity: controller.ftpEnabled.value ? 1.0 : 0.4,
+            duration: const Duration(milliseconds: 200),
+            child: AbsorbPointer(
+              absorbing: !controller.ftpEnabled.value,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: controller.ftpHostController,
+                    decoration: InputDecoration(
+                      labelText: 'Host',
+                      hintText: 'ftp.example.com',
+                      prefixIcon: const Icon(Icons.dns_outlined),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12.0),
+                  TextField(
+                    controller: controller.ftpPortController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Port',
+                      hintText: '21',
+                      prefixIcon: const Icon(Icons.numbers),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12.0),
+                  TextField(
+                    controller: controller.ftpUserController,
+                    decoration: InputDecoration(
+                      labelText: 'Username',
+                      prefixIcon: const Icon(Icons.person_outline),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12.0),
+                  TextField(
+                    controller: controller.ftpPasswordController,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12.0),
+                  TextField(
+                    controller: controller.ftpPathController,
+                    decoration: InputDecoration(
+                      labelText: 'Remote path',
+                      hintText: '/',
+                      prefixIcon: const Icon(Icons.folder_outlined),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16.0),
+                  Center(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Get.snackbar(
+                          'Info',
+                          'FTP sync not yet implemented',
+                          backgroundColor: Colors.orange.withOpacity(0.7),
+                          colorText: Colors.white,
+                          margin: const EdgeInsets.all(8),
+                          borderRadius: 8,
+                          duration: const Duration(seconds: 3),
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.orange,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      ),
+                      icon: const Icon(Icons.sync),
+                      label: const Text('Sync Now'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Builds the Sync tab content with Google Drive and FTP cards.
+  Widget _syncTab(ConfigurationController controller) {
+    return ListView(
+      padding: const EdgeInsets.all(16.0),
+      children: [
+        _googleDriveSync(controller),
+        _ftpSync(controller),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Misc Tab
+  // ---------------------------------------------------------------------------
+
+  /// Builds the Misc settings card (JSON export toggle).
   Widget _miscSettings() {
     return _configCard(
       title: 'Misc Settings',
@@ -258,24 +514,47 @@ class ConfigurationScreen extends StatelessWidget {
     );
   }
 
+  /// Builds the Misc tab content.
+  Widget _miscTab() {
+    return ListView(
+      padding: const EdgeInsets.all(16.0),
+      children: [
+        _miscSettings(),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Build
+  // ---------------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     return GetBuilder<ConfigurationController>(
       init: ConfigurationController(),
-      builder: (controller) => Scaffold(
-        appBar: AppBar(
-          title: const Text('Configuration'),
-          centerTitle: true,
-          elevation: 0,
-        ),
-        body: ListView(
-          padding: const EdgeInsets.all(16.0),
-          children: [
-            _settings(),
-            _masterPassword(controller),
-            _miscSettings(),
-            const SizedBox(height: 24),
-          ],
+      builder: (controller) => DefaultTabController(
+        length: 3,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Configuration'),
+            centerTitle: true,
+            elevation: 0,
+            bottom: const TabBar(
+              tabs: [
+                Tab(icon: Icon(Icons.security), text: 'Security'),
+                Tab(icon: Icon(Icons.sync), text: 'Sync'),
+                Tab(icon: Icon(Icons.tune), text: 'Misc'),
+              ],
+            ),
+          ),
+          body: TabBarView(
+            children: [
+              _securityTab(controller),
+              _syncTab(controller),
+              _miscTab(),
+            ],
+          ),
         ),
       ),
     );
