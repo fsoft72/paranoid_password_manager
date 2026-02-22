@@ -96,7 +96,9 @@ class TemplateManagerScreen extends StatelessWidget {
                                                   radius: 18,
                                                   backgroundColor: Theme.of(context).colorScheme.primary,
                                                   child: Text(
-                                                    template.name.value.isNotEmpty ? template.name.value[0].toUpperCase() : '?',
+                                                    template.name.value.isNotEmpty
+                                                        ? template.name.value[0].toUpperCase()
+                                                        : '?',
                                                     style: const TextStyle(color: Colors.white),
                                                   ),
                                                 ),

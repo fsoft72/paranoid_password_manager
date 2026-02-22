@@ -226,11 +226,7 @@ class Vault {
     // Convert masterPassword in md5
     String mp = toMD5(masterPassword);
     // split mp in 3 parts
-    List<String> parts = [
-      mp.substring(0, 8),
-      mp.substring(8, 16),
-      mp.substring(16, 32)
-    ];
+    List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
 
     // encode the source with the 3 parts
     String enc = encryptString(source, parts[0]);
@@ -244,11 +240,7 @@ class Vault {
     // Convert masterPassword in md5
     String mp = toMD5(masterPassword);
     // split mp in 3 parts
-    List<String> parts = [
-      mp.substring(0, 8),
-      mp.substring(8, 16),
-      mp.substring(16, 32)
-    ];
+    List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
 
     // decode the source with the 3 parts
     String dec = decryptString(source, parts[2]);
@@ -427,9 +419,7 @@ class Vault {
 
     if (!IS_DESKTOP) {
       try {
-        await Share.shareXFiles([
-          XFile(zip.path)
-        ]);
+        await Share.shareXFiles([XFile(zip.path)]);
         deleteBackup();
       } on PlatformException catch (e) {
         alertDialog(title: 'Share Error', content: e.message ?? 'An error occurred');
@@ -444,13 +434,7 @@ class Vault {
         acceptedTypeGroups: [
           XTypeGroup(
             label: 'ZIP files',
-            extensions: password != null && password.isNotEmpty
-                ? [
-                    'xzip'
-                  ]
-                : [
-                    'zip'
-                  ],
+            extensions: password != null && password.isNotEmpty ? ['xzip'] : ['zip'],
           ),
         ],
       );
@@ -475,10 +459,7 @@ class Vault {
       acceptedTypeGroups: [
         XTypeGroup(
           label: 'ZIP files',
-          extensions: [
-            'zip',
-            'xzip'
-          ],
+          extensions: ['zip', 'xzip'],
         ),
       ],
     );

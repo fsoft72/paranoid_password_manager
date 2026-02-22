@@ -55,8 +55,7 @@ class GoogleDriveBackend implements SyncBackend {
   String get backendName => 'Google Drive';
 
   @override
-  bool get isAuthenticated =>
-      IS_DESKTOP ? _desktopClient != null : _account != null;
+  bool get isAuthenticated => IS_DESKTOP ? _desktopClient != null : _account != null;
 
   /// Initializes the Google Drive backend.
   ///
@@ -145,13 +144,10 @@ class GoogleDriveBackend implements SyncBackend {
       throw Exception('Incomplete remote data (missing vault or templates)');
     }
 
-    final manifest =
-        SyncManifest.fromJsonString(await _downloadFileContent(manifestId));
+    final manifest = SyncManifest.fromJsonString(await _downloadFileContent(manifestId));
     final encryptedVault = await _downloadFileContent(vaultId);
     final templatesJson = await _downloadFileContent(templatesId);
-    final tombstonesJson = tombstonesId != null
-        ? await _downloadFileContent(tombstonesId)
-        : '{"tombstones":[]}';
+    final tombstonesJson = tombstonesId != null ? await _downloadFileContent(tombstonesId) : '{"tombstones":[]}';
 
     return SyncPayload(
       encryptedVault: encryptedVault,
@@ -306,8 +302,7 @@ class GoogleDriveBackend implements SyncBackend {
   Future<void> _ensureFolder() async {
     if (_folderId != null) return;
 
-    final query =
-        "name = '$_remoteFolderName' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+    final query = "name = '$_remoteFolderName' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
     final result = await _driveApi!.files.list(q: query, spaces: 'drive');
 
     if (result.files != null && result.files!.isNotEmpty) {
@@ -321,14 +316,12 @@ class GoogleDriveBackend implements SyncBackend {
 
     final folder = await _driveApi!.files.create(folderMetadata);
     _folderId = folder.id;
-    zprint(
-        '=== GoogleDriveBackend: Created folder "$_remoteFolderName" (id: $_folderId)');
+    zprint('=== GoogleDriveBackend: Created folder "$_remoteFolderName" (id: $_folderId)');
   }
 
   /// Finds a file by name in the app folder. Returns its ID or null.
   Future<String?> _findFile(String fileName) async {
-    final query =
-        "name = '$fileName' and '$_folderId' in parents and trashed = false";
+    final query = "name = '$fileName' and '$_folderId' in parents and trashed = false";
     final result = await _driveApi!.files.list(q: query, spaces: 'drive');
 
     if (result.files != null && result.files!.isNotEmpty) {

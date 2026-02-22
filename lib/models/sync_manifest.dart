@@ -85,6 +85,5 @@ class SyncManifest {
   }
 
   @override
-  String toString() =>
-      'SyncManifest(version: $version, lastModified: $lastModified, deviceId: $deviceId)';
+  String toString() => 'SyncManifest(version: $version, lastModified: $lastModified, deviceId: $deviceId)';
 }
