@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-02-22 - Sync System Implementation
+
+### Added
+- **Pluggable sync backend architecture** with abstract `SyncBackend` interface (`lib/sync/sync_backend.dart`)
+- **Google Drive backend** (`lib/sync/google_drive_backend.dart`) — first concrete sync implementation using OAuth2 via `google_sign_in` and `googleapis` Drive v3 API
+- **Sync engine** (`lib/sync/sync_engine.dart`) — orchestrates check-for-updates, entry-level merge, and upload/download flows
+- **Sync manifest** (`lib/models/sync_manifest.dart`) — tracks version counter + last-modified timestamp + device ID for "who's newer" detection
+- **Tombstone model** (`lib/models/tombstone.dart`) — tracks deleted entries/templates with timestamps so deletions propagate across devices
+- **`lastModified` field** added to `VaultEntry` and `FormTemplate` for entry-level merge conflict resolution
+- **Yellow sync button** in HomeScreen bottom toolbar — appears (with pulse animation) when a newer remote version is detected
+- **Sync guard** on mutations — `addEntry()`, `delEntry()`, `duplicateTemplate()`, `templateRemove()` are blocked with a dialog when a sync is pending
+- **Background sync check** triggered on app load (after successful password verification in `LoadingScreen`)
+- **Sync state** in `AppStore` — reactive booleans for `syncEnabled`, `syncAvailable`, `syncInProgress` plus `deviceId` generation/persistence
+- **Real Google Drive configuration UI** in ConfigScreen Sync tab — sign-in/sign-out, remote folder path, test connection, sync now, last sync status display
+- **Tombstone persistence** — saved as `tombstones.json` alongside vault, loaded on vault load
+- **`clearAndReplace()` method** on `TemplateManager` for sync engine to apply merged templates
+
+### Dependencies
+- Added `google_sign_in: ^6.2.2`, `googleapis: ^13.2.0`, `http: ^1.2.0` to pubspec.yaml
+
 ## 2026-02-22 - Settings Screen Tabbed Layout
 
 ### Updated

@@ -53,6 +53,9 @@ dependencies:
   material_design_icons_flutter: ^7.0.7296
   flutter_colorpicker: ^1.0.3
   file_selector: ^1.0.3
+  google_sign_in: ^6.2.2
+  googleapis: ^13.2.0
+  http: ^1.2.0
 
 dev_dependencies:
   flutter_test:

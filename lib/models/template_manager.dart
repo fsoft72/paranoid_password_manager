@@ -38,6 +38,7 @@ class TemplateManager {
       template.id = generateID();
     }
 
+    template.lastModified = DateTime.now().millisecondsSinceEpoch;
     _templates[template.id] = template;
 
     // force update of the list
@@ -51,6 +52,7 @@ class TemplateManager {
     final FormTemplate newTemplate = FormTemplate.fromJson(template.toJson());
     newTemplate.id = generateID();
     newTemplate.name.value = '${template.name} (copy)';
+    newTemplate.lastModified = DateTime.now().millisecondsSinceEpoch;
 
     for (var field in newTemplate.fields) {
       field.id = generateID();
@@ -68,6 +70,17 @@ class TemplateManager {
   void removeTemplate(FormTemplate template) {
     _templates.remove(template.id);
     // force update of the list
+    templates.refresh();
+    isDirty = true;
+  }
+
+  /// Clears all templates and replaces them with the given list.
+  /// Used by the sync engine after a merge.
+  void clearAndReplace(List<FormTemplate> merged) {
+    _templates.clear();
+    for (final tpl in merged) {
+      _templates[tpl.id] = tpl;
+    }
     templates.refresh();
     isDirty = true;
   }

@@ -12,12 +12,14 @@ class VaultEntry {
   late List<FieldDescription> customFields;
   String? icon; // Optional icon field
   String? iconColor; // New field for icon color
+  int lastModified = 0; // Timestamp in ms since epoch for sync merge
 
   VaultEntry({required this.title, required this.idTemplate, this.icon, this.iconColor}) {
     id = generateID();
     values = {};
     form = appStore.getVault().getTemplate(idTemplate)!;
     customFields = [];
+    lastModified = DateTime.now().millisecondsSinceEpoch;
   }
 
   Map<String, dynamic> toJson() {
@@ -27,8 +29,9 @@ class VaultEntry {
       'values': values,
       'idTemplate': idTemplate,
       'customFields': customFields.map((field) => field.toJson()).toList(),
-      'icon': icon, // Include icon in JSON serialization
-      'iconColor': iconColor, // Include iconColor in JSON
+      'icon': icon,
+      'iconColor': iconColor,
+      'lastModified': lastModified,
     };
   }
 
@@ -42,6 +45,7 @@ class VaultEntry {
     entry.id = json['id'];
     entry.title = json['title'];
     entry.idTemplate = json['idTemplate'];
+    entry.lastModified = json['lastModified'] ?? 0;
 
     // Initialize values map first
     entry.values = Map<String, String>.from(json['values'] ?? {});

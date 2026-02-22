@@ -8,13 +8,20 @@ import 'package:get/get.dart';
 import 'package:liwe3/utils/debug.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:uuid/uuid.dart';
 import '../models/vault.dart';
 import '../screens/master_password_screen.dart';
+import '../sync/sync_engine.dart';
+import '../sync/google_drive_backend.dart';
 
 const SETTING_SAVE_JSON = "saveJSON";
 const SETTING_ENABLE_BIOMETRIC = "enableBiometric";
 const SETTING_MASTER_PASSWORD = "masterPassword";
 const SETTING_INACTIVITY_TIMEOUT = "inactivityTimeout";
+const SETTING_SYNC_ENABLED = "syncEnabled";
+const SETTING_SYNC_BACKEND = "syncBackend";
+const SETTING_SYNC_REMOTE_PATH = "syncRemotePath";
+const SETTING_DEVICE_ID = "deviceId";
 
 class AppStore extends GetxController {
   // Define your global state variables here
@@ -33,6 +40,17 @@ class AppStore extends GetxController {
   RxBool saveJSON = false.obs;
   RxBool enableBiometric = false.obs;
   RxInt inactivityTimeout = 0.obs;
+
+  // Sync state
+  RxBool syncEnabled = false.obs;
+  RxBool syncAvailable = false.obs;
+  RxBool syncInProgress = false.obs;
+  RxString syncBackendType = ''.obs;
+  RxString syncRemotePath = ''.obs;
+  RxString deviceId = ''.obs;
+
+  /// The global sync engine instance.
+  final SyncEngine syncEngine = SyncEngine();
 
   final secureStorage = const FlutterSecureStorage();
   final LocalAuthentication auth = LocalAuthentication();
@@ -58,7 +76,62 @@ class AppStore extends GetxController {
     isMasterPasswordSaved.value = await checkIsMasterPasswordSaved();
     inactivityTimeout.value = int.parse(await secureStorage.read(key: SETTING_INACTIVITY_TIMEOUT) ?? "0");
 
+    // Sync settings
+    syncEnabled.value = await secureStorage.read(key: SETTING_SYNC_ENABLED) == 'true';
+    syncBackendType.value = await secureStorage.read(key: SETTING_SYNC_BACKEND) ?? '';
+    syncRemotePath.value = await secureStorage.read(key: SETTING_SYNC_REMOTE_PATH) ?? 'ParanoidPasswordManager';
+
+    // Device ID: generate once and persist
+    String? storedDeviceId = await secureStorage.read(key: SETTING_DEVICE_ID);
+    if (storedDeviceId == null || storedDeviceId.isEmpty) {
+      storedDeviceId = const Uuid().v4();
+      await secureStorage.write(key: SETTING_DEVICE_ID, value: storedDeviceId);
+    }
+    deviceId.value = storedDeviceId;
+
+    // Initialize sync backend if enabled
+    if (syncEnabled.value && syncBackendType.value.isNotEmpty) {
+      await _initSyncBackend();
+    }
+
     return true;
+  }
+
+  /// Initializes the appropriate sync backend based on [syncBackendType].
+  Future<void> _initSyncBackend() async {
+    try {
+      if (syncBackendType.value == 'google_drive') {
+        final backend = GoogleDriveBackend();
+        await backend.initialize({'remotePath': syncRemotePath.value});
+        syncEngine.setBackend(backend);
+        zprint('=== AppStore: Google Drive backend initialized');
+      }
+      // Future backends can be added here (FTP, WebDAV, etc.)
+    } catch (e) {
+      zprint('=== AppStore: Failed to init sync backend: $e');
+    }
+  }
+
+  /// Saves sync configuration to secure storage and initializes the backend.
+  Future<void> setSyncConfig({
+    required bool enabled,
+    required String backend,
+    required String remotePath,
+  }) async {
+    syncEnabled.value = enabled;
+    syncBackendType.value = backend;
+    syncRemotePath.value = remotePath;
+
+    await secureStorage.write(key: SETTING_SYNC_ENABLED, value: enabled.toString());
+    await secureStorage.write(key: SETTING_SYNC_BACKEND, value: backend);
+    await secureStorage.write(key: SETTING_SYNC_REMOTE_PATH, value: remotePath);
+
+    if (enabled && backend.isNotEmpty) {
+      await _initSyncBackend();
+    } else {
+      syncEngine.setBackend(GoogleDriveBackend()); // Reset
+      syncAvailable.value = false;
+    }
   }
 
   void setSaveJSON(bool value) {

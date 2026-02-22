@@ -56,6 +56,13 @@ class LoadingScreen extends StatelessWidget {
 
     if (res == true) {
       vault.loadVault();
+
+      // Trigger background sync check if sync is enabled
+      if (appStore.syncEnabled.value) {
+        // Non-blocking: fire and forget
+        appStore.syncEngine.checkForUpdates();
+      }
+
       return 'OK';
     }
     return 'KO';

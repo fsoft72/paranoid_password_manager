@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:liwe3/components/dialog.dart';
 import 'package:liwe3/utils/debug.dart';
@@ -16,6 +17,8 @@ import 'package:share_plus/share_plus.dart';
 
 import 'form_template.dart';
 import 'template_manager.dart';
+import 'tombstone.dart';
+import 'sync_manifest.dart';
 
 import 'vault_entry.dart';
 import '../utils.dart';
@@ -26,12 +29,60 @@ const SAVE_FORMAT = 1;
 class Vault {
   final RxList<VaultEntry> _entries = <VaultEntry>[].obs;
   final TemplateManager _templateManager = TemplateManager();
+  final List<Tombstone> _tombstones = [];
+  SyncManifest _syncManifest = SyncManifest();
 
   // return the list of all the SecureRecord objects
   RxList<VaultEntry> get entries => _entries;
   RxList<FormTemplate> get templates => _templateManager.templates;
+  List<Tombstone> get tombstones => _tombstones;
+  SyncManifest get syncManifest => _syncManifest;
+  TemplateManager get templateManager => _templateManager;
 
   Vault();
+
+  /// Checks if a sync is pending and blocks the mutation with a dialog.
+  /// Returns true if the mutation should be blocked.
+  bool _syncGuard() {
+    if (!appStore.syncEnabled.value) return false;
+    if (!appStore.syncAvailable.value) return false;
+
+    Get.dialog(
+      AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.sync, color: Colors.amber),
+            SizedBox(width: 8),
+            Text('Sync Required'),
+          ],
+        ),
+        content: const Text(
+          'A newer version is available on the server. '
+          'Please sync before making changes.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Get.back();
+              appStore.syncEngine.performSync();
+            },
+            icon: const Icon(Icons.sync),
+            label: const Text('Sync Now'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.amber,
+              foregroundColor: Colors.black,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return true;
+  }
 
   FormTemplate addNewTemplate(String name, String? id) {
     return _templateManager.addNewTemplate(name, id);
@@ -39,6 +90,10 @@ class Vault {
 
   // add a new SecureRecord object to the _secureRecords list
   void addEntry(VaultEntry entry) async {
+    if (_syncGuard()) return;
+
+    entry.lastModified = DateTime.now().millisecondsSinceEpoch;
+
     if (entry.id == '') {
       entry.id = generateID();
       _entries.add(entry);
@@ -52,7 +107,14 @@ class Vault {
   }
 
   Future<bool> delEntry(VaultEntry entry) async {
+    if (_syncGuard()) return false;
+
     _entries.removeWhere((element) => element.id == entry.id);
+    _tombstones.add(Tombstone(
+      id: entry.id,
+      type: 'entry',
+      deletedAt: DateTime.now().millisecondsSinceEpoch,
+    ));
 
     saveVault();
 
@@ -231,10 +293,64 @@ class Vault {
     createVaultDir();
     await _templateManager.save(force);
     await entriesSave(force);
-
+    await tombstonesSave();
     await saveMeta();
 
+    // Bump the sync manifest version on every save
+    _syncManifest.bump();
+    await _syncManifest.save();
+
     appStore.vaultExists.value = true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tombstones persistence
+  // ---------------------------------------------------------------------------
+
+  /// Serializes tombstones to a JSON string.
+  String tombstonesToJson() {
+    return jsonEncode({
+      'tombstones': _tombstones.map((t) => t.toJson()).toList(),
+    });
+  }
+
+  /// Saves tombstones to disk as plain JSON.
+  Future<void> tombstonesSave() async {
+    final directory = appStore.appDirectory.value;
+    final file = File('${directory.path}/Paranoid/tombstones.json.tmp');
+    await file.writeAsString(tombstonesToJson());
+    await file.rename('${directory.path}/Paranoid/tombstones.json');
+  }
+
+  /// Loads tombstones from disk.
+  Future<void> tombstonesLoad() async {
+    final directory = appStore.appDirectory.value;
+    final file = File('${directory.path}/Paranoid/tombstones.json');
+
+    if (!await file.exists()) return;
+
+    final json = await file.readAsString();
+    tombstonesFromJson(json);
+  }
+
+  /// Parses tombstones from a JSON string.
+  void tombstonesFromJson(String json) {
+    final map = jsonDecode(json) as Map<String, dynamic>;
+    final list = map['tombstones'] as List<dynamic>? ?? [];
+
+    _tombstones.clear();
+    for (final item in list) {
+      _tombstones.add(Tombstone.fromJson(item as Map<String, dynamic>));
+    }
+  }
+
+  /// Adds a tombstone for a deleted template.
+  void addTemplateTombstone(String templateId) {
+    _tombstones.add(Tombstone(
+      id: templateId,
+      type: 'template',
+      deletedAt: DateTime.now().millisecondsSinceEpoch,
+    ));
   }
 
   // Creates a zip containing the vault (in clear) and the templates
@@ -462,6 +578,8 @@ class Vault {
     if (appStore.getPassword().isNotEmpty) {
       await _templateManager.load();
       await entriesLoad();
+      await tombstonesLoad();
+      _syncManifest = await SyncManifest.load();
     }
   }
 
@@ -470,10 +588,13 @@ class Vault {
   }
 
   FormTemplate duplicateTemplate(FormTemplate template) {
+    if (_syncGuard()) return template;
     return _templateManager.duplicateTemplate(template);
   }
 
   void templateRemove(FormTemplate template) {
+    if (_syncGuard()) return;
+    addTemplateTombstone(template.id);
     return _templateManager.removeTemplate(template);
   }
 

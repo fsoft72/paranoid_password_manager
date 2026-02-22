@@ -6,6 +6,7 @@ import 'package:paranoid_password_manager/config/store.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 import '../components/biometric_enable.dart';
+import '../sync/google_drive_backend.dart';
 
 /// Controller for the Configuration screen managing password fields and sync settings.
 class ConfigurationController extends GetxController {
@@ -23,6 +24,139 @@ class ConfigurationController extends GetxController {
   RxBool googleDriveEnabled = false.obs;
   RxBool ftpEnabled = false.obs;
 
+  // Google Drive sign-in state
+  RxBool googleSignedIn = false.obs;
+  RxString googleUserEmail = ''.obs;
+  RxBool testingConnection = false.obs;
+
+  @override
+  void onInit() {
+    super.onInit();
+    // Load current sync settings
+    googleDriveEnabled.value = appStore.syncEnabled.value && appStore.syncBackendType.value == 'google_drive';
+    googleDrivePathController.text = appStore.syncRemotePath.value.isEmpty
+        ? 'ParanoidPasswordManager'
+        : appStore.syncRemotePath.value;
+
+    // Check if already signed in
+    final backend = appStore.syncEngine.backend;
+    if (backend is GoogleDriveBackend && backend.isAuthenticated) {
+      googleSignedIn.value = true;
+    }
+  }
+
+  /// Initiates Google Sign-In and configures the sync backend.
+  Future<void> googleSignIn() async {
+    final backend = GoogleDriveBackend();
+    await backend.initialize({'remotePath': googleDrivePathController.text});
+
+    if (!backend.isAuthenticated) {
+      final success = await backend.signIn();
+      if (!success) {
+        Get.snackbar(
+          'Error',
+          'Google Sign-In failed or was cancelled',
+          backgroundColor: Colors.red.withOpacity(0.7),
+          colorText: Colors.white,
+          margin: const EdgeInsets.all(8),
+          borderRadius: 8,
+        );
+        return;
+      }
+    }
+
+    appStore.syncEngine.setBackend(backend);
+    googleSignedIn.value = true;
+
+    await appStore.setSyncConfig(
+      enabled: true,
+      backend: 'google_drive',
+      remotePath: googleDrivePathController.text,
+    );
+
+    Get.snackbar(
+      'Success',
+      'Connected to Google Drive',
+      backgroundColor: Colors.green.withOpacity(0.7),
+      colorText: Colors.white,
+      margin: const EdgeInsets.all(8),
+      borderRadius: 8,
+    );
+  }
+
+  /// Signs out from Google Drive and disables sync.
+  Future<void> googleSignOut() async {
+    final backend = appStore.syncEngine.backend;
+    if (backend != null) {
+      await backend.disconnect();
+    }
+    googleSignedIn.value = false;
+
+    await appStore.setSyncConfig(
+      enabled: false,
+      backend: '',
+      remotePath: googleDrivePathController.text,
+    );
+
+    Get.snackbar(
+      'Info',
+      'Disconnected from Google Drive',
+      backgroundColor: Colors.blue.withOpacity(0.7),
+      colorText: Colors.white,
+      margin: const EdgeInsets.all(8),
+      borderRadius: 8,
+    );
+  }
+
+  /// Tests the Google Drive connection.
+  Future<void> testGoogleDriveConnection() async {
+    testingConnection.value = true;
+    try {
+      final backend = appStore.syncEngine.backend;
+      if (backend == null) {
+        Get.snackbar('Error', 'No backend configured',
+            backgroundColor: Colors.red.withOpacity(0.7), colorText: Colors.white, margin: const EdgeInsets.all(8), borderRadius: 8);
+        return;
+      }
+
+      final ok = await backend.testConnection();
+      Get.snackbar(
+        ok ? 'Success' : 'Error',
+        ok ? 'Connection successful!' : 'Connection failed',
+        backgroundColor: (ok ? Colors.green : Colors.red).withOpacity(0.7),
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(8),
+        borderRadius: 8,
+      );
+    } finally {
+      testingConnection.value = false;
+    }
+  }
+
+  /// Triggers a manual sync.
+  Future<void> syncNow() async {
+    await appStore.syncEngine.performSync();
+  }
+
+  /// Saves the sync remote path setting.
+  Future<void> saveGoogleDrivePath() async {
+    if (googleDriveEnabled.value) {
+      await appStore.setSyncConfig(
+        enabled: true,
+        backend: 'google_drive',
+        remotePath: googleDrivePathController.text,
+      );
+    }
+  }
+
+  /// Handles toggling Google Drive sync on/off.
+  Future<void> toggleGoogleDrive(bool value) async {
+    googleDriveEnabled.value = value;
+    if (!value) {
+      await googleSignOut();
+    }
+  }
+
   /// Saves the new master password after validating both fields match.
   void savePassword() async {
     if (passwordController1.text.isEmpty || passwordController2.text.isEmpty) {
@@ -35,7 +169,6 @@ class ConfigurationController extends GetxController {
       appStore.setMasterPassword(passwordController1.text);
       await vault.saveMeta();
       await vault.entriesSave(true);
-      // Save the password here
       Get.snackbar(
         'Success',
         'Password saved successfully',
@@ -116,7 +249,7 @@ class ConfigurationScreen extends StatelessWidget {
   /// Builds the security settings card with biometric and inactivity timeout.
   Widget _securitySettings() {
     return _configCard(
-      title: 'Settings',
+      title: 'Biometric Authentication',
       icon: MdiIcons.cog,
       iconColor: Colors.teal,
       children: <Widget>[
@@ -246,7 +379,7 @@ class ConfigurationScreen extends StatelessWidget {
   // Sync Tab
   // ---------------------------------------------------------------------------
 
-  /// Builds the Google Drive sync settings card.
+  /// Builds the Google Drive sync settings card with real sign-in and config.
   Widget _googleDriveSync(ConfigurationController controller) {
     return _configCard(
       title: 'Google Drive',
@@ -258,9 +391,7 @@ class ConfigurationScreen extends StatelessWidget {
             Obx(
               () => Switch(
                 value: controller.googleDriveEnabled.value,
-                onChanged: (value) {
-                  controller.googleDriveEnabled.value = value;
-                },
+                onChanged: (value) => controller.toggleGoogleDrive(value),
               ),
             ),
             const SizedBox(width: 12.0),
@@ -280,11 +411,73 @@ class ConfigurationScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Sign-in status
+                  Obx(() => Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: controller.googleSignedIn.value
+                              ? Colors.green.withOpacity(0.1)
+                              : Colors.orange.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: controller.googleSignedIn.value
+                                ? Colors.green.withOpacity(0.3)
+                                : Colors.orange.withOpacity(0.3),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              controller.googleSignedIn.value ? Icons.check_circle : Icons.warning_amber_rounded,
+                              color: controller.googleSignedIn.value ? Colors.green : Colors.orange,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                controller.googleSignedIn.value
+                                    ? 'Connected to Google Drive'
+                                    : 'Not signed in',
+                                style: TextStyle(
+                                  color: controller.googleSignedIn.value ? Colors.green : Colors.orange,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )),
+                  const SizedBox(height: 16.0),
+                  // Sign-in / Sign-out button
+                  Obx(() => Center(
+                        child: controller.googleSignedIn.value
+                            ? OutlinedButton.icon(
+                                onPressed: () => controller.googleSignOut(),
+                                icon: const Icon(Icons.logout),
+                                label: const Text('Sign Out'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.red,
+                                  side: const BorderSide(color: Colors.red),
+                                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                                ),
+                              )
+                            : ElevatedButton.icon(
+                                onPressed: () => controller.googleSignIn(),
+                                icon: Icon(MdiIcons.google),
+                                label: const Text('Sign in with Google'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.blue,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                                ),
+                              ),
+                      )),
+                  const SizedBox(height: 16.0),
+                  // Remote folder path
                   TextField(
                     controller: controller.googleDrivePathController,
+                    onChanged: (_) => controller.saveGoogleDrivePath(),
                     decoration: InputDecoration(
-                      labelText: 'Remote path',
-                      hintText: '/ParanoidPasswordManager',
+                      labelText: 'Remote folder name',
+                      hintText: 'ParanoidPasswordManager',
                       prefixIcon: const Icon(Icons.folder_outlined),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
@@ -292,28 +485,75 @@ class ConfigurationScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 16.0),
-                  Center(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        Get.snackbar(
-                          'Info',
-                          'Google Drive sync not yet implemented',
-                          backgroundColor: Colors.blue.withOpacity(0.7),
-                          colorText: Colors.white,
-                          margin: const EdgeInsets.all(8),
-                          borderRadius: 8,
-                          duration: const Duration(seconds: 3),
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.blue,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  // Action buttons row
+                  Obx(() => Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          // Test Connection button
+                          ElevatedButton.icon(
+                            onPressed: controller.googleSignedIn.value
+                                ? () => controller.testGoogleDriveConnection()
+                                : null,
+                            icon: controller.testingConnection.value
+                                ? const SizedBox(
+                                    width: 16, height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(Icons.wifi_tethering),
+                            label: const Text('Test'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.teal,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            ),
+                          ),
+                          // Sync Now button
+                          ElevatedButton.icon(
+                            onPressed: controller.googleSignedIn.value
+                                ? () => controller.syncNow()
+                                : null,
+                            icon: Obx(() => appStore.syncInProgress.value
+                                ? const SizedBox(
+                                    width: 16, height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(Icons.sync)),
+                            label: const Text('Sync Now'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.blue,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            ),
+                          ),
+                        ],
+                      )),
+                  // Sync status info
+                  const SizedBox(height: 16.0),
+                  Obx(() {
+                    final manifest = appStore.getVault().syncManifest;
+                    if (manifest.version == 0) return const SizedBox.shrink();
+                    final lastSync = DateTime.fromMillisecondsSinceEpoch(manifest.lastModified);
+                    return Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.blue.withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      icon: const Icon(Icons.sync),
-                      label: const Text('Sync Now'),
-                    ),
-                  ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Last sync: ${lastSync.toLocal().toString().substring(0, 19)}',
+                            style: const TextStyle(fontSize: 13, color: Colors.grey),
+                          ),
+                          Text(
+                            'Version: ${manifest.version}',
+                            style: const TextStyle(fontSize: 13, color: Colors.grey),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
                 ],
               ),
             ),

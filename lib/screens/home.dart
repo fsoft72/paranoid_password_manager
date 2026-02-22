@@ -111,6 +111,18 @@ class HomeScreen extends StatelessWidget {
               Get.to(() => const TemplateManagerScreen());
             },
           ),
+          // Yellow sync button — only visible when a sync update is available
+          Obx(() => appStore.syncAvailable.value
+              ? _SyncButton(
+                  onPressed: () async {
+                    final result = await appStore.syncEngine.performSync();
+                    if (result) {
+                      // Refresh the UI after sync
+                      vault.entries.refresh();
+                    }
+                  },
+                )
+              : const SizedBox.shrink()),
           IconButton(
             icon: Icon(
               Icons.settings,
@@ -464,5 +476,62 @@ class HomeScreen extends StatelessWidget {
         bottomNavigationBar: _bottom(),
       ),
     );
+  }
+}
+
+/// Animated yellow sync button that pulses to draw attention.
+class _SyncButton extends StatefulWidget {
+  final VoidCallback onPressed;
+
+  const _SyncButton({required this.onPressed});
+
+  @override
+  State<_SyncButton> createState() => _SyncButtonState();
+}
+
+class _SyncButtonState extends State<_SyncButton> with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      duration: const Duration(milliseconds: 1200),
+      vsync: this,
+    )..repeat(reverse: true);
+    _animation = Tween<double>(begin: 0.6, end: 1.0).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() => appStore.syncInProgress.value
+        ? const SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.amber),
+          )
+        : AnimatedBuilder(
+            animation: _animation,
+            builder: (context, child) {
+              return IconButton(
+                icon: Icon(
+                  Icons.sync,
+                  color: Colors.amber.withOpacity(_animation.value),
+                  size: 28,
+                ),
+                tooltip: 'Sync available',
+                onPressed: widget.onPressed,
+              );
+            },
+          ));
   }
 }

@@ -17,9 +17,13 @@ class FormTemplate {
   // Add a preferred flag
   RxBool preferred = false.obs;
 
+  // Timestamp in ms since epoch for sync merge
+  int lastModified = 0;
+
   // create an empty FormTemplate object
   FormTemplate({String? templateName}) : _fields = <FieldDescription>[].obs {
     name = (templateName ?? 'New template').obs;
+    lastModified = DateTime.now().millisecondsSinceEpoch;
   }
 
   // return the fields list
@@ -33,6 +37,7 @@ class FormTemplate {
       'icon': icon.value,
       'iconColor': iconColor.value,
       'preferred': preferred.value,
+      'lastModified': lastModified,
     };
   }
 
@@ -47,6 +52,7 @@ class FormTemplate {
     icon.value = map['icon'];
     iconColor.value = map['iconColor'];
     preferred.value = map['preferred'] ?? false; // Default to false if not present
+    lastModified = map['lastModified'] ?? 0;
   }
 
   // return the FieldDescription object with the given id

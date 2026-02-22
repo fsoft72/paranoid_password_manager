@@ -1,0 +1,90 @@
+import 'dart:convert';
+import 'dart:io';
+
+import '../config/store.dart';
+
+/// Tracks the sync version state: an incrementing version counter, a last-modified
+/// UTC timestamp, and the device ID that last performed the save.
+class SyncManifest {
+  /// Auto-incrementing version counter, starts at 1.
+  int version;
+
+  /// Timestamp in ms since epoch UTC of the last saveVault() call.
+  int lastModified;
+
+  /// UUID of the device that last wrote this manifest.
+  String deviceId;
+
+  /// Creates a new SyncManifest.
+  SyncManifest({
+    this.version = 0,
+    this.lastModified = 0,
+    this.deviceId = '',
+  });
+
+  /// Serializes the manifest to a JSON-compatible map.
+  Map<String, dynamic> toJson() {
+    return {
+      'version': version,
+      'lastModified': lastModified,
+      'deviceId': deviceId,
+    };
+  }
+
+  /// Deserializes a manifest from a JSON map.
+  factory SyncManifest.fromJson(Map<String, dynamic> json) {
+    return SyncManifest(
+      version: json['version'] as int? ?? 0,
+      lastModified: json['lastModified'] as int? ?? 0,
+      deviceId: json['deviceId'] as String? ?? '',
+    );
+  }
+
+  /// Convenience: parses a JSON string into a SyncManifest.
+  factory SyncManifest.fromJsonString(String jsonString) {
+    return SyncManifest.fromJson(jsonDecode(jsonString) as Map<String, dynamic>);
+  }
+
+  /// Serializes to a JSON string.
+  String toJsonString() => jsonEncode(toJson());
+
+  /// Increments the version and updates the lastModified timestamp + deviceId.
+  void bump() {
+    version++;
+    lastModified = DateTime.now().millisecondsSinceEpoch;
+    deviceId = appStore.deviceId.value;
+  }
+
+  /// Saves the manifest to the local Paranoid directory.
+  Future<void> save() async {
+    final directory = appStore.appDirectory.value;
+    final file = File('${directory.path}/Paranoid/sync_manifest.json.tmp');
+    await file.writeAsString(toJsonString());
+    await file.rename('${directory.path}/Paranoid/sync_manifest.json');
+  }
+
+  /// Loads the manifest from the local Paranoid directory.
+  /// Returns a default manifest if the file doesn't exist.
+  static Future<SyncManifest> load() async {
+    final directory = appStore.appDirectory.value;
+    final file = File('${directory.path}/Paranoid/sync_manifest.json');
+
+    if (!await file.exists()) {
+      return SyncManifest();
+    }
+
+    final json = await file.readAsString();
+    return SyncManifest.fromJsonString(json);
+  }
+
+  /// Returns true if the remote manifest has a newer version than this one.
+  bool isOlderThan(SyncManifest remote) {
+    if (remote.version > version) return true;
+    if (remote.version == version && remote.lastModified > lastModified) return true;
+    return false;
+  }
+
+  @override
+  String toString() =>
+      'SyncManifest(version: $version, lastModified: $lastModified, deviceId: $deviceId)';
+}
