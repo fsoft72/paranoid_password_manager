@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:get/get.dart';
 import 'package:flutter/material.dart';
 import 'package:liwe3/utils/debug.dart';
 
@@ -366,7 +365,7 @@ class SyncEngine {
     showSafeSnackbar(
       title: 'Sync',
       message: message,
-      backgroundColor: Colors.green.withOpacity(0.7),
+      backgroundColor: Colors.green.withValues(alpha: 0.7),
     );
   }
 
@@ -375,7 +374,7 @@ class SyncEngine {
     showSafeSnackbar(
       title: 'Sync Error',
       message: message,
-      backgroundColor: Colors.red.withOpacity(0.7),
+      backgroundColor: Colors.red.withValues(alpha: 0.7),
       duration: const Duration(seconds: 4),
     );
   }

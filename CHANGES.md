@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-02-22 - Fix all analyzer warnings and deprecations
+
+### Fixed
+- Removed unused imports in `entry_view.dart` and `sync_engine.dart`
+- Replaced deprecated `Color.value` with `toARGB32()` in `icon_dialog.dart`
+- Replaced deprecated `surfaceVariant` with `surfaceContainerHighest`
+- Replaced deprecated `onBackground` with `onSurface`
+- Replaced all deprecated `withOpacity()` calls with `withValues(alpha:)`
+- Added `const` to constructors and literals where applicable
+
 ## 2026-02-22 - Desktop OAuth credentials: .env hidden, user overrides supported
 
 ### Changed

@@ -18,7 +18,7 @@ import 'template_manager.dart';
 import '../icons.dart';
 
 class HomeScreen extends StatelessWidget {
-  HomeScreen({super.key});
+  const HomeScreen({super.key});
 
   Vault get vault => appStore.getVault();
   RxString get searchQuery => appStore.searchQuery;
@@ -525,7 +525,7 @@ class _SyncButtonState extends State<_SyncButton> with SingleTickerProviderState
               return IconButton(
                 icon: Icon(
                   Icons.sync,
-                  color: Colors.amber.withOpacity(_animation.value),
+                  color: Colors.amber.withValues(alpha: _animation.value),
                   size: 28,
                 ),
                 tooltip: 'Sync available',

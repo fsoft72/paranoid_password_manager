@@ -23,7 +23,7 @@ class LoadingScreen extends StatelessWidget {
             } else {
               if (snapshot.data == 'OK') {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  Get.offAll(() => HomeScreen());
+                  Get.offAll(() => const HomeScreen());
                 });
               }
               return Column(

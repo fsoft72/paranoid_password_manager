@@ -8,7 +8,6 @@ import 'package:liwe3/utils/debug.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 import 'package:paranoid_password_manager/config/template_field_types.dart';
 import 'package:paranoid_password_manager/screens/template_edit.dart';
-import '../components/icon_dialog.dart';
 import '../icons.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
@@ -28,7 +27,7 @@ class EntryViewScreen extends StatelessWidget {
       final vault = appStore.getVault();
 
       await vault.delEntry(vaultEntry);
-      Get.off(HomeScreen());
+      Get.off(const HomeScreen());
     }
 
     void cancel() {

@@ -28,7 +28,7 @@ class EntryEditScreen extends StatelessWidget {
 
   void saveData() {
     appStore.getVault().addEntry(vaultEntry);
-    Get.offAll(() => HomeScreen());
+    Get.offAll(() => const HomeScreen());
   }
 
   @override
@@ -184,7 +184,7 @@ class EntryEditScreen extends StatelessWidget {
             icon: const Icon(Icons.attach_file),
             label: Text(value.isNotEmpty ? "File selected" : "Select File"),
             onPressed: () async {
-              final typeGroup = XTypeGroup(label: 'files', extensions: ['*']);
+              const typeGroup = XTypeGroup(label: 'files', extensions: ['*']);
               final XFile? file = await openFile(acceptedTypeGroups: [typeGroup]);
               if (file != null) {
                 final bytes = await file.readAsBytes();

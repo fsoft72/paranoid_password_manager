@@ -138,12 +138,12 @@ class _IconDialogState extends State<IconDialog> {
                           final isSelected = widget.currentIcon == iconKey;
 
                           return Material(
-                            color: isSelected ? Theme.of(context).colorScheme.primaryContainer : Theme.of(context).colorScheme.surfaceVariant,
+                            color: isSelected ? Theme.of(context).colorScheme.primaryContainer : Theme.of(context).colorScheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(12),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(12),
                               onTap: () {
-                                final colorHex = pickerColor.value.toRadixString(16).substring(2);
+                                final colorHex = pickerColor.toARGB32().toRadixString(16).substring(2);
                                 widget.onIconSelected(iconKey, colorHex);
                                 Navigator.pop(context);
                               },
@@ -183,7 +183,7 @@ class _IconDialogState extends State<IconDialog> {
         if (widget.currentIcon != null)
           TextButton(
             onPressed: () {
-              final colorHex = pickerColor.value.toRadixString(16).substring(2);
+              final colorHex = pickerColor.toARGB32().toRadixString(16).substring(2);
               widget.onIconSelected(widget.currentIcon, colorHex);
               Navigator.pop(context);
             },

@@ -35,7 +35,7 @@ class CreateMasterPassword extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onBackground,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 48),
@@ -64,7 +64,7 @@ class CreateMasterPassword extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.error.withOpacity(0.1),
+                      color: Theme.of(context).colorScheme.error.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
@@ -103,7 +103,7 @@ class CreateMasterPassword extends StatelessWidget {
 
                       appStore.setMasterPassword(password1.value);
                       appStore.getVault().saveMeta();
-                      Get.off(() => HomeScreen());
+                      Get.off(() => const HomeScreen());
                     },
                     child: const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 32, vertical: 12),
@@ -114,9 +114,9 @@ class CreateMasterPassword extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  Text(
+                  const Text(
                     'v$APP_VERSION',
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: Colors.grey,
                       fontSize: 12,
                     ),

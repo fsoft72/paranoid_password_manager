@@ -457,7 +457,7 @@ class Vault {
 
     final XFile? result = await openFile(
       acceptedTypeGroups: [
-        XTypeGroup(
+        const XTypeGroup(
           label: 'ZIP files',
           extensions: ['zip', 'xzip'],
         ),

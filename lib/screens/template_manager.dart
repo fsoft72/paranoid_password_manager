@@ -51,7 +51,7 @@ class TemplateManagerScreen extends StatelessWidget {
                             Icon(
                               Icons.note_add_outlined,
                               size: 64,
-                              color: Theme.of(context).colorScheme.primary.withOpacity(0.5),
+                              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.5),
                             ),
                             const SizedBox(height: 16),
                             const Text(
@@ -85,7 +85,7 @@ class TemplateManagerScreen extends StatelessWidget {
                                           template.icon.value != null
                                               ? CircleAvatar(
                                                   radius: 18,
-                                                  backgroundColor: Theme.of(context).colorScheme.surfaceVariant,
+                                                  backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                                                   child: AppIcons.getColoredIcon(
                                                     template.icon.value,
                                                     template.iconColor.value,
@@ -183,7 +183,7 @@ class TemplateManagerScreen extends StatelessWidget {
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                             decoration: BoxDecoration(
-                                              color: Theme.of(context).colorScheme.surfaceVariant,
+                                              color: Theme.of(context).colorScheme.surfaceContainerHighest,
                                               borderRadius: BorderRadius.circular(12),
                                             ),
                                             child: Text(
@@ -202,7 +202,7 @@ class TemplateManagerScreen extends StatelessWidget {
                                                 'Preferred',
                                                 style: TextStyle(
                                                   fontSize: 13,
-                                                  color: Theme.of(context).colorScheme.onSurface.withOpacity(0.8),
+                                                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8),
                                                 ),
                                               ),
                                               Checkbox(

@@ -67,7 +67,7 @@ class ConfigurationController extends GetxController {
         showSafeSnackbar(
           title: 'Error',
           message: 'Client ID and Client Secret are required on desktop (set in .env or enter below)',
-          backgroundColor: Colors.red.withOpacity(0.7),
+          backgroundColor: Colors.red.withValues(alpha: 0.7),
         );
         return;
       }
@@ -89,7 +89,7 @@ class ConfigurationController extends GetxController {
         showSafeSnackbar(
           title: 'Error',
           message: 'Google Sign-In failed: $errorDetail',
-          backgroundColor: Colors.red.withOpacity(0.7),
+          backgroundColor: Colors.red.withValues(alpha: 0.7),
         );
         return;
       }
@@ -111,7 +111,7 @@ class ConfigurationController extends GetxController {
     showSafeSnackbar(
       title: 'Success',
       message: 'Connected to Google Drive',
-      backgroundColor: Colors.green.withOpacity(0.7),
+      backgroundColor: Colors.green.withValues(alpha: 0.7),
     );
   }
 
@@ -132,7 +132,7 @@ class ConfigurationController extends GetxController {
     showSafeSnackbar(
       title: 'Info',
       message: 'Disconnected from Google Drive',
-      backgroundColor: Colors.blue.withOpacity(0.7),
+      backgroundColor: Colors.blue.withValues(alpha: 0.7),
     );
   }
 
@@ -145,7 +145,7 @@ class ConfigurationController extends GetxController {
         showSafeSnackbar(
           title: 'Error',
           message: 'No backend configured',
-          backgroundColor: Colors.red.withOpacity(0.7),
+          backgroundColor: Colors.red.withValues(alpha: 0.7),
         );
         return;
       }
@@ -154,7 +154,7 @@ class ConfigurationController extends GetxController {
       showSafeSnackbar(
         title: ok ? 'Success' : 'Error',
         message: ok ? 'Connection successful!' : 'Connection failed',
-        backgroundColor: (ok ? Colors.green : Colors.red).withOpacity(0.7),
+        backgroundColor: (ok ? Colors.green : Colors.red).withValues(alpha: 0.7),
       );
     } finally {
       testingConnection.value = false;
@@ -200,13 +200,13 @@ class ConfigurationController extends GetxController {
       showSafeSnackbar(
         title: 'Success',
         message: 'Password saved successfully',
-        backgroundColor: Colors.green.withOpacity(0.7),
+        backgroundColor: Colors.green.withValues(alpha: 0.7),
       );
     } else {
       showSafeSnackbar(
         title: 'Error',
         message: 'Passwords do not match',
-        backgroundColor: Colors.red.withOpacity(0.7),
+        backgroundColor: Colors.red.withValues(alpha: 0.7),
       );
     }
   }
@@ -238,7 +238,7 @@ class ConfigurationScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: (iconColor ?? Colors.blue).withOpacity(0.2),
+                    color: (iconColor ?? Colors.blue).withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
@@ -273,7 +273,7 @@ class ConfigurationScreen extends StatelessWidget {
       icon: MdiIcons.cog,
       iconColor: Colors.teal,
       children: <Widget>[
-        BiometricEnable(silent: false),
+        const BiometricEnable(silent: false),
         const SizedBox(height: 20.0),
         const Text(
           'Inactivity Timeout',
@@ -362,15 +362,15 @@ class ConfigurationScreen extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.red.withOpacity(0.1),
+            color: Colors.red.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.red.withOpacity(0.3)),
+            border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
           ),
-          child: Row(
+          child: const Row(
             children: [
-              const Icon(Icons.warning_amber_rounded, color: Colors.red),
-              const SizedBox(width: 8),
-              const Flexible(
+              Icon(Icons.warning_amber_rounded, color: Colors.red),
+              SizedBox(width: 8),
+              Flexible(
                 child: Text(
                   'The password is not stored anywhere, please be careful!',
                   style: TextStyle(color: Colors.red),
@@ -436,13 +436,13 @@ class ConfigurationScreen extends StatelessWidget {
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: controller.googleSignedIn.value
-                              ? Colors.green.withOpacity(0.1)
-                              : Colors.orange.withOpacity(0.1),
+                              ? Colors.green.withValues(alpha: 0.1)
+                              : Colors.orange.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: controller.googleSignedIn.value
-                                ? Colors.green.withOpacity(0.3)
-                                : Colors.orange.withOpacity(0.3),
+                                ? Colors.green.withValues(alpha: 0.3)
+                                : Colors.orange.withValues(alpha: 0.3),
                           ),
                         ),
                         child: Row(
@@ -586,7 +586,7 @@ class ConfigurationScreen extends StatelessWidget {
                     return Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.blue.withOpacity(0.05),
+                        color: Colors.blue.withValues(alpha: 0.05),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Column(
@@ -713,7 +713,7 @@ class ConfigurationScreen extends StatelessWidget {
                         showSafeSnackbar(
                           title: 'Info',
                           message: 'FTP sync not yet implemented',
-                          backgroundColor: Colors.orange.withOpacity(0.7),
+                          backgroundColor: Colors.orange.withValues(alpha: 0.7),
                         );
                       },
                       style: ElevatedButton.styleFrom(
@@ -779,15 +779,15 @@ class ConfigurationScreen extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.red.withOpacity(0.1),
+            color: Colors.red.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.red.withOpacity(0.3)),
+            border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
           ),
-          child: Row(
+          child: const Row(
             children: [
-              const Icon(Icons.warning_amber_rounded, color: Colors.red),
-              const SizedBox(width: 8),
-              const Flexible(
+              Icon(Icons.warning_amber_rounded, color: Colors.red),
+              SizedBox(width: 8),
+              Flexible(
                 child: Text(
                   'This is a security risk, please be careful!',
                   style: TextStyle(color: Colors.red),

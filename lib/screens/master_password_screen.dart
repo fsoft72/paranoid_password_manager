@@ -121,9 +121,9 @@ class MasterPasswordScreen extends StatelessWidget {
                   ),
                   _biometricButton(),
                   const SizedBox(height: 24),
-                  Text(
+                  const Text(
                     'v$APP_VERSION',
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: Colors.grey,
                       fontSize: 12,
                     ),
