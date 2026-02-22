@@ -124,8 +124,93 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen>
     Get.off(() => const LoadingScreen());
   }
 
-  /// Builds the right-side form panel (used on both mobile and desktop).
-  Widget _buildFormPanel(BuildContext context) {
+  /// Builds the password + unlock button form controls (shared by both layouts).
+  Widget _buildFormControls(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Password field
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: colorScheme.primary.withAlpha(25),
+                blurRadius: 20,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: TextField(
+            focusNode: _passwordFocus,
+            autofocus: IS_DESKTOP,
+            decoration: InputDecoration(
+              hintText: 'Master password',
+              prefixIcon:
+                  Icon(Icons.lock_outline, color: colorScheme.primary),
+              filled: true,
+              fillColor: const Color(0xFF252530),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide:
+                    BorderSide(color: colorScheme.primary, width: 2),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 20, vertical: 18),
+            ),
+            obscureText: true,
+            style: const TextStyle(fontSize: 16, letterSpacing: 2),
+            onChanged: (value) => _password.value = value,
+            onSubmitted: _login,
+          ),
+        ),
+
+        const SizedBox(height: 24),
+
+        // Unlock button
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colorScheme.primary,
+              foregroundColor: colorScheme.onPrimary,
+              elevation: 6,
+              shadowColor: colorScheme.primary.withAlpha(100),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            onPressed: () => _login(_password.value),
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.lock_open_rounded, size: 20),
+                SizedBox(width: 10),
+                Text(
+                  'Unlock Vault',
+                  style: TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        // Biometric
+        _biometricButton(),
+      ],
+    );
+  }
+
+  /// Builds the desktop right-side form panel.
+  Widget _buildDesktopFormPanel(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return FadeTransition(
@@ -138,140 +223,26 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // On mobile, show the shield icon here
-                if (!IS_DESKTOP) ...[
-                  AnimatedBuilder(
-                    animation: _shieldPulse,
-                    builder: (context, child) {
-                      return Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: colorScheme.primary
-                                  .withAlpha((100 * _shieldPulse.value).round()),
-                              blurRadius: 30 * _shieldPulse.value,
-                              spreadRadius: 4 * _shieldPulse.value,
-                            ),
-                          ],
-                        ),
-                        child: Icon(
-                          Icons.shield_outlined,
-                          size: 72,
-                          color: colorScheme.primary,
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Paranoid Password Manager',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 40),
-                ],
-
-                // Greeting text (desktop only)
-                if (IS_DESKTOP) ...[
-                  Text(
-                    'Welcome Back',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      color: colorScheme.onSurface,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Enter your master password to unlock the vault',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.grey[500],
-                    ),
-                  ),
-                  const SizedBox(height: 40),
-                ],
-
-                // Password field
-                Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: colorScheme.primary.withAlpha(25),
-                        blurRadius: 20,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: TextField(
-                    focusNode: _passwordFocus,
-                    autofocus: IS_DESKTOP,
-                    decoration: InputDecoration(
-                      hintText: 'Master password',
-                      prefixIcon:
-                          Icon(Icons.lock_outline, color: colorScheme.primary),
-                      filled: true,
-                      fillColor: const Color(0xFF252530),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide:
-                            BorderSide(color: colorScheme.primary, width: 2),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 20, vertical: 18),
-                    ),
-                    obscureText: true,
-                    style: const TextStyle(fontSize: 16, letterSpacing: 2),
-                    onChanged: (value) => _password.value = value,
-                    onSubmitted: _login,
+                Text(
+                  'Welcome Back',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w700,
+                    color: colorScheme.onSurface,
+                    letterSpacing: 0.5,
                   ),
                 ),
-
-                const SizedBox(height: 28),
-
-                // Unlock button
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: colorScheme.primary,
-                      foregroundColor: colorScheme.onPrimary,
-                      elevation: 6,
-                      shadowColor: colorScheme.primary.withAlpha(100),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    onPressed: () => _login(_password.value),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.lock_open_rounded, size: 20),
-                        SizedBox(width: 10),
-                        Text(
-                          'Unlock Vault',
-                          style: TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
+                const SizedBox(height: 8),
+                Text(
+                  'Enter your master password to unlock the vault',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.grey[500],
                   ),
                 ),
+                const SizedBox(height: 40),
 
-                // Biometric
-                _biometricButton(),
+                _buildFormControls(context),
 
                 const SizedBox(height: 32),
 
@@ -286,6 +257,220 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen>
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  /// Builds the mobile portrait layout with a top branding hero
+  /// and a bottom form section.
+  Widget _buildMobileLayout(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final screenHeight = MediaQuery.of(context).size.height;
+    final topPadding = MediaQuery.of(context).padding.top;
+
+    return FadeTransition(
+      opacity: _fadeIn,
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            // ── Top branding hero with gradient + particles ──
+            SizedBox(
+              height: screenHeight * 0.42,
+              child: Stack(
+                children: [
+                  // Gradient background
+                  AnimatedBuilder(
+                    animation: _particleController,
+                    builder: (context, child) {
+                      return Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              const Color(0xFF0D1030),
+                              Color.lerp(const Color(0xFF1A1A4E),
+                                  colorScheme.primary, 0.15)!,
+                              const Color(0xFF161620),
+                            ],
+                            stops: const [0.0, 0.6, 1.0],
+                          ),
+                        ),
+                        child: CustomPaint(
+                          size: Size.infinite,
+                          painter: _ParticlePainter(
+                            progress: _particleController.value,
+                            color: colorScheme.primary,
+                            particleCount: 25,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+
+                  // Decorative blurred circles
+                  Positioned(
+                    top: -40,
+                    right: -50,
+                    child: Container(
+                      width: 150,
+                      height: 150,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: colorScheme.primary.withAlpha(15),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 30,
+                    left: -30,
+                    child: Container(
+                      width: 100,
+                      height: 100,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: colorScheme.primary.withAlpha(10),
+                      ),
+                    ),
+                  ),
+
+                  // Centered branding content
+                  Positioned.fill(
+                    top: topPadding + 16,
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Pulsing shield icon
+                          AnimatedBuilder(
+                            animation: _shieldPulse,
+                            builder: (context, child) {
+                              return Container(
+                                padding: const EdgeInsets.all(22),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: colorScheme.primary.withAlpha(20),
+                                  border: Border.all(
+                                    color: colorScheme.primary.withAlpha(
+                                        (80 * _shieldPulse.value).round()),
+                                    width: 2,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: colorScheme.primary.withAlpha(
+                                          (50 * _shieldPulse.value).round()),
+                                      blurRadius: 30 * _shieldPulse.value,
+                                      spreadRadius: 6 * _shieldPulse.value,
+                                    ),
+                                  ],
+                                ),
+                                child: Icon(
+                                  Icons.shield_outlined,
+                                  size: 60,
+                                  color: colorScheme.primary.withAlpha(
+                                      (200 + 55 * _shieldPulse.value).round()),
+                                ),
+                              );
+                            },
+                          ),
+
+                          const SizedBox(height: 20),
+
+                          // App title
+                          Text(
+                            'Paranoid',
+                            style: TextStyle(
+                              fontSize: 30,
+                              fontWeight: FontWeight.w800,
+                              color: colorScheme.onSurface,
+                              letterSpacing: 2,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Password Manager',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w300,
+                              color: colorScheme.primary.withAlpha(200),
+                              letterSpacing: 3,
+                            ),
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          // Tagline pill
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 6),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: colorScheme.primary.withAlpha(50),
+                              ),
+                            ),
+                            child: Text(
+                              'Your secrets. Your control.',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.grey[500],
+                                letterSpacing: 1.2,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // ── Bottom form section ──
+            Container(
+              color: const Color(0xFF161620),
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: Column(
+                  children: [
+                    // Subtitle
+                    Text(
+                      'Unlock your vault',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Enter your master password to continue',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey[600],
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+
+                    _buildFormControls(context),
+
+                    const SizedBox(height: 28),
+
+                    // Version
+                    Text(
+                      'v$APP_VERSION',
+                      style: TextStyle(
+                        color: Colors.grey[700],
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -462,7 +647,7 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen>
               flex: 4,
               child: Container(
                 color: const Color(0xFF161620),
-                child: _buildFormPanel(context),
+                child: _buildDesktopFormPanel(context),
               ),
             ),
           ],
@@ -470,29 +655,30 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen>
       );
     }
 
-    // Mobile: single panel
+    // Mobile: portrait layout with top branding hero + bottom form
     return Scaffold(
-      body: SafeArea(
-        child: _buildFormPanel(context),
-      ),
+      body: _buildMobileLayout(context),
     );
   }
 }
 
 /// Custom painter that draws floating particles for the branding panel.
 class _ParticlePainter extends CustomPainter {
-  _ParticlePainter({required this.progress, required this.color});
+  _ParticlePainter({
+    required this.progress,
+    required this.color,
+    this.particleCount = 40,
+  });
 
   final double progress;
   final Color color;
-
-  static const int _particleCount = 40;
+  final int particleCount;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rng = Random(42); // fixed seed for consistent positions
 
-    for (int i = 0; i < _particleCount; i++) {
+    for (int i = 0; i < particleCount; i++) {
       final baseX = rng.nextDouble() * size.width;
       final baseY = rng.nextDouble() * size.height;
       final speed = 0.3 + rng.nextDouble() * 0.7;

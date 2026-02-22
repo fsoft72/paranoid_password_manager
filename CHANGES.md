@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-02-22 - Mobile portrait unlock screen redesign
+
+### Changed
+- Mobile unlock screen now uses a vertical hero layout: gradient branding panel (top ~42%) + form section (bottom)
+- Top hero: animated floating particles, pulsing shield icon with glow, "Paranoid / Password Manager" title, tagline pill
+- Bottom form: subtitle, password field, full-width unlock button, biometric button (fingerprint), version
+- Extracted shared form controls into `_buildFormControls()` reused by both desktop and mobile layouts
+- `_ParticlePainter` now accepts configurable `particleCount` (25 on mobile, 40 on desktop)
+
 ## 2026-02-22 - Desktop-awesome unlock screen
 
 ### Changed
