@@ -268,7 +268,7 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen>
     final colorScheme = Theme.of(context).colorScheme;
     final screenHeight = MediaQuery.of(context).size.height;
     final topPadding = MediaQuery.of(context).padding.top;
-    final heroHeight = screenHeight * 0.36;
+    final heroHeight = screenHeight * 0.32;
 
     return FadeTransition(
       opacity: _fadeIn,
@@ -341,7 +341,7 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen>
 
                       // Centered branding content
                       Positioned.fill(
-                        top: topPadding + 12,
+                        top: topPadding + 8,
                     child: Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -351,7 +351,7 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen>
                             animation: _shieldPulse,
                             builder: (context, child) {
                               return Container(
-                                padding: const EdgeInsets.all(18),
+                                padding: const EdgeInsets.all(14),
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: colorScheme.primary.withAlpha(20),
@@ -371,7 +371,7 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen>
                                 ),
                                 child: Icon(
                                   Icons.shield_outlined,
-                                  size: 48,
+                                  size: 40,
                                   color: colorScheme.primary.withAlpha(
                                       (200 + 55 * _shieldPulse.value).round()),
                                 ),
@@ -379,13 +379,13 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen>
                             },
                           ),
 
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 10),
 
                           // App title
                           Text(
                             'Paranoid',
                             style: TextStyle(
-                              fontSize: 26,
+                              fontSize: 24,
                               fontWeight: FontWeight.w800,
                               color: colorScheme.onSurface,
                               letterSpacing: 2,
@@ -395,14 +395,14 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen>
                           Text(
                             'Password Manager',
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: 13,
                               fontWeight: FontWeight.w300,
                               color: colorScheme.primary.withAlpha(200),
                               letterSpacing: 3,
                             ),
                           ),
 
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 8),
 
                           // Tagline pill
                           Container(
