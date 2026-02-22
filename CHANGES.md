@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-02-22 - Android Build Fix
+
+### Fixed
+- **Android Gradle Plugin** upgraded from 8.7.3 to 8.9.1 (required by `androidx.browser:browser:1.9.0`, `androidx.core:core-ktx:1.17.0`)
+- **Gradle wrapper** upgraded from 8.11.1 to 8.12 (required by AGP 8.9.1)
+- **Kotlin Android plugin** added to `settings.gradle` to fix metadata version mismatch with `shared_preferences_android`
+- **JVM heap size** increased from 1536M to 4096M to fix `Java heap space` errors during build
+
 ## 2026-02-22 - Desktop Google Drive OAuth Fix
 
 ### Fixed
