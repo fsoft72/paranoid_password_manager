@@ -4,6 +4,7 @@ import '../config/store.dart';
 import '../models/form_template.dart';
 import '../models/vault.dart';
 import '../icons.dart';
+import '../utils/snackbar_helper.dart';
 import 'template_edit.dart';
 
 class TemplateManagerScreen extends StatelessWidget {
@@ -123,17 +124,11 @@ class TemplateManagerScreen extends StatelessWidget {
                                                 case 'delete':
                                                   String use = vault.templateInUse(template);
                                                   if (use.isNotEmpty) {
-                                                    Get.snackbar(
-                                                      'Error',
-                                                      'Template is in use by $use',
-                                                      snackPosition: SnackPosition.BOTTOM,
-                                                      duration: const Duration(seconds: 5),
-                                                      isDismissible: true,
+                                                    showSafeSnackbar(
+                                                      title: 'Error',
+                                                      message: 'Template is in use by $use',
                                                       backgroundColor: Colors.red,
-                                                      colorText: Colors.white,
-                                                      icon: const Icon(Icons.error, color: Colors.white),
-                                                      margin: const EdgeInsets.all(16),
-                                                      borderRadius: 8,
+                                                      duration: const Duration(seconds: 5),
                                                     );
                                                     return;
                                                   }

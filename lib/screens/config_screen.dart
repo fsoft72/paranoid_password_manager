@@ -8,6 +8,7 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 import '../components/biometric_enable.dart';
 import '../config/env.dart';
 import '../sync/google_drive_backend.dart';
+import '../utils/snackbar_helper.dart';
 
 /// Controller for the Configuration screen managing password fields and sync settings.
 class ConfigurationController extends GetxController {
@@ -37,9 +38,8 @@ class ConfigurationController extends GetxController {
     super.onInit();
     // Load current sync settings
     googleDriveEnabled.value = appStore.syncEnabled.value && appStore.syncBackendType.value == 'google_drive';
-    googleDrivePathController.text = appStore.syncRemotePath.value.isEmpty
-        ? 'ParanoidPasswordManager'
-        : appStore.syncRemotePath.value;
+    googleDrivePathController.text =
+        appStore.syncRemotePath.value.isEmpty ? 'ParanoidPasswordManager' : appStore.syncRemotePath.value;
     googleClientIdController.text = appStore.googleClientId.value;
     googleClientSecretController.text = appStore.googleClientSecret.value;
 
@@ -54,15 +54,11 @@ class ConfigurationController extends GetxController {
   Future<void> googleSignIn() async {
     // On desktop, validate that Client ID and Secret are provided.
     if (IS_DESKTOP) {
-      if (googleClientIdController.text.trim().isEmpty ||
-          googleClientSecretController.text.trim().isEmpty) {
-        Get.snackbar(
-          'Error',
-          'Client ID and Client Secret are required on desktop',
+      if (googleClientIdController.text.trim().isEmpty || googleClientSecretController.text.trim().isEmpty) {
+        showSafeSnackbar(
+          title: 'Error',
+          message: 'Client ID and Client Secret are required on desktop',
           backgroundColor: Colors.red.withOpacity(0.7),
-          colorText: Colors.white,
-          margin: const EdgeInsets.all(8),
-          borderRadius: 8,
         );
         return;
       }
@@ -78,13 +74,10 @@ class ConfigurationController extends GetxController {
     if (!backend.isAuthenticated) {
       final success = await backend.signIn();
       if (!success) {
-        Get.snackbar(
-          'Error',
-          'Google Sign-In failed or was cancelled',
+        showSafeSnackbar(
+          title: 'Error',
+          message: 'Google Sign-In failed or was cancelled',
           backgroundColor: Colors.red.withOpacity(0.7),
-          colorText: Colors.white,
-          margin: const EdgeInsets.all(8),
-          borderRadius: 8,
         );
         return;
       }
@@ -101,13 +94,10 @@ class ConfigurationController extends GetxController {
       clientSecret: googleClientSecretController.text.trim(),
     );
 
-    Get.snackbar(
-      'Success',
-      'Connected to Google Drive',
+    showSafeSnackbar(
+      title: 'Success',
+      message: 'Connected to Google Drive',
       backgroundColor: Colors.green.withOpacity(0.7),
-      colorText: Colors.white,
-      margin: const EdgeInsets.all(8),
-      borderRadius: 8,
     );
   }
 
@@ -125,13 +115,10 @@ class ConfigurationController extends GetxController {
       remotePath: googleDrivePathController.text,
     );
 
-    Get.snackbar(
-      'Info',
-      'Disconnected from Google Drive',
+    showSafeSnackbar(
+      title: 'Info',
+      message: 'Disconnected from Google Drive',
       backgroundColor: Colors.blue.withOpacity(0.7),
-      colorText: Colors.white,
-      margin: const EdgeInsets.all(8),
-      borderRadius: 8,
     );
   }
 
@@ -141,19 +128,19 @@ class ConfigurationController extends GetxController {
     try {
       final backend = appStore.syncEngine.backend;
       if (backend == null) {
-        Get.snackbar('Error', 'No backend configured',
-            backgroundColor: Colors.red.withOpacity(0.7), colorText: Colors.white, margin: const EdgeInsets.all(8), borderRadius: 8);
+        showSafeSnackbar(
+          title: 'Error',
+          message: 'No backend configured',
+          backgroundColor: Colors.red.withOpacity(0.7),
+        );
         return;
       }
 
       final ok = await backend.testConnection();
-      Get.snackbar(
-        ok ? 'Success' : 'Error',
-        ok ? 'Connection successful!' : 'Connection failed',
+      showSafeSnackbar(
+        title: ok ? 'Success' : 'Error',
+        message: ok ? 'Connection successful!' : 'Connection failed',
         backgroundColor: (ok ? Colors.green : Colors.red).withOpacity(0.7),
-        colorText: Colors.white,
-        margin: const EdgeInsets.all(8),
-        borderRadius: 8,
       );
     } finally {
       testingConnection.value = false;
@@ -196,24 +183,16 @@ class ConfigurationController extends GetxController {
       appStore.setMasterPassword(passwordController1.text);
       await vault.saveMeta();
       await vault.entriesSave(true);
-      Get.snackbar(
-        'Success',
-        'Password saved successfully',
+      showSafeSnackbar(
+        title: 'Success',
+        message: 'Password saved successfully',
         backgroundColor: Colors.green.withOpacity(0.7),
-        colorText: Colors.white,
-        margin: const EdgeInsets.all(8),
-        borderRadius: 8,
-        duration: const Duration(seconds: 3),
       );
     } else {
-      Get.snackbar(
-        'Error',
-        'Passwords do not match',
+      showSafeSnackbar(
+        title: 'Error',
+        message: 'Passwords do not match',
         backgroundColor: Colors.red.withOpacity(0.7),
-        colorText: Colors.white,
-        margin: const EdgeInsets.all(8),
-        borderRadius: 8,
-        duration: const Duration(seconds: 3),
       );
     }
   }
@@ -461,9 +440,7 @@ class ConfigurationScreen extends StatelessWidget {
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                controller.googleSignedIn.value
-                                    ? 'Connected to Google Drive'
-                                    : 'Not signed in',
+                                controller.googleSignedIn.value ? 'Connected to Google Drive' : 'Not signed in',
                                 style: TextStyle(
                                   color: controller.googleSignedIn.value ? Colors.green : Colors.orange,
                                 ),
@@ -550,12 +527,12 @@ class ConfigurationScreen extends StatelessWidget {
                         children: [
                           // Test Connection button
                           ElevatedButton.icon(
-                            onPressed: controller.googleSignedIn.value
-                                ? () => controller.testGoogleDriveConnection()
-                                : null,
+                            onPressed:
+                                controller.googleSignedIn.value ? () => controller.testGoogleDriveConnection() : null,
                             icon: controller.testingConnection.value
                                 ? const SizedBox(
-                                    width: 16, height: 16,
+                                    width: 16,
+                                    height: 16,
                                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                                   )
                                 : const Icon(Icons.wifi_tethering),
@@ -568,12 +545,11 @@ class ConfigurationScreen extends StatelessWidget {
                           ),
                           // Sync Now button
                           ElevatedButton.icon(
-                            onPressed: controller.googleSignedIn.value
-                                ? () => controller.syncNow()
-                                : null,
+                            onPressed: controller.googleSignedIn.value ? () => controller.syncNow() : null,
                             icon: Obx(() => appStore.syncInProgress.value
                                 ? const SizedBox(
-                                    width: 16, height: 16,
+                                    width: 16,
+                                    height: 16,
                                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                                   )
                                 : const Icon(Icons.sync)),
@@ -719,14 +695,10 @@ class ConfigurationScreen extends StatelessWidget {
                   Center(
                     child: ElevatedButton.icon(
                       onPressed: () {
-                        Get.snackbar(
-                          'Info',
-                          'FTP sync not yet implemented',
+                        showSafeSnackbar(
+                          title: 'Info',
+                          message: 'FTP sync not yet implemented',
                           backgroundColor: Colors.orange.withOpacity(0.7),
-                          colorText: Colors.white,
-                          margin: const EdgeInsets.all(8),
-                          borderRadius: 8,
-                          duration: const Duration(seconds: 3),
                         );
                       },
                       style: ElevatedButton.styleFrom(

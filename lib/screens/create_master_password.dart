@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:paranoid_password_manager/components/biometric_enable.dart';
 import '../config/store.dart';
 import '../config/version.dart';
+import '../utils/snackbar_helper.dart';
 import 'home.dart';
 
 class CreateMasterPassword extends StatelessWidget {
@@ -91,12 +92,11 @@ class CreateMasterPassword extends StatelessWidget {
                   ElevatedButton(
                     onPressed: () {
                       if (password1.value != password2.value) {
-                        Get.snackbar(
-                          "Error",
-                          "Passwords do not match",
-                          snackPosition: SnackPosition.BOTTOM,
+                        showSafeSnackbar(
+                          title: 'Error',
+                          message: 'Passwords do not match',
                           backgroundColor: Theme.of(context).colorScheme.error,
-                          colorText: Theme.of(context).colorScheme.onError,
+                          textColor: Theme.of(context).colorScheme.onError,
                         );
                         return;
                       }

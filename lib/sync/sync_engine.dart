@@ -10,6 +10,7 @@ import '../models/form_template.dart';
 import '../models/tombstone.dart';
 import '../models/vault.dart';
 import '../models/vault_entry.dart';
+import '../utils/snackbar_helper.dart';
 import 'sync_backend.dart';
 
 /// Orchestrates the sync flow: check for updates, perform merge, upload/download.
@@ -193,9 +194,9 @@ class SyncEngine {
     for (final id in allIds) {
       // Check if tombstoned
       final tombstone = entryTombstones.cast<Tombstone?>().firstWhere(
-        (t) => t!.id == id,
-        orElse: () => null,
-      );
+            (t) => t!.id == id,
+            orElse: () => null,
+          );
 
       final localEntry = localMap[id];
       final remoteEntry = remoteMap[id];
@@ -241,9 +242,9 @@ class SyncEngine {
 
     for (final id in allIds) {
       final tombstone = tplTombstones.cast<Tombstone?>().firstWhere(
-        (t) => t!.id == id,
-        orElse: () => null,
-      );
+            (t) => t!.id == id,
+            orElse: () => null,
+          );
 
       final localTpl = localMap[id];
       final remoteTpl = remoteMap[id];
@@ -362,26 +363,19 @@ class SyncEngine {
 
   /// Shows a success snackbar.
   void _showSuccess(String message) {
-    Get.snackbar(
-      'Sync',
-      message,
+    showSafeSnackbar(
+      title: 'Sync',
+      message: message,
       backgroundColor: Colors.green.withOpacity(0.7),
-      colorText: Colors.white,
-      margin: const EdgeInsets.all(8),
-      borderRadius: 8,
-      duration: const Duration(seconds: 3),
     );
   }
 
   /// Shows an error snackbar.
   void _showError(String message) {
-    Get.snackbar(
-      'Sync Error',
-      message,
+    showSafeSnackbar(
+      title: 'Sync Error',
+      message: message,
       backgroundColor: Colors.red.withOpacity(0.7),
-      colorText: Colors.white,
-      margin: const EdgeInsets.all(8),
-      borderRadius: 8,
       duration: const Duration(seconds: 4),
     );
   }

@@ -83,11 +83,7 @@ List<int> encBytes3(List<int> source, String password) {
   // Convert password in md5
   String mp = toMD5(password);
   // split mp in 3 parts
-  List<String> parts = [
-    mp.substring(0, 8),
-    mp.substring(8, 16),
-    mp.substring(16, 32)
-  ];
+  List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
 
   // encode the source with the 3 parts
   List<int> enc = encryptBytes(source, parts[0]);
@@ -102,11 +98,7 @@ List<int> decBytes3(List<int> source, String password) {
   // Convert password in md5
   String mp = toMD5(password);
   // split mp in 3 parts
-  List<String> parts = [
-    mp.substring(0, 8),
-    mp.substring(8, 16),
-    mp.substring(16, 32)
-  ];
+  List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
 
   // decode the source with the 3 parts
   List<int> dec = decryptBytes(source, parts[2]);

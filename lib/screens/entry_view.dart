@@ -13,6 +13,7 @@ import '../icons.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
+import '../utils/snackbar_helper.dart';
 import 'entry_edit.dart';
 import 'home.dart';
 
@@ -101,10 +102,9 @@ class EntryViewScreen extends StatelessWidget {
                 child: TextButton(
                   child: Text(displayValue),
                   onPressed: () {
-                    Get.snackbar(
-                      "File Handling",
-                      "File interaction logic to be implemented here.",
-                      snackPosition: SnackPosition.BOTTOM,
+                    showSafeSnackbar(
+                      title: 'File Handling',
+                      message: 'File interaction logic to be implemented here.',
                     );
                   },
                 ),
