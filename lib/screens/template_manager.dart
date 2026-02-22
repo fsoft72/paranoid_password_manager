@@ -85,7 +85,8 @@ class TemplateManagerScreen extends StatelessWidget {
                                           template.icon.value != null
                                               ? CircleAvatar(
                                                   radius: 18,
-                                                  backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+                                                  backgroundColor:
+                                                      Theme.of(context).colorScheme.surfaceContainerHighest,
                                                   child: AppIcons.getColoredIcon(
                                                     template.icon.value,
                                                     template.iconColor.value,
