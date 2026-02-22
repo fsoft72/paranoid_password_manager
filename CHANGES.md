@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-02-22 - Fix Android Google Drive sync "Wrong password" error
+
+### Fixed
+- **Stale auth tokens on Android**: `_GoogleAuthClient` now fetches fresh auth headers on every request instead of caching them once at init. Tokens expire after ~1h and the old cached approach caused silent failures.
+- **Dangerous error handling in `performSync`**: Previously ALL exceptions from `fetchRemoteData()` were silently treated as "no remote data", potentially overwriting remote vault. Now only explicit "no data" exceptions are treated as first-sync; other errors (network, auth) are surfaced to the user.
+- **Biometric race condition**: `getMasterPassword()` was `void` (fire-and-forget async) — the password could be empty when the loading screen attempted vault decryption. Now returns `Future<String>` and is properly awaited.
+- **Better error logging**: The decrypt/parse catch block now logs the actual exception type and details instead of swallowing the error.
+- **Defensive content trimming**: Downloaded file content from Google Drive is now trimmed to remove any extraneous whitespace or BOM artifacts.
+
 ## 2026-02-22 - Mobile portrait unlock screen redesign
 
 ### Changed

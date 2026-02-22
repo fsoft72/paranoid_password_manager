@@ -94,9 +94,17 @@ class SyncEngine {
       SyncPayload? remotePayload;
       try {
         remotePayload = await _backend!.fetchRemoteData();
-      } catch (e) {
-        zprint('=== SyncEngine: No remote data, will push local data. Error: $e');
-        // No remote data — first sync, just push local
+      } on Exception catch (e) {
+        final msg = e.toString();
+        // Only treat "No remote data" / "Incomplete remote data" as first-sync.
+        // Any other error (network, auth, etc.) should surface to the user.
+        if (msg.contains('No remote data') || msg.contains('Incomplete remote data')) {
+          zprint('=== SyncEngine: No remote data, will push local data. Error: $e');
+        } else {
+          zprint('=== SyncEngine: fetchRemoteData failed: $e');
+          _showError('Failed to fetch remote data: $msg');
+          return false;
+        }
       }
 
       if (remotePayload == null) {
@@ -113,7 +121,9 @@ class SyncEngine {
         final remoteEntriesJson = vault.dec3(remotePayload.encryptedVault, masterPassword);
         remoteEntries = _parseEntries(remoteEntriesJson);
       } catch (e) {
-        _showError('Failed to decrypt remote vault. Wrong password on remote?');
+        zprint('=== SyncEngine: decrypt/parse remote vault failed: type=${e.runtimeType} error=$e');
+        zprint('=== SyncEngine: encryptedVault length=${remotePayload.encryptedVault.length}, password length=${masterPassword.length}');
+        _showError('Failed to decrypt remote vault. Wrong password for remote?');
         return false;
       }
 

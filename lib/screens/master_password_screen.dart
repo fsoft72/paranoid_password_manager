@@ -98,9 +98,9 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen>
                 .authenticate(
               localizedReason: 'Please authenticate to unlock your vault',
             )
-                .then((value) {
+                .then((value) async {
               if (value) {
-                appStore.getMasterPassword();
+                await appStore.getMasterPassword();
                 Get.off(() => const LoadingScreen());
               }
             });

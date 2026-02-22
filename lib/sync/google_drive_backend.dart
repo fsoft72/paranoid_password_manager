@@ -214,9 +214,11 @@ class GoogleDriveBackend implements SyncBackend {
   }
 
   /// Builds a Drive API client from the mobile [GoogleSignInAccount].
+  ///
+  /// Uses a client that refreshes auth headers on every request to avoid
+  /// stale token issues on Android.
   Future<void> _initDriveApiMobile() async {
-    final authHeaders = await _account!.authHeaders;
-    final client = _GoogleAuthClient(authHeaders);
+    final client = _GoogleAuthClient(_account!);
     _driveApi = drive.DriveApi(client);
   }
 
@@ -362,6 +364,8 @@ class GoogleDriveBackend implements SyncBackend {
   }
 
   /// Downloads the text content of a file by its ID.
+  ///
+  /// Trims the result to remove any extraneous whitespace or BOM artifacts.
   Future<String> _downloadFileContent(String fileId) async {
     final media = await _driveApi!.files.get(
       fileId,
@@ -372,7 +376,7 @@ class GoogleDriveBackend implements SyncBackend {
     await for (final chunk in media.stream) {
       bytes.addAll(chunk);
     }
-    return utf8.decode(bytes);
+    return utf8.decode(bytes).trim();
   }
 
   /// Uploads (or updates) a text file in the app folder.
@@ -404,15 +408,18 @@ class GoogleDriveBackend implements SyncBackend {
 }
 
 /// A simple HTTP client wrapper that injects Google auth headers (mobile only).
+///
+/// Fetches fresh auth headers on every request to avoid stale token issues.
 class _GoogleAuthClient extends http.BaseClient {
-  final Map<String, String> _headers;
+  final GoogleSignInAccount _account;
   final http.Client _inner = http.Client();
 
-  _GoogleAuthClient(this._headers);
+  _GoogleAuthClient(this._account);
 
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) {
-    request.headers.addAll(_headers);
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final headers = await _account.authHeaders;
+    request.headers.addAll(headers);
     return _inner.send(request);
   }
 }

@@ -187,8 +187,12 @@ class AppStore extends GetxController {
     }
   }
 
-  void getMasterPassword() async {
+  /// Loads the master password from secure storage into [password].
+  ///
+  /// Returns the loaded password. Must be awaited before using [getPassword()].
+  Future<String> getMasterPassword() async {
     password.value = await secureStorage.read(key: SETTING_MASTER_PASSWORD) ?? "";
+    return password.value;
   }
 
   void setMasterPassword(String value) async {
