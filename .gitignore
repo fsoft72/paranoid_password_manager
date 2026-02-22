@@ -48,6 +48,7 @@ app.*.map.json
 libflutter_linux_gtk.so
 libapp.so
 pubspec.lock
+.env
 work/linux/AppImage/.DirIcon
 work/linux/AppImage/AppRun
 work/linux/AppImage/icon.png

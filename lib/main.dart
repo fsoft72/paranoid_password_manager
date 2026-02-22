@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/utils/debug.dart';
 import 'screens/create_master_password.dart';
@@ -6,8 +7,9 @@ import 'models/vault.dart';
 import 'config/store.dart';
 import 'screens/master_password_screen.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await dotenv.load(fileName: '.env');
   runApp(MyApp());
 }
 

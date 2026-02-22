@@ -13,6 +13,7 @@ import '../models/vault.dart';
 import '../screens/master_password_screen.dart';
 import '../sync/sync_engine.dart';
 import '../sync/google_drive_backend.dart';
+import 'env.dart';
 
 const SETTING_SAVE_JSON = "saveJSON";
 const SETTING_ENABLE_BIOMETRIC = "enableBiometric";
@@ -86,6 +87,16 @@ class AppStore extends GetxController {
     syncRemotePath.value = await secureStorage.read(key: SETTING_SYNC_REMOTE_PATH) ?? 'ParanoidPasswordManager';
     googleClientId.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_ID) ?? '';
     googleClientSecret.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_SECRET) ?? '';
+
+    // If secure storage is empty, fall back to .env values
+    if (googleClientId.value.isEmpty && ENV_GOOGLE_CLIENT_ID.isNotEmpty) {
+      googleClientId.value = ENV_GOOGLE_CLIENT_ID;
+      await secureStorage.write(key: SETTING_GOOGLE_CLIENT_ID, value: ENV_GOOGLE_CLIENT_ID);
+    }
+    if (googleClientSecret.value.isEmpty && ENV_GOOGLE_CLIENT_SECRET.isNotEmpty) {
+      googleClientSecret.value = ENV_GOOGLE_CLIENT_SECRET;
+      await secureStorage.write(key: SETTING_GOOGLE_CLIENT_SECRET, value: ENV_GOOGLE_CLIENT_SECRET);
+    }
 
     // Device ID: generate once and persist
     String? storedDeviceId = await secureStorage.read(key: SETTING_DEVICE_ID);

@@ -1,5 +1,15 @@
 # Changes
 
+## 2026-02-22 - .env support for Google OAuth credentials
+
+### Added
+- **`flutter_dotenv`** dependency for loading `.env` files at runtime
+- **`.env`** file (git-ignored) with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` keys
+- **`.env.example`** template committed to repo for reference
+- **`ENV_GOOGLE_CLIENT_ID` / `ENV_GOOGLE_CLIENT_SECRET`** constants in `env.dart` loaded from `.env`
+- **`store.dart`** falls back to `.env` values when secure storage is empty, and persists them
+- Desktop Google Sign-In now works out of the box when `.env` is populated — no manual entry needed
+
 ## 2026-02-22 - Improved Google Sign-In Error Logging
 
 ### Added
