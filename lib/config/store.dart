@@ -125,8 +125,7 @@ class AppStore extends GetxController {
   }
 
   /// Returns the effective Client ID: user override if set, otherwise .env value.
-  String get effectiveClientId =>
-      googleClientId.value.isNotEmpty ? googleClientId.value : ENV_GOOGLE_CLIENT_ID;
+  String get effectiveClientId => googleClientId.value.isNotEmpty ? googleClientId.value : ENV_GOOGLE_CLIENT_ID;
 
   /// Returns the effective Client Secret: user override if set, otherwise .env value.
   String get effectiveClientSecret =>
