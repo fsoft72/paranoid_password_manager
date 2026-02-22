@@ -5,6 +5,8 @@ import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
+import 'package:liwe3/utils/debug.dart';
+
 import '../components/biometric_enable.dart';
 import '../config/env.dart';
 import '../sync/google_drive_backend.dart';
@@ -72,15 +74,19 @@ class ConfigurationController extends GetxController {
     });
 
     if (!backend.isAuthenticated) {
+      zprint('=== ConfigScreen googleSignIn: backend not authenticated, calling signIn()...');
       final success = await backend.signIn();
       if (!success) {
+        final errorDetail = backend.lastSignInError ?? 'Unknown error';
+        zprint('=== ConfigScreen googleSignIn: signIn failed — $errorDetail');
         showSafeSnackbar(
           title: 'Error',
-          message: 'Google Sign-In failed or was cancelled',
+          message: 'Google Sign-In failed: $errorDetail',
           backgroundColor: Colors.red.withOpacity(0.7),
         );
         return;
       }
+      zprint('=== ConfigScreen googleSignIn: signIn succeeded');
     }
 
     appStore.syncEngine.setBackend(backend);

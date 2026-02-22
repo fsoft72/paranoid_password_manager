@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-02-22 - Improved Google Sign-In Error Logging
+
+### Added
+- **Verbose logging** in `GoogleDriveBackend.initialize()`, `_signInMobile()` with error type, message, and stack trace
+- **`lastSignInError`** field on `GoogleDriveBackend` so the UI can display the actual error
+- **Config screen** now shows the real error message in the snackbar instead of a generic "failed or was cancelled"
+- Logging around `signInSilently()` with try/catch to capture silent auth failures
+
 ## 2026-02-22 - Android Build Fix
 
 ### Fixed
