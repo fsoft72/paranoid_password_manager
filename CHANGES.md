@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-02-22 - Desktop-awesome unlock screen
+
+### Changed
+- Redesigned `MasterPasswordScreen` with a split-panel layout on desktop
+- Left panel: animated branding with pulsing shield icon, floating particles, gradient background, tagline
+- Right panel: clean form with greeting text, styled password field, full-width unlock button
+- Mobile layout preserved with single-panel view and animated shield icon
+- Removed deprecated `withOpacity()` and `onBackground` usage
+- Converted from `StatelessWidget` to `StatefulWidget` with `TickerProviderStateMixin` for animations
+- Auto-focuses password field on desktop
+
 ## 2026-02-22 - Fix all analyzer warnings and deprecations
 
 ### Fixed
