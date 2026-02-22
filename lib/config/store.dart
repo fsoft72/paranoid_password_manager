@@ -88,12 +88,12 @@ class AppStore extends GetxController {
     googleClientId.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_ID) ?? '';
     googleClientSecret.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_SECRET) ?? '';
 
-    // If secure storage is empty, fall back to .env values
-    if (googleClientId.value.isEmpty && ENV_GOOGLE_CLIENT_ID.isNotEmpty) {
+    // .env values always take priority over persisted secure storage
+    if (ENV_GOOGLE_CLIENT_ID.isNotEmpty) {
       googleClientId.value = ENV_GOOGLE_CLIENT_ID;
       await secureStorage.write(key: SETTING_GOOGLE_CLIENT_ID, value: ENV_GOOGLE_CLIENT_ID);
     }
-    if (googleClientSecret.value.isEmpty && ENV_GOOGLE_CLIENT_SECRET.isNotEmpty) {
+    if (ENV_GOOGLE_CLIENT_SECRET.isNotEmpty) {
       googleClientSecret.value = ENV_GOOGLE_CLIENT_SECRET;
       await secureStorage.write(key: SETTING_GOOGLE_CLIENT_SECRET, value: ENV_GOOGLE_CLIENT_SECRET);
     }
