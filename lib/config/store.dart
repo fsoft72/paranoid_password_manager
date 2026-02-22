@@ -85,18 +85,9 @@ class AppStore extends GetxController {
     syncEnabled.value = await secureStorage.read(key: SETTING_SYNC_ENABLED) == 'true';
     syncBackendType.value = await secureStorage.read(key: SETTING_SYNC_BACKEND) ?? '';
     syncRemotePath.value = await secureStorage.read(key: SETTING_SYNC_REMOTE_PATH) ?? 'ParanoidPasswordManager';
+    // User-provided overrides from secure storage (may be empty)
     googleClientId.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_ID) ?? '';
     googleClientSecret.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_SECRET) ?? '';
-
-    // .env values always take priority over persisted secure storage
-    if (ENV_GOOGLE_CLIENT_ID.isNotEmpty) {
-      googleClientId.value = ENV_GOOGLE_CLIENT_ID;
-      await secureStorage.write(key: SETTING_GOOGLE_CLIENT_ID, value: ENV_GOOGLE_CLIENT_ID);
-    }
-    if (ENV_GOOGLE_CLIENT_SECRET.isNotEmpty) {
-      googleClientSecret.value = ENV_GOOGLE_CLIENT_SECRET;
-      await secureStorage.write(key: SETTING_GOOGLE_CLIENT_SECRET, value: ENV_GOOGLE_CLIENT_SECRET);
-    }
 
     // Device ID: generate once and persist
     String? storedDeviceId = await secureStorage.read(key: SETTING_DEVICE_ID);
@@ -121,8 +112,8 @@ class AppStore extends GetxController {
         final backend = GoogleDriveBackend();
         await backend.initialize({
           'remotePath': syncRemotePath.value,
-          'clientId': googleClientId.value,
-          'clientSecret': googleClientSecret.value,
+          'clientId': effectiveClientId,
+          'clientSecret': effectiveClientSecret,
         });
         syncEngine.setBackend(backend);
         zprint('=== AppStore: Google Drive backend initialized');
@@ -132,6 +123,14 @@ class AppStore extends GetxController {
       zprint('=== AppStore: Failed to init sync backend: $e');
     }
   }
+
+  /// Returns the effective Client ID: user override if set, otherwise .env value.
+  String get effectiveClientId =>
+      googleClientId.value.isNotEmpty ? googleClientId.value : ENV_GOOGLE_CLIENT_ID;
+
+  /// Returns the effective Client Secret: user override if set, otherwise .env value.
+  String get effectiveClientSecret =>
+      googleClientSecret.value.isNotEmpty ? googleClientSecret.value : ENV_GOOGLE_CLIENT_SECRET;
 
   /// Saves sync configuration to secure storage and initializes the backend.
   Future<void> setSyncConfig({

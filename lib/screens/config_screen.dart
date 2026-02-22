@@ -8,7 +8,7 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 import 'package:liwe3/utils/debug.dart';
 
 import '../components/biometric_enable.dart';
-import '../config/env.dart';
+import '../config/env.dart' show IS_DESKTOP, ENV_GOOGLE_CLIENT_ID, ENV_GOOGLE_CLIENT_SECRET;
 import '../sync/google_drive_backend.dart';
 import '../utils/snackbar_helper.dart';
 
@@ -42,6 +42,7 @@ class ConfigurationController extends GetxController {
     googleDriveEnabled.value = appStore.syncEnabled.value && appStore.syncBackendType.value == 'google_drive';
     googleDrivePathController.text =
         appStore.syncRemotePath.value.isEmpty ? 'ParanoidPasswordManager' : appStore.syncRemotePath.value;
+    // Only show user-entered overrides, never expose .env values
     googleClientIdController.text = appStore.googleClientId.value;
     googleClientSecretController.text = appStore.googleClientSecret.value;
 
@@ -54,12 +55,18 @@ class ConfigurationController extends GetxController {
 
   /// Initiates Google Sign-In and configures the sync backend.
   Future<void> googleSignIn() async {
-    // On desktop, validate that Client ID and Secret are provided.
+    // Resolve effective credentials: user fields override .env defaults
+    final userClientId = googleClientIdController.text.trim();
+    final userClientSecret = googleClientSecretController.text.trim();
+    final effectiveClientId = userClientId.isNotEmpty ? userClientId : ENV_GOOGLE_CLIENT_ID;
+    final effectiveClientSecret = userClientSecret.isNotEmpty ? userClientSecret : ENV_GOOGLE_CLIENT_SECRET;
+
+    // On desktop, validate that credentials are available (from fields or .env)
     if (IS_DESKTOP) {
-      if (googleClientIdController.text.trim().isEmpty || googleClientSecretController.text.trim().isEmpty) {
+      if (effectiveClientId.isEmpty || effectiveClientSecret.isEmpty) {
         showSafeSnackbar(
           title: 'Error',
-          message: 'Client ID and Client Secret are required on desktop',
+          message: 'Client ID and Client Secret are required on desktop (set in .env or enter below)',
           backgroundColor: Colors.red.withOpacity(0.7),
         );
         return;
@@ -69,8 +76,8 @@ class ConfigurationController extends GetxController {
     final backend = GoogleDriveBackend();
     await backend.initialize({
       'remotePath': googleDrivePathController.text,
-      'clientId': googleClientIdController.text.trim(),
-      'clientSecret': googleClientSecretController.text.trim(),
+      'clientId': effectiveClientId,
+      'clientSecret': effectiveClientSecret,
     });
 
     if (!backend.isAuthenticated) {
@@ -92,12 +99,13 @@ class ConfigurationController extends GetxController {
     appStore.syncEngine.setBackend(backend);
     googleSignedIn.value = true;
 
+    // Only persist user-entered overrides (not .env values)
     await appStore.setSyncConfig(
       enabled: true,
       backend: 'google_drive',
       remotePath: googleDrivePathController.text,
-      clientId: googleClientIdController.text.trim(),
-      clientSecret: googleClientSecretController.text.trim(),
+      clientId: userClientId,
+      clientSecret: userClientSecret,
     );
 
     showSafeSnackbar(
@@ -461,8 +469,8 @@ class ConfigurationScreen extends StatelessWidget {
                     TextField(
                       controller: controller.googleClientIdController,
                       decoration: InputDecoration(
-                        labelText: 'OAuth Client ID',
-                        hintText: 'xxxx.apps.googleusercontent.com',
+                        labelText: 'OAuth Client ID (optional override)',
+                        hintText: 'Leave empty to use built-in credentials',
                         prefixIcon: const Icon(Icons.key_outlined),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -474,7 +482,8 @@ class ConfigurationScreen extends StatelessWidget {
                       controller: controller.googleClientSecretController,
                       obscureText: true,
                       decoration: InputDecoration(
-                        labelText: 'OAuth Client Secret',
+                        labelText: 'OAuth Client Secret (optional override)',
+                        hintText: 'Leave empty to use built-in credentials',
                         prefixIcon: const Icon(Icons.lock_outline),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -483,7 +492,7 @@ class ConfigurationScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 4.0),
                     const Text(
-                      'Create a "Desktop" OAuth client in Google Cloud Console',
+                      'Leave empty to use built-in credentials, or enter your own GCP Desktop OAuth client',
                       style: TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                     const SizedBox(height: 12.0),

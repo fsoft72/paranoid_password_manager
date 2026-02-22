@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-02-22 - Desktop OAuth credentials: .env hidden, user overrides supported
+
+### Changed
+- Config screen **never exposes** `.env` Client ID / Secret values — fields are always empty by default
+- User can optionally enter their own GCP credentials to **override** the built-in `.env` ones
+- `appStore.effectiveClientId` / `effectiveClientSecret` resolve user override > .env fallback
+- Only user-entered overrides are persisted to secure storage (not .env values)
+- Updated UI labels and hints to explain the override behavior
+
 ## 2026-02-22 - Fix desktop Google Sign-In missing refresh token
 
 ### Fixed
