@@ -1,5 +1,12 @@
 # Changes
 
+## 2026-02-22 - Fix desktop Google Sign-In missing refresh token
+
+### Fixed
+- Added `prompt=consent` to desktop OAuth URL to force Google to always return a refresh token
+- Desktop sign-in now properly populates `lastSignInError` for UI error display
+- Added verbose logging and stack traces to `_signInDesktop()`
+
 ## 2026-02-22 - .env support for Google OAuth credentials
 
 ### Added

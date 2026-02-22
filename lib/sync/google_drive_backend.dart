@@ -227,8 +227,11 @@ class GoogleDriveBackend implements SyncBackend {
   /// Interactive OAuth2 flow for desktop: opens the browser for consent,
   /// catches the redirect on a temporary local HTTP server.
   Future<bool> _signInDesktop() async {
+    lastSignInError = null;
+
     if (_clientId == null || _clientSecret == null || _clientId!.isEmpty || _clientSecret!.isEmpty) {
       zprint('=== GoogleDriveBackend: Client ID / Secret not configured');
+      lastSignInError = 'Client ID / Secret not configured';
       return false;
     }
 
@@ -238,8 +241,10 @@ class GoogleDriveBackend implements SyncBackend {
         clientId,
         [_DRIVE_SCOPE],
         (url) {
-          // Open the authorization URL in the default browser.
-          launchUrl(Uri.parse(url));
+          // Force consent prompt so Google always returns a refresh token.
+          final promptUrl = url.contains('?') ? '$url&prompt=consent' : '$url?prompt=consent';
+          zprint('=== GoogleDriveBackend _signInDesktop: opening auth URL');
+          launchUrl(Uri.parse(promptUrl));
         },
       );
 
@@ -248,10 +253,13 @@ class GoogleDriveBackend implements SyncBackend {
 
       // Persist credentials for next session.
       await _saveDesktopCredentials(client.credentials);
+      zprint('=== GoogleDriveBackend _signInDesktop: sign-in succeeded');
 
       return true;
-    } catch (e) {
-      zprint('=== GoogleDriveBackend signIn (desktop) error: $e');
+    } catch (e, stackTrace) {
+      zprint('=== GoogleDriveBackend signIn (desktop) error: type=${e.runtimeType} message=$e');
+      zprint('=== GoogleDriveBackend signIn (desktop) stackTrace: $stackTrace');
+      lastSignInError = '$e';
       return false;
     }
   }
