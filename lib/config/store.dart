@@ -22,6 +22,8 @@ const SETTING_SYNC_ENABLED = "syncEnabled";
 const SETTING_SYNC_BACKEND = "syncBackend";
 const SETTING_SYNC_REMOTE_PATH = "syncRemotePath";
 const SETTING_DEVICE_ID = "deviceId";
+const SETTING_GOOGLE_CLIENT_ID = "googleClientId";
+const SETTING_GOOGLE_CLIENT_SECRET = "googleClientSecret";
 
 class AppStore extends GetxController {
   // Define your global state variables here
@@ -48,6 +50,8 @@ class AppStore extends GetxController {
   RxString syncBackendType = ''.obs;
   RxString syncRemotePath = ''.obs;
   RxString deviceId = ''.obs;
+  RxString googleClientId = ''.obs;
+  RxString googleClientSecret = ''.obs;
 
   /// The global sync engine instance.
   final SyncEngine syncEngine = SyncEngine();
@@ -80,6 +84,8 @@ class AppStore extends GetxController {
     syncEnabled.value = await secureStorage.read(key: SETTING_SYNC_ENABLED) == 'true';
     syncBackendType.value = await secureStorage.read(key: SETTING_SYNC_BACKEND) ?? '';
     syncRemotePath.value = await secureStorage.read(key: SETTING_SYNC_REMOTE_PATH) ?? 'ParanoidPasswordManager';
+    googleClientId.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_ID) ?? '';
+    googleClientSecret.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_SECRET) ?? '';
 
     // Device ID: generate once and persist
     String? storedDeviceId = await secureStorage.read(key: SETTING_DEVICE_ID);
@@ -102,7 +108,11 @@ class AppStore extends GetxController {
     try {
       if (syncBackendType.value == 'google_drive') {
         final backend = GoogleDriveBackend();
-        await backend.initialize({'remotePath': syncRemotePath.value});
+        await backend.initialize({
+          'remotePath': syncRemotePath.value,
+          'clientId': googleClientId.value,
+          'clientSecret': googleClientSecret.value,
+        });
         syncEngine.setBackend(backend);
         zprint('=== AppStore: Google Drive backend initialized');
       }
@@ -117,14 +127,24 @@ class AppStore extends GetxController {
     required bool enabled,
     required String backend,
     required String remotePath,
+    String? clientId,
+    String? clientSecret,
   }) async {
     syncEnabled.value = enabled;
     syncBackendType.value = backend;
     syncRemotePath.value = remotePath;
+    if (clientId != null) googleClientId.value = clientId;
+    if (clientSecret != null) googleClientSecret.value = clientSecret;
 
     await secureStorage.write(key: SETTING_SYNC_ENABLED, value: enabled.toString());
     await secureStorage.write(key: SETTING_SYNC_BACKEND, value: backend);
     await secureStorage.write(key: SETTING_SYNC_REMOTE_PATH, value: remotePath);
+    if (clientId != null) {
+      await secureStorage.write(key: SETTING_GOOGLE_CLIENT_ID, value: clientId);
+    }
+    if (clientSecret != null) {
+      await secureStorage.write(key: SETTING_GOOGLE_CLIENT_SECRET, value: clientSecret);
+    }
 
     if (enabled && backend.isNotEmpty) {
       await _initSyncBackend();

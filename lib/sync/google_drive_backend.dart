@@ -2,11 +2,15 @@
 
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
+import 'package:googleapis_auth/auth_io.dart' as auth_io;
 import 'package:http/http.dart' as http;
 import 'package:liwe3/utils/debug.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../config/env.dart';
 import '../models/sync_manifest.dart';
 import 'sync_backend.dart';
 
@@ -19,68 +23,81 @@ const _VAULT_FILE = 'vault.enc';
 const _TEMPLATES_FILE = 'templates.json';
 const _TOMBSTONES_FILE = 'tombstones.json';
 
+/// Secure storage key for persisted desktop OAuth credentials.
+const _CREDENTIALS_STORAGE_KEY = 'google_drive_credentials';
+
 /// Implements [SyncBackend] using Google Drive as the remote storage.
 ///
-/// Uses [google_sign_in] for OAuth2 authentication and [googleapis] Drive v3
-/// API for file upload/download. Files are stored in a user-configurable
-/// folder (default: "ParanoidPasswordManager").
+/// On mobile (Android/iOS) uses [google_sign_in] for OAuth2 authentication.
+/// On desktop (Linux/Windows/macOS) uses [googleapis_auth] with a browser-based
+/// OAuth2 consent flow (local redirect server).
+///
+/// Files are stored in a user-configurable folder
+/// (default: "ParanoidPasswordManager").
 class GoogleDriveBackend implements SyncBackend {
+  // --- Mobile auth ---
   GoogleSignIn? _googleSignIn;
   GoogleSignInAccount? _account;
+
+  // --- Desktop auth ---
+  auth_io.AutoRefreshingAuthClient? _desktopClient;
+  String? _clientId;
+  String? _clientSecret;
+
+  // --- Shared ---
   drive.DriveApi? _driveApi;
   String _remoteFolderName = 'ParanoidPasswordManager';
   String? _folderId;
+
+  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
 
   @override
   String get backendName => 'Google Drive';
 
   @override
-  bool get isAuthenticated => _account != null;
+  bool get isAuthenticated =>
+      IS_DESKTOP ? _desktopClient != null : _account != null;
 
   /// Initializes the Google Drive backend.
+  ///
   /// Config keys:
   ///   - `remotePath`: folder name in Google Drive (default: "ParanoidPasswordManager")
+  ///   - `clientId`: OAuth2 Client ID (required for desktop)
+  ///   - `clientSecret`: OAuth2 Client Secret (required for desktop)
   @override
   Future<void> initialize(Map<String, String> config) async {
     _remoteFolderName = config['remotePath'] ?? 'ParanoidPasswordManager';
+    _clientId = config['clientId'];
+    _clientSecret = config['clientSecret'];
 
-    _googleSignIn = GoogleSignIn(
-      scopes: [_DRIVE_SCOPE],
-    );
-
-    // Try silent sign-in first
-    _account = await _googleSignIn!.signInSilently();
-
-    if (_account != null) {
-      await _initDriveApi();
+    if (IS_DESKTOP) {
+      await _tryRestoreDesktopCredentials();
+    } else {
+      _googleSignIn = GoogleSignIn(scopes: [_DRIVE_SCOPE]);
+      _account = await _googleSignIn!.signInSilently();
+      if (_account != null) {
+        await _initDriveApiMobile();
+      }
     }
   }
 
-  /// Triggers the interactive Google Sign-In flow.
+  /// Triggers the interactive sign-in flow (platform-aware).
   /// Returns true if sign-in succeeded.
   Future<bool> signIn() async {
-    if (_googleSignIn == null) {
-      _googleSignIn = GoogleSignIn(
-        scopes: [_DRIVE_SCOPE],
-      );
-    }
-
-    try {
-      _account = await _googleSignIn!.signIn();
-      if (_account != null) {
-        await _initDriveApi();
-        return true;
-      }
-    } catch (e) {
-      zprint('=== GoogleDriveBackend signIn error: $e');
-    }
-    return false;
+    if (IS_DESKTOP) return _signInDesktop();
+    return _signInMobile();
   }
 
   @override
   Future<void> disconnect() async {
-    await _googleSignIn?.signOut();
-    _account = null;
+    if (IS_DESKTOP) {
+      _desktopClient?.close();
+      _desktopClient = null;
+      await _secureStorage.delete(key: _CREDENTIALS_STORAGE_KEY);
+    } else {
+      await _googleSignIn?.signOut();
+      _account = null;
+    }
     _driveApi = null;
     _folderId = null;
   }
@@ -90,7 +107,6 @@ class GoogleDriveBackend implements SyncBackend {
     if (!isAuthenticated) return false;
 
     try {
-      // List the app folder — if this succeeds, we're connected
       await _ensureFolder();
       return true;
     } catch (e) {
@@ -129,7 +145,8 @@ class GoogleDriveBackend implements SyncBackend {
       throw Exception('Incomplete remote data (missing vault or templates)');
     }
 
-    final manifest = SyncManifest.fromJsonString(await _downloadFileContent(manifestId));
+    final manifest =
+        SyncManifest.fromJsonString(await _downloadFileContent(manifestId));
     final encryptedVault = await _downloadFileContent(vaultId);
     final templatesJson = await _downloadFileContent(templatesId);
     final tombstonesJson = tombstonesId != null
@@ -158,19 +175,129 @@ class GoogleDriveBackend implements SyncBackend {
   }
 
   // ---------------------------------------------------------------------------
-  // Private helpers
+  // Mobile auth helpers
   // ---------------------------------------------------------------------------
 
-  /// Initializes the Drive API client from the signed-in account.
-  Future<void> _initDriveApi() async {
+  /// Interactive Google Sign-In for mobile platforms.
+  Future<bool> _signInMobile() async {
+    _googleSignIn ??= GoogleSignIn(scopes: [_DRIVE_SCOPE]);
+
+    try {
+      _account = await _googleSignIn!.signIn();
+      if (_account != null) {
+        await _initDriveApiMobile();
+        return true;
+      }
+    } catch (e) {
+      zprint('=== GoogleDriveBackend signIn (mobile) error: $e');
+    }
+    return false;
+  }
+
+  /// Builds a Drive API client from the mobile [GoogleSignInAccount].
+  Future<void> _initDriveApiMobile() async {
     final authHeaders = await _account!.authHeaders;
     final client = _GoogleAuthClient(authHeaders);
     _driveApi = drive.DriveApi(client);
   }
 
+  // ---------------------------------------------------------------------------
+  // Desktop auth helpers
+  // ---------------------------------------------------------------------------
+
+  /// Interactive OAuth2 flow for desktop: opens the browser for consent,
+  /// catches the redirect on a temporary local HTTP server.
+  Future<bool> _signInDesktop() async {
+    if (_clientId == null || _clientSecret == null || _clientId!.isEmpty || _clientSecret!.isEmpty) {
+      zprint('=== GoogleDriveBackend: Client ID / Secret not configured');
+      return false;
+    }
+
+    try {
+      final clientId = auth_io.ClientId(_clientId!, _clientSecret!);
+      final client = await auth_io.clientViaUserConsent(
+        clientId,
+        [_DRIVE_SCOPE],
+        (url) {
+          // Open the authorization URL in the default browser.
+          launchUrl(Uri.parse(url));
+        },
+      );
+
+      _desktopClient = client;
+      _driveApi = drive.DriveApi(client);
+
+      // Persist credentials for next session.
+      await _saveDesktopCredentials(client.credentials);
+
+      return true;
+    } catch (e) {
+      zprint('=== GoogleDriveBackend signIn (desktop) error: $e');
+      return false;
+    }
+  }
+
+  /// Tries to restore previously persisted desktop OAuth credentials.
+  Future<void> _tryRestoreDesktopCredentials() async {
+    if (_clientId == null || _clientSecret == null || _clientId!.isEmpty || _clientSecret!.isEmpty) return;
+
+    final stored = await _secureStorage.read(key: _CREDENTIALS_STORAGE_KEY);
+    if (stored == null) return;
+
+    try {
+      final creds = _credentialsFromJson(stored);
+      final clientId = auth_io.ClientId(_clientId!, _clientSecret!);
+      final client = auth_io.autoRefreshingClient(
+        clientId,
+        creds,
+        http.Client(),
+      );
+
+      _desktopClient = client;
+      _driveApi = drive.DriveApi(client);
+      zprint('=== GoogleDriveBackend: Restored desktop credentials');
+    } catch (e) {
+      zprint('=== GoogleDriveBackend: Failed to restore credentials: $e');
+      await _secureStorage.delete(key: _CREDENTIALS_STORAGE_KEY);
+    }
+  }
+
+  /// Saves [AccessCredentials] as JSON to secure storage.
+  Future<void> _saveDesktopCredentials(auth_io.AccessCredentials creds) async {
+    final json = jsonEncode({
+      'accessToken': {
+        'data': creds.accessToken.data,
+        'type': creds.accessToken.type,
+        'expiry': creds.accessToken.expiry.toIso8601String(),
+      },
+      'refreshToken': creds.refreshToken,
+      'scopes': creds.scopes,
+    });
+    await _secureStorage.write(key: _CREDENTIALS_STORAGE_KEY, value: json);
+  }
+
+  /// Deserializes [AccessCredentials] from a JSON string.
+  auth_io.AccessCredentials _credentialsFromJson(String jsonStr) {
+    final map = jsonDecode(jsonStr) as Map<String, dynamic>;
+    final atMap = map['accessToken'] as Map<String, dynamic>;
+    return auth_io.AccessCredentials(
+      auth_io.AccessToken(
+        atMap['type'] as String,
+        atMap['data'] as String,
+        DateTime.parse(atMap['expiry'] as String).toUtc(),
+      ),
+      map['refreshToken'] as String?,
+      List<String>.from(map['scopes'] as List),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Shared private helpers
+  // ---------------------------------------------------------------------------
+
   /// Throws if not authenticated.
   void _ensureAuth() {
-    if (_driveApi == null || _account == null) {
+    if (_driveApi == null) {
       throw Exception('Not authenticated with Google Drive');
     }
   }
@@ -179,8 +306,8 @@ class GoogleDriveBackend implements SyncBackend {
   Future<void> _ensureFolder() async {
     if (_folderId != null) return;
 
-    // Search for existing folder
-    final query = "name = '$_remoteFolderName' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+    final query =
+        "name = '$_remoteFolderName' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
     final result = await _driveApi!.files.list(q: query, spaces: 'drive');
 
     if (result.files != null && result.files!.isNotEmpty) {
@@ -188,19 +315,20 @@ class GoogleDriveBackend implements SyncBackend {
       return;
     }
 
-    // Create the folder
     final folderMetadata = drive.File()
       ..name = _remoteFolderName
       ..mimeType = 'application/vnd.google-apps.folder';
 
     final folder = await _driveApi!.files.create(folderMetadata);
     _folderId = folder.id;
-    zprint('=== GoogleDriveBackend: Created folder "$_remoteFolderName" (id: $_folderId)');
+    zprint(
+        '=== GoogleDriveBackend: Created folder "$_remoteFolderName" (id: $_folderId)');
   }
 
   /// Finds a file by name in the app folder. Returns its ID or null.
   Future<String?> _findFile(String fileName) async {
-    final query = "name = '$fileName' and '$_folderId' in parents and trashed = false";
+    final query =
+        "name = '$fileName' and '$_folderId' in parents and trashed = false";
     final result = await _driveApi!.files.list(q: query, spaces: 'drive');
 
     if (result.files != null && result.files!.isNotEmpty) {
@@ -230,18 +358,15 @@ class GoogleDriveBackend implements SyncBackend {
       utf8.encode(content).length,
     );
 
-    // Check if file already exists
     final existingId = await _findFile(fileName);
 
     if (existingId != null) {
-      // Update existing file
       await _driveApi!.files.update(
         drive.File()..name = fileName,
         existingId,
         uploadMedia: media,
       );
     } else {
-      // Create new file
       final fileMetadata = drive.File()
         ..name = fileName
         ..parents = [_folderId!];
@@ -254,7 +379,7 @@ class GoogleDriveBackend implements SyncBackend {
   }
 }
 
-/// A simple HTTP client wrapper that injects Google auth headers.
+/// A simple HTTP client wrapper that injects Google auth headers (mobile only).
 class _GoogleAuthClient extends http.BaseClient {
   final Map<String, String> _headers;
   final http.Client _inner = http.Client();

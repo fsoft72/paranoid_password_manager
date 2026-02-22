@@ -55,6 +55,7 @@ dependencies:
   file_selector: ^1.0.3
   google_sign_in: ^6.2.2
   googleapis: ^13.2.0
+  googleapis_auth: ^1.6.0
   http: ^1.2.0
 
 dev_dependencies:

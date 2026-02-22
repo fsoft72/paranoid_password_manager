@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-02-22 - Desktop Google Drive OAuth Fix
+
+### Fixed
+- **Google Sign-In crash on Linux/desktop** — `google_sign_in` only supports mobile/web, causing "No Overlay widget found" error on Linux
+- Platform-aware auth: mobile uses `google_sign_in`, desktop uses `googleapis_auth` with browser-based OAuth2 consent flow (`clientViaUserConsent`)
+- Desktop OAuth credentials are persisted in secure storage and auto-restored on app restart
+
+### Added
+- **OAuth Client ID / Client Secret fields** in ConfigScreen Sync tab (shown only on desktop)
+- `googleapis_auth: ^1.6.0` dependency for desktop OAuth2 flow
+- `SETTING_GOOGLE_CLIENT_ID` and `SETTING_GOOGLE_CLIENT_SECRET` constants and reactive fields in `AppStore`
+
 ## 2026-02-22 - Sync System Implementation
 
 ### Added

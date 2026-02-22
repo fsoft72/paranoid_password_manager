@@ -6,6 +6,7 @@ import 'package:paranoid_password_manager/config/store.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 import '../components/biometric_enable.dart';
+import '../config/env.dart';
 import '../sync/google_drive_backend.dart';
 
 /// Controller for the Configuration screen managing password fields and sync settings.
@@ -15,6 +16,8 @@ class ConfigurationController extends GetxController {
 
   // Sync settings
   final TextEditingController googleDrivePathController = TextEditingController();
+  final TextEditingController googleClientIdController = TextEditingController();
+  final TextEditingController googleClientSecretController = TextEditingController();
   final TextEditingController ftpHostController = TextEditingController();
   final TextEditingController ftpPortController = TextEditingController(text: '21');
   final TextEditingController ftpUserController = TextEditingController();
@@ -37,6 +40,8 @@ class ConfigurationController extends GetxController {
     googleDrivePathController.text = appStore.syncRemotePath.value.isEmpty
         ? 'ParanoidPasswordManager'
         : appStore.syncRemotePath.value;
+    googleClientIdController.text = appStore.googleClientId.value;
+    googleClientSecretController.text = appStore.googleClientSecret.value;
 
     // Check if already signed in
     final backend = appStore.syncEngine.backend;
@@ -47,8 +52,28 @@ class ConfigurationController extends GetxController {
 
   /// Initiates Google Sign-In and configures the sync backend.
   Future<void> googleSignIn() async {
+    // On desktop, validate that Client ID and Secret are provided.
+    if (IS_DESKTOP) {
+      if (googleClientIdController.text.trim().isEmpty ||
+          googleClientSecretController.text.trim().isEmpty) {
+        Get.snackbar(
+          'Error',
+          'Client ID and Client Secret are required on desktop',
+          backgroundColor: Colors.red.withOpacity(0.7),
+          colorText: Colors.white,
+          margin: const EdgeInsets.all(8),
+          borderRadius: 8,
+        );
+        return;
+      }
+    }
+
     final backend = GoogleDriveBackend();
-    await backend.initialize({'remotePath': googleDrivePathController.text});
+    await backend.initialize({
+      'remotePath': googleDrivePathController.text,
+      'clientId': googleClientIdController.text.trim(),
+      'clientSecret': googleClientSecretController.text.trim(),
+    });
 
     if (!backend.isAuthenticated) {
       final success = await backend.signIn();
@@ -72,6 +97,8 @@ class ConfigurationController extends GetxController {
       enabled: true,
       backend: 'google_drive',
       remotePath: googleDrivePathController.text,
+      clientId: googleClientIdController.text.trim(),
+      clientSecret: googleClientSecretController.text.trim(),
     );
 
     Get.snackbar(
@@ -446,6 +473,38 @@ class ConfigurationScreen extends StatelessWidget {
                         ),
                       )),
                   const SizedBox(height: 16.0),
+                  // OAuth Client ID / Secret — only on desktop
+                  if (IS_DESKTOP) ...[
+                    TextField(
+                      controller: controller.googleClientIdController,
+                      decoration: InputDecoration(
+                        labelText: 'OAuth Client ID',
+                        hintText: 'xxxx.apps.googleusercontent.com',
+                        prefixIcon: const Icon(Icons.key_outlined),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12.0),
+                    TextField(
+                      controller: controller.googleClientSecretController,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: 'OAuth Client Secret',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4.0),
+                    const Text(
+                      'Create a "Desktop" OAuth client in Google Cloud Console',
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                    const SizedBox(height: 12.0),
+                  ],
                   // Sign-in / Sign-out button
                   Obx(() => Center(
                         child: controller.googleSignedIn.value
