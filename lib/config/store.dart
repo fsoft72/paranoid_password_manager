@@ -25,6 +25,7 @@ const SETTING_SYNC_REMOTE_PATH = "syncRemotePath";
 const SETTING_DEVICE_ID = "deviceId";
 const SETTING_GOOGLE_CLIENT_ID = "googleClientId";
 const SETTING_GOOGLE_CLIENT_SECRET = "googleClientSecret";
+const SETTING_SYNC_PASSWORD = "syncPassword";
 
 class AppStore extends GetxController {
   // Define your global state variables here
@@ -53,6 +54,7 @@ class AppStore extends GetxController {
   RxString deviceId = ''.obs;
   RxString googleClientId = ''.obs;
   RxString googleClientSecret = ''.obs;
+  RxString syncPasswordHash = ''.obs;
 
   /// The global sync engine instance.
   final SyncEngine syncEngine = SyncEngine();
@@ -88,6 +90,9 @@ class AppStore extends GetxController {
     // User-provided overrides from secure storage (may be empty)
     googleClientId.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_ID) ?? '';
     googleClientSecret.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_SECRET) ?? '';
+
+    // Sync password (stored as SHA-256 hash, 64 chars)
+    syncPasswordHash.value = await secureStorage.read(key: SETTING_SYNC_PASSWORD) ?? '';
 
     // Device ID: generate once and persist
     String? storedDeviceId = await secureStorage.read(key: SETTING_DEVICE_ID);
@@ -161,6 +166,20 @@ class AppStore extends GetxController {
       syncEngine.setBackend(GoogleDriveBackend()); // Reset
       syncAvailable.value = false;
     }
+  }
+
+  /// Saves the hashed sync password to secure storage.
+  ///
+  /// The [hashedPassword] should be a 64-char SHA-256 hex string.
+  /// Pass an empty string to clear the sync password.
+  Future<void> setSyncPassword(String hashedPassword) async {
+    syncPasswordHash.value = hashedPassword;
+    await secureStorage.write(key: SETTING_SYNC_PASSWORD, value: hashedPassword);
+  }
+
+  /// Returns the stored sync password hash, or empty string if not set.
+  String getSyncPasswordHash() {
+    return syncPasswordHash.value;
   }
 
   void setSaveJSON(bool value) {

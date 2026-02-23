@@ -78,6 +78,13 @@ String toMD5(String source) {
   return md5.convert(utf8.encode(source)).toString();
 }
 
+/// Hashes a sync password to a 64-character hex string using SHA-256.
+///
+/// This is used as the encryption key for sync backups on Google Drive and FTP.
+String hashSyncPassword(String password) {
+  return sha256.convert(utf8.encode(password)).toString();
+}
+
 // Triple encryption for bytes using 3 parts of the password
 List<int> encBytes3(List<int> source, String password) {
   // Convert password in md5

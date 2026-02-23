@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-02-23 - Add Sync Password for encrypted backups
+
+### Added
+- **Sync Password** field in the Sync tab (top, separated from Google Drive / FTP sections)
+- Sync password is hashed with SHA-256 to produce a 64-character hex key
+- The hashed password is used to encrypt/decrypt vault backups on Google Drive and FTP
+- Sync password is stored securely using `flutter_secure_storage`
+- Visual status indicator showing whether a sync password is set
+- Save and Remove buttons with confirmation snackbars
+- Falls back to master password when no sync password is configured
+- `_pushLocalData` re-encrypts vault data with sync key when it differs from master password
+
+### Changed
+- `SyncEngine.performSync()` now uses the sync password hash (if set) for remote vault encryption/decryption
+- `SyncEngine._pushLocalData()` accepts a separate sync encryption key to re-encrypt before upload
+- `AppStore` gained `syncPasswordHash`, `setSyncPassword()`, `getSyncPasswordHash()` for persistence
+- `utils.dart` gained `hashSyncPassword()` using SHA-256
+
 ## 2026-02-22 - Fix Android Google Drive sync "Wrong password" error
 
 ### Fixed

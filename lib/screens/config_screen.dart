@@ -10,6 +10,7 @@ import 'package:liwe3/utils/debug.dart';
 import '../components/biometric_enable.dart';
 import '../config/env.dart' show IS_DESKTOP, ENV_GOOGLE_CLIENT_ID, ENV_GOOGLE_CLIENT_SECRET;
 import '../sync/google_drive_backend.dart';
+import '../utils.dart' show hashSyncPassword;
 import '../utils/snackbar_helper.dart';
 
 /// Controller for the Configuration screen managing password fields and sync settings.
@@ -26,9 +27,12 @@ class ConfigurationController extends GetxController {
   final TextEditingController ftpUserController = TextEditingController();
   final TextEditingController ftpPasswordController = TextEditingController();
   final TextEditingController ftpPathController = TextEditingController(text: '/');
+  final TextEditingController syncPasswordController = TextEditingController();
 
   RxBool googleDriveEnabled = false.obs;
   RxBool ftpEnabled = false.obs;
+  RxBool syncPasswordObscured = true.obs;
+  RxBool hasSyncPassword = false.obs;
 
   // Google Drive sign-in state
   RxBool googleSignedIn = false.obs;
@@ -45,6 +49,9 @@ class ConfigurationController extends GetxController {
     // Only show user-entered overrides, never expose .env values
     googleClientIdController.text = appStore.googleClientId.value;
     googleClientSecretController.text = appStore.googleClientSecret.value;
+
+    // Sync password status
+    hasSyncPassword.value = appStore.getSyncPasswordHash().isNotEmpty;
 
     // Check if already signed in
     final backend = appStore.syncEngine.backend;
@@ -183,6 +190,43 @@ class ConfigurationController extends GetxController {
     if (!value) {
       await googleSignOut();
     }
+  }
+
+  /// Saves the sync password after hashing it with SHA-256 (64 chars).
+  Future<void> saveSyncPassword() async {
+    final raw = syncPasswordController.text.trim();
+    if (raw.isEmpty) {
+      showSafeSnackbar(
+        title: 'Error',
+        message: 'Sync password cannot be empty',
+        backgroundColor: Colors.red.withValues(alpha: 0.7),
+      );
+      return;
+    }
+
+    final hashed = hashSyncPassword(raw);
+    await appStore.setSyncPassword(hashed);
+    hasSyncPassword.value = true;
+    syncPasswordController.clear();
+
+    showSafeSnackbar(
+      title: 'Success',
+      message: 'Sync password saved',
+      backgroundColor: Colors.green.withValues(alpha: 0.7),
+    );
+  }
+
+  /// Clears the sync password from secure storage.
+  Future<void> clearSyncPassword() async {
+    await appStore.setSyncPassword('');
+    hasSyncPassword.value = false;
+    syncPasswordController.clear();
+
+    showSafeSnackbar(
+      title: 'Info',
+      message: 'Sync password removed',
+      backgroundColor: Colors.blue.withValues(alpha: 0.7),
+    );
   }
 
   /// Saves the new master password after validating both fields match.
@@ -398,6 +442,109 @@ class ConfigurationScreen extends StatelessWidget {
   // ---------------------------------------------------------------------------
   // Sync Tab
   // ---------------------------------------------------------------------------
+
+  /// Builds the Sync Password card shown at the top of the Sync tab.
+  Widget _syncPasswordCard(ConfigurationController controller) {
+    return _configCard(
+      title: 'Sync Password',
+      icon: MdiIcons.shieldKey,
+      iconColor: Colors.deepPurple,
+      children: <Widget>[
+        const Text(
+          'Set a password to encrypt / decrypt your sync backups. '
+          'This password is hashed (SHA-256) and used as the encryption key for '
+          'Google Drive and FTP backups.',
+          style: TextStyle(fontSize: 13.0, color: Colors.grey),
+        ),
+        const SizedBox(height: 16.0),
+        // Status indicator
+        Obx(() => Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: controller.hasSyncPassword.value
+                    ? Colors.green.withValues(alpha: 0.1)
+                    : Colors.orange.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: controller.hasSyncPassword.value
+                      ? Colors.green.withValues(alpha: 0.3)
+                      : Colors.orange.withValues(alpha: 0.3),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    controller.hasSyncPassword.value ? Icons.check_circle : Icons.warning_amber_rounded,
+                    color: controller.hasSyncPassword.value ? Colors.green : Colors.orange,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      controller.hasSyncPassword.value
+                          ? 'Sync password is set'
+                          : 'No sync password — backups will use the master password',
+                      style: TextStyle(
+                        color: controller.hasSyncPassword.value ? Colors.green : Colors.orange,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )),
+        const SizedBox(height: 16.0),
+        // Password field
+        Obx(() => TextField(
+              controller: controller.syncPasswordController,
+              obscureText: controller.syncPasswordObscured.value,
+              decoration: InputDecoration(
+                labelText: 'Enter sync password',
+                prefixIcon: const Icon(Icons.lock_outline),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    controller.syncPasswordObscured.value ? Icons.visibility_off : Icons.visibility,
+                  ),
+                  onPressed: () {
+                    controller.syncPasswordObscured.value = !controller.syncPasswordObscured.value;
+                  },
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+            )),
+        const SizedBox(height: 16.0),
+        // Action buttons
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            ElevatedButton.icon(
+              onPressed: () => controller.saveSyncPassword(),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.deepPurple,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              ),
+              icon: const Icon(Icons.save),
+              label: const Text('Save'),
+            ),
+            const SizedBox(width: 16),
+            Obx(() => controller.hasSyncPassword.value
+                ? OutlinedButton.icon(
+                    onPressed: () => controller.clearSyncPassword(),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red,
+                      side: const BorderSide(color: Colors.red),
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                    ),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Remove'),
+                  )
+                : const SizedBox.shrink()),
+          ],
+        ),
+      ],
+    );
+  }
 
   /// Builds the Google Drive sync settings card with real sign-in and config.
   Widget _googleDriveSync(ConfigurationController controller) {
@@ -734,11 +881,13 @@ class ConfigurationScreen extends StatelessWidget {
     );
   }
 
-  /// Builds the Sync tab content with Google Drive and FTP cards.
+  /// Builds the Sync tab content with Sync Password, Google Drive and FTP cards.
   Widget _syncTab(ConfigurationController controller) {
     return ListView(
       padding: const EdgeInsets.all(16.0),
       children: [
+        _syncPasswordCard(controller),
+        const Divider(height: 32, thickness: 1),
         _googleDriveSync(controller),
         _ftpSync(controller),
         const SizedBox(height: 24),

@@ -90,6 +90,10 @@ class SyncEngine {
       final vault = appStore.getVault();
       final masterPassword = appStore.getPassword();
 
+      // Use sync password hash for remote encryption if set, otherwise fall back to master password
+      final syncPasswordHash = appStore.getSyncPasswordHash();
+      final syncEncryptionKey = syncPasswordHash.isNotEmpty ? syncPasswordHash : masterPassword;
+
       // 1. Try to fetch remote data
       SyncPayload? remotePayload;
       try {
@@ -109,22 +113,22 @@ class SyncEngine {
 
       if (remotePayload == null) {
         // First sync: push local data
-        await _pushLocalData(vault, masterPassword);
+        await _pushLocalData(vault, masterPassword, syncEncryptionKey);
         appStore.syncAvailable.value = false;
         _showSuccess('First sync completed — data uploaded');
         return true;
       }
 
-      // 2. Decrypt remote vault entries
+      // 2. Decrypt remote vault entries (using sync encryption key)
       List<VaultEntry> remoteEntries;
       try {
-        final remoteEntriesJson = vault.dec3(remotePayload.encryptedVault, masterPassword);
+        final remoteEntriesJson = vault.dec3(remotePayload.encryptedVault, syncEncryptionKey);
         remoteEntries = _parseEntries(remoteEntriesJson);
       } catch (e) {
         zprint('=== SyncEngine: decrypt/parse remote vault failed: type=${e.runtimeType} error=$e');
         zprint(
-            '=== SyncEngine: encryptedVault length=${remotePayload.encryptedVault.length}, password length=${masterPassword.length}');
-        _showError('Failed to decrypt remote vault. Wrong password for remote?');
+            '=== SyncEngine: encryptedVault length=${remotePayload.encryptedVault.length}, syncKey length=${syncEncryptionKey.length}');
+        _showError('Failed to decrypt remote vault. Wrong sync password?');
         return false;
       }
 
@@ -166,7 +170,7 @@ class SyncEngine {
       await vault.saveVault(force: true);
 
       // 10. Push merged data to remote
-      await _pushLocalData(vault, masterPassword);
+      await _pushLocalData(vault, masterPassword, syncEncryptionKey);
 
       appStore.syncAvailable.value = false;
       _showSuccess('Sync completed successfully');
@@ -351,12 +355,25 @@ class SyncEngine {
   }
 
   /// Pushes local data to the remote backend.
-  Future<void> _pushLocalData(Vault vault, String masterPassword) async {
+  ///
+  /// The [masterPassword] is used to decrypt the local vault.enc file,
+  /// while [syncEncryptionKey] is used to re-encrypt for the remote backup.
+  Future<void> _pushLocalData(Vault vault, String masterPassword, String syncEncryptionKey) async {
     final directory = appStore.appDirectory.value;
 
-    // Read local files
-    final encFile = File('${directory.path}/Paranoid/vault.enc');
-    final encVault = await encFile.readAsString();
+    // Read and re-encrypt vault data with the sync encryption key
+    String encVault;
+    if (masterPassword == syncEncryptionKey) {
+      // Same key — just read the local encrypted file directly
+      final encFile = File('${directory.path}/Paranoid/vault.enc');
+      encVault = await encFile.readAsString();
+    } else {
+      // Different keys — decrypt with master password, re-encrypt with sync key
+      final encFile = File('${directory.path}/Paranoid/vault.enc');
+      final localEncrypted = await encFile.readAsString();
+      final plainJson = vault.dec3(localEncrypted, masterPassword);
+      encVault = vault.enc3(plainJson, syncEncryptionKey);
+    }
 
     final templatesJson = jsonEncode({'templates': vault.templateManager.toJson()});
     final tombstonesJson = vault.tombstonesToJson();
