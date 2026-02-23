@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-02-23 - Fix prod build: missing Google OAuth env vars
+
+### Fixed
+- Added `ENV_GOOGLE_CLIENT_ID` and `ENV_GOOGLE_CLIENT_SECRET` to `env.dart.prod` (were only defined in `env.dart.dev`)
+- This caused the release build via `do_publish.sh` to fail with undefined getter errors in `store.dart` and `config_screen.dart`
+
 ## 2026-02-23 - Fix Scaffold.geometryOf crash on back navigation
 
 ### Fixed
