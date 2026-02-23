@@ -93,17 +93,11 @@ class ConfigurationController extends GetxController {
       if (!success) {
         final errorDetail = backend.lastSignInError ?? 'Unknown error';
         zprint('=== ConfigScreen googleSignIn: signIn failed — $errorDetail');
-
-        // Show a dialog with selectable text for DEVELOPER_ERROR diagnostics
-        if (errorDetail.contains('DEVELOPER_ERROR') || errorDetail.contains('SHA-1')) {
-          _showSignInErrorDialog(errorDetail);
-        } else {
-          showSafeSnackbar(
-            title: 'Error',
-            message: 'Google Sign-In failed: $errorDetail',
-            backgroundColor: Colors.red.withValues(alpha: 0.7),
-          );
-        }
+        showSafeSnackbar(
+          title: 'Error',
+          message: 'Google Sign-In failed: $errorDetail',
+          backgroundColor: Colors.red.withValues(alpha: 0.7),
+        );
         return;
       }
       zprint('=== ConfigScreen googleSignIn: signIn succeeded');
@@ -259,55 +253,6 @@ class ConfigurationController extends GetxController {
         backgroundColor: Colors.red.withValues(alpha: 0.7),
       );
     }
-  }
-
-  /// Shows a detailed error dialog for Google Sign-In DEVELOPER_ERROR.
-  ///
-  /// Displays the SHA-1 fingerprint and package name so the user can
-  /// verify the Google Cloud Console OAuth configuration.
-  void _showSignInErrorDialog(String errorDetail) {
-    Get.dialog(
-      AlertDialog(
-        title: const Text('Google Sign-In Error'),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Error code 10 (DEVELOPER_ERROR) means the SHA-1 fingerprint '
-                'of this APK does not match any OAuth Android client registered '
-                'in Google Cloud Console.',
-                style: TextStyle(fontSize: 14),
-              ),
-              const SizedBox(height: 16),
-              SelectableText(
-                errorDetail,
-                style: const TextStyle(fontSize: 13, fontFamily: 'monospace'),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Steps to fix:\n'
-                '1. Copy the SHA-1 above\n'
-                '2. Go to Google Cloud Console → APIs & Credentials\n'
-                '3. Create or edit an Android OAuth client\n'
-                '4. Set package name: it.os3.paranoid\n'
-                '5. Paste the SHA-1 fingerprint\n'
-                '6. If using Play App Signing, use the SHA-1 from Play Console '
-                '(Setup → App signing), not your upload keystore',
-                style: TextStyle(fontSize: 13),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back(),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
   }
 }
 
