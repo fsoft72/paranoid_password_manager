@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-02-23 - Add SHA-1 diagnostics for Google Sign-In errors
+
+### Added
+- Platform channel (`MainActivity.kt`) to retrieve the APK signing certificate SHA-1 at runtime
+- `signing_info.dart` utility to call the platform channel from Dart
+- On DEVELOPER_ERROR (code 10), a detailed dialog shows the APK's actual SHA-1 fingerprint and step-by-step instructions to fix the Google Cloud Console OAuth configuration
+- This helps diagnose mismatches when installing release APKs directly or when Google Play App Signing re-signs the APK
+
 ## 2026-02-23 - Fix prod build: missing Google OAuth env vars
 
 ### Fixed
