@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../config/env.dart';
 import '../models/sync_manifest.dart';
+import '../utils/signing_info.dart';
 import 'sync_backend.dart';
 
 /// Google Drive scope for app-specific data.
@@ -194,6 +195,10 @@ class GoogleDriveBackend implements SyncBackend {
     zprint('=== GoogleDriveBackend _signInMobile: starting sign-in...');
     zprint('=== GoogleDriveBackend _signInMobile: scopes=[$_DRIVE_SCOPE]');
 
+    // Log the APK signing SHA-1 for debugging OAuth mismatches
+    final sha1 = await getSigningCertSha1();
+    zprint('=== GoogleDriveBackend _signInMobile: APK signing SHA-1=$sha1');
+
     try {
       _account = await _googleSignIn!.signIn();
       if (_account != null) {
@@ -208,7 +213,18 @@ class GoogleDriveBackend implements SyncBackend {
       final errorMsg = 'type=${e.runtimeType} message=$e';
       zprint('=== GoogleDriveBackend signIn (mobile) error: $errorMsg');
       zprint('=== GoogleDriveBackend signIn (mobile) stackTrace: $stackTrace');
-      lastSignInError = '$e';
+
+      // Detect DEVELOPER_ERROR (code 10) and append SHA-1 diagnostic
+      final eStr = e.toString();
+      if (eStr.contains('10:') || eStr.contains('DEVELOPER_ERROR')) {
+        lastSignInError =
+            'DEVELOPER_ERROR: SHA-1/package mismatch.\n'
+            'Package: it.os3.paranoid\n'
+            'APK SHA-1: ${sha1 ?? "unknown"}\n'
+            'Register this SHA-1 + package in Google Cloud Console → OAuth Android client.';
+      } else {
+        lastSignInError = '$e';
+      }
     }
     return false;
   }
