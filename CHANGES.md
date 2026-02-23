@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-02-23 - Fix Scaffold.geometryOf crash on back navigation
+
+### Fixed
+- Removed `CircularNotchedRectangle` shape and `notchMargin` from `BottomAppBar` in HomeScreen
+- This shape accesses `Scaffold.geometryOf()` during route transitions, which is only valid in the paint phase, causing an assertion error when navigating back from ConfigurationScreen
+
 ## 2026-02-23 - Add Sync Password for encrypted backups
 
 ### Added

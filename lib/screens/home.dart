@@ -95,8 +95,6 @@ class HomeScreen extends StatelessWidget {
     return BottomAppBar(
       color: Theme.of(Get.context!).colorScheme.surface,
       elevation: 8,
-      notchMargin: 8.0,
-      shape: const CircularNotchedRectangle(),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
