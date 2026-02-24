@@ -496,11 +496,16 @@ class Vault {
     final directory = appStore.appDirectory.value;
     final encryptedZip = File('${directory.path}/Paranoid/vault.enc.xzip.tmp');
 
-    final zipBytes = await zipFile.readAsBytes();
-    // Use the triple encryption method instead of single-pass encryption
-    final encryptedBytes = encBytes3(zipBytes, password);
+    final salt = generateSalt();
+    final keyMaterial = deriveKeyMaterial(password, salt);
 
-    await encryptedZip.writeAsBytes(encryptedBytes);
+    final zipBytes = await zipFile.readAsBytes();
+    final encryptedBytes = encBytes3(zipBytes, keyMaterial);
+
+    // Prepend the salt (16 bytes) to the encrypted data
+    final output = <int>[...salt, ...encryptedBytes];
+
+    await encryptedZip.writeAsBytes(output);
     await zipFile.delete();
     return encryptedZip.rename('${directory.path}/Paranoid/vault.enc.xzip');
   }
@@ -625,9 +630,14 @@ class Vault {
     File encZipFile = File('${directory.path}/Paranoid/vault.enc.xzip');
     await encryptedFile.copy(encZipFile.path);
 
-    // Decrypt the zip file with the provided password using triple decryption
-    final encryptedBytes = await encZipFile.readAsBytes();
-    final decryptedBytes = decBytes3(encryptedBytes, password);
+    final allBytes = await encZipFile.readAsBytes();
+
+    // First SALT_LENGTH bytes are the salt
+    final salt = Uint8List.fromList(allBytes.sublist(0, SALT_LENGTH));
+    final encryptedBytes = allBytes.sublist(SALT_LENGTH);
+
+    final keyMaterial = deriveKeyMaterial(password, salt);
+    final decryptedBytes = decBytes3(encryptedBytes, keyMaterial);
 
     final decryptedZipFile = File('${directory.path}/Paranoid/vault.zip');
     await decryptedZipFile.writeAsBytes(decryptedBytes);
