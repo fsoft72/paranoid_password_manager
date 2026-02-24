@@ -1,21 +1,78 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:encrypt/encrypt.dart';
 import 'package:uuid/uuid.dart';
 import 'package:encrypt/encrypt.dart' as encrypt;
+import 'package:pointycastle/key_derivators/pbkdf2.dart';
+import 'package:pointycastle/key_derivators/api.dart';
+import 'package:pointycastle/macs/hmac.dart';
+import 'package:pointycastle/digests/sha256.dart';
 
-// this function returns a unique string of 32 characters
+/// Number of PBKDF2 iterations for key derivation (OWASP 2023 recommendation).
+const PBKDF2_ITERATIONS = 600000;
+
+/// Length of cryptographic salt in bytes.
+const SALT_LENGTH = 16;
+
+/// Length of derived key material in bytes (3 x 32-byte keys for triple encryption).
+const KEY_MATERIAL_LENGTH = 96;
+
+/// Generates a unique ID string using UUID v4.
 String generateID() {
   var uuid = const Uuid();
   return uuid.v4();
 }
 
-Key buildKey(String masterPassword) {
-  // use masterPassword to generate Key
-  // convert masterPassword into md5 hash
-  // convert md5 hash into 32 bytes
+/// Generates a cryptographically secure random salt of [SALT_LENGTH] bytes.
+///
+/// Uses [Random.secure] to produce unpredictable random bytes
+/// suitable for use as a PBKDF2 salt.
+Uint8List generateSalt() {
+  final rng = Random.secure();
+  return Uint8List.fromList(
+    List<int>.generate(SALT_LENGTH, (_) => rng.nextInt(256)),
+  );
+}
+
+/// Derives key material from a [password] and [salt] using PBKDF2-HMAC-SHA256.
+///
+/// Returns [outputLength] bytes of derived key material.
+/// The [iterations] parameter controls the computational cost
+/// (defaults to [PBKDF2_ITERATIONS]).
+Uint8List deriveKeyMaterial(
+  String password,
+  Uint8List salt, {
+  int iterations = PBKDF2_ITERATIONS,
+  int outputLength = KEY_MATERIAL_LENGTH,
+}) {
+  final derivator = PBKDF2KeyDerivator(HMac(SHA256Digest(), 64));
+  derivator.init(Pbkdf2Parameters(salt, iterations, outputLength));
+  return derivator.process(Uint8List.fromList(utf8.encode(password)));
+}
+
+/// Wraps a 32-byte [Uint8List] as an [encrypt.Key].
+///
+/// The [bytes] parameter must contain exactly 32 bytes (256-bit AES key).
+encrypt.Key keyFromBytes(Uint8List bytes) {
+  return encrypt.Key(bytes);
+}
+
+/// Wraps the first 16 bytes of a [Uint8List] as an [encrypt.IV].
+///
+/// The [bytes] parameter must contain at least 16 bytes.
+encrypt.IV ivFromBytes(Uint8List bytes) {
+  return encrypt.IV(Uint8List.fromList(bytes.sublist(0, 16)));
+}
+
+/// Builds an AES key from a master password using MD5.
+///
+/// @deprecated Use [deriveKeyMaterial] with PBKDF2 instead.
+/// This function is retained only for legacy data migration.
+@Deprecated('Use deriveKeyMaterial with PBKDF2 instead')
+Key buildKeyLegacy(String masterPassword) {
   final mp = md5.convert(utf8.encode(masterPassword)).bytes;
   final mp32 = mp.sublist(0, 16) + mp.sublist(0, 16).reversed.toList();
   final b64 = base64.encode(mp32);
@@ -23,7 +80,12 @@ Key buildKey(String masterPassword) {
   return encrypt.Key.fromBase64(b64);
 }
 
-IV buildIV(String masterPassword) {
+/// Builds an AES IV from a master password using MD5.
+///
+/// @deprecated Use [ivFromBytes] with PBKDF2-derived material instead.
+/// This function is retained only for legacy data migration.
+@Deprecated('Use ivFromBytes with PBKDF2-derived material instead')
+IV buildIVLegacy(String masterPassword) {
   final mp = md5.convert(utf8.encode(masterPassword)).bytes;
   final mp16 = mp.sublist(0, 16);
   final b64 = base64.encode(mp16);
@@ -31,42 +93,40 @@ IV buildIV(String masterPassword) {
   return encrypt.IV.fromBase64(b64);
 }
 
-// Encrypt a string using AES and returns a string encrypted
-String encryptString(String source, String masterPassword) {
-  final key = buildKey(masterPassword);
-  final iv = buildIV(masterPassword);
-
+/// Encrypts a [source] string using AES with the given [key] and [iv].
+///
+/// Returns the encrypted data as a Base64-encoded string.
+String encryptString(String source, encrypt.Key key, encrypt.IV iv) {
   final encrypter = encrypt.Encrypter(encrypt.AES(key));
   final encrypted = encrypter.encrypt(source, iv: iv);
 
   return encrypted.base64;
 }
 
-String decryptString(String source, String masterPassword) {
-  final key = buildKey(masterPassword);
-  final iv = buildIV(masterPassword);
-
+/// Decrypts a Base64-encoded [source] string using AES with the given [key] and [iv].
+///
+/// Returns the original plaintext string.
+String decryptString(String source, encrypt.Key key, encrypt.IV iv) {
   final encrypter = encrypt.Encrypter(encrypt.AES(key));
   final decrypted = encrypter.decrypt64(source, iv: iv);
 
   return decrypted;
 }
 
-// Encrypt bytes using AES and returns encrypted bytes
-List<int> encryptBytes(List<int> source, String masterPassword) {
-  final key = buildKey(masterPassword);
-  final iv = buildIV(masterPassword);
-
+/// Encrypts a list of [source] bytes using AES with the given [key] and [iv].
+///
+/// Returns the encrypted data as a list of bytes.
+List<int> encryptBytes(List<int> source, encrypt.Key key, encrypt.IV iv) {
   final encrypter = encrypt.Encrypter(encrypt.AES(key));
   final encrypted = encrypter.encryptBytes(source, iv: iv);
 
   return encrypted.bytes;
 }
 
-List<int> decryptBytes(List<int> source, String masterPassword) {
-  final key = buildKey(masterPassword);
-  final iv = buildIV(masterPassword);
-
+/// Decrypts a list of [source] bytes using AES with the given [key] and [iv].
+///
+/// Returns the decrypted data as a list of bytes.
+List<int> decryptBytes(List<int> source, encrypt.Key key, encrypt.IV iv) {
   final encrypter = encrypt.Encrypter(encrypt.AES(key));
   final encrypted = encrypt.Encrypted(Uint8List.fromList(source));
   final decrypted = encrypter.decryptBytes(encrypted, iv: iv);
@@ -74,6 +134,7 @@ List<int> decryptBytes(List<int> source, String masterPassword) {
   return decrypted;
 }
 
+/// Converts a [source] string to its MD5 hex digest.
 String toMD5(String source) {
   return md5.convert(utf8.encode(source)).toString();
 }
@@ -85,32 +146,159 @@ String hashSyncPassword(String password) {
   return sha256.convert(utf8.encode(password)).toString();
 }
 
-// Triple encryption for bytes using 3 parts of the password
-List<int> encBytes3(List<int> source, String password) {
-  // Convert password in md5
-  String mp = toMD5(password);
-  // split mp in 3 parts
-  List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
+/// Triple-encrypts [source] bytes using 3 keys derived from [keyMaterial].
+///
+/// The [keyMaterial] must be at least [KEY_MATERIAL_LENGTH] (96) bytes.
+/// It is split into 3 x 32-byte keys. For each key, the first 16 bytes
+/// are used as the IV.
+///
+/// Throws [ArgumentError] if [keyMaterial] is shorter than 96 bytes.
+List<int> encBytes3(List<int> source, Uint8List keyMaterial) {
+  if (keyMaterial.length < KEY_MATERIAL_LENGTH) {
+    throw ArgumentError('keyMaterial must be at least $KEY_MATERIAL_LENGTH bytes, got ${keyMaterial.length}');
+  }
 
-  // encode the source with the 3 parts
-  List<int> enc = encryptBytes(source, parts[0]);
-  enc = encryptBytes(enc, parts[1]);
-  enc = encryptBytes(enc, parts[2]);
+  final key1 = keyMaterial.sublist(0, 32);
+  final key2 = keyMaterial.sublist(32, 64);
+  final key3 = keyMaterial.sublist(64, 96);
+
+  List<int> enc = encryptBytes(source, keyFromBytes(Uint8List.fromList(key1)), ivFromBytes(Uint8List.fromList(key1)));
+  enc = encryptBytes(enc, keyFromBytes(Uint8List.fromList(key2)), ivFromBytes(Uint8List.fromList(key2)));
+  enc = encryptBytes(enc, keyFromBytes(Uint8List.fromList(key3)), ivFromBytes(Uint8List.fromList(key3)));
 
   return enc;
 }
 
-// Triple decryption for bytes using 3 parts of the password
-List<int> decBytes3(List<int> source, String password) {
-  // Convert password in md5
+/// Triple-decrypts [source] bytes using 3 keys derived from [keyMaterial].
+///
+/// The [keyMaterial] must be at least [KEY_MATERIAL_LENGTH] (96) bytes.
+/// It is split into 3 x 32-byte keys. For each key, the first 16 bytes
+/// are used as the IV. Decryption is performed in reverse key order.
+///
+/// Throws [ArgumentError] if [keyMaterial] is shorter than 96 bytes.
+List<int> decBytes3(List<int> source, Uint8List keyMaterial) {
+  if (keyMaterial.length < KEY_MATERIAL_LENGTH) {
+    throw ArgumentError('keyMaterial must be at least $KEY_MATERIAL_LENGTH bytes, got ${keyMaterial.length}');
+  }
+
+  final key1 = keyMaterial.sublist(0, 32);
+  final key2 = keyMaterial.sublist(32, 64);
+  final key3 = keyMaterial.sublist(64, 96);
+
+  List<int> dec = decryptBytes(source, keyFromBytes(Uint8List.fromList(key3)), ivFromBytes(Uint8List.fromList(key3)));
+  dec = decryptBytes(dec, keyFromBytes(Uint8List.fromList(key2)), ivFromBytes(Uint8List.fromList(key2)));
+  dec = decryptBytes(dec, keyFromBytes(Uint8List.fromList(key1)), ivFromBytes(Uint8List.fromList(key1)));
+
+  return dec;
+}
+
+// ===========================================================================
+// Legacy functions — retained for migration from MD5-based key derivation
+// ===========================================================================
+
+/// Encrypts a [source] string using AES with an MD5-derived key from [masterPassword].
+///
+/// @deprecated Use [encryptString] with PBKDF2-derived key and IV instead.
+/// This function is retained only for legacy data migration.
+@Deprecated('Use encryptString with PBKDF2-derived key and IV instead')
+String encryptStringLegacy(String source, String masterPassword) {
+  // ignore: deprecated_member_use_from_same_package
+  final key = buildKeyLegacy(masterPassword);
+  // ignore: deprecated_member_use_from_same_package
+  final iv = buildIVLegacy(masterPassword);
+
+  final encrypter = encrypt.Encrypter(encrypt.AES(key));
+  final encrypted = encrypter.encrypt(source, iv: iv);
+
+  return encrypted.base64;
+}
+
+/// Decrypts a Base64-encoded [source] string using AES with an MD5-derived key from [masterPassword].
+///
+/// @deprecated Use [decryptString] with PBKDF2-derived key and IV instead.
+/// This function is retained only for legacy data migration.
+@Deprecated('Use decryptString with PBKDF2-derived key and IV instead')
+String decryptStringLegacy(String source, String masterPassword) {
+  // ignore: deprecated_member_use_from_same_package
+  final key = buildKeyLegacy(masterPassword);
+  // ignore: deprecated_member_use_from_same_package
+  final iv = buildIVLegacy(masterPassword);
+
+  final encrypter = encrypt.Encrypter(encrypt.AES(key));
+  final decrypted = encrypter.decrypt64(source, iv: iv);
+
+  return decrypted;
+}
+
+/// Encrypts [source] bytes using AES with an MD5-derived key from [masterPassword].
+///
+/// @deprecated Use [encryptBytes] with PBKDF2-derived key and IV instead.
+/// This function is retained only for legacy data migration.
+@Deprecated('Use encryptBytes with PBKDF2-derived key and IV instead')
+List<int> encryptBytesLegacy(List<int> source, String masterPassword) {
+  // ignore: deprecated_member_use_from_same_package
+  final key = buildKeyLegacy(masterPassword);
+  // ignore: deprecated_member_use_from_same_package
+  final iv = buildIVLegacy(masterPassword);
+
+  final encrypter = encrypt.Encrypter(encrypt.AES(key));
+  final encrypted = encrypter.encryptBytes(source, iv: iv);
+
+  return encrypted.bytes;
+}
+
+/// Decrypts [source] bytes using AES with an MD5-derived key from [masterPassword].
+///
+/// @deprecated Use [decryptBytes] with PBKDF2-derived key and IV instead.
+/// This function is retained only for legacy data migration.
+@Deprecated('Use decryptBytes with PBKDF2-derived key and IV instead')
+List<int> decryptBytesLegacy(List<int> source, String masterPassword) {
+  // ignore: deprecated_member_use_from_same_package
+  final key = buildKeyLegacy(masterPassword);
+  // ignore: deprecated_member_use_from_same_package
+  final iv = buildIVLegacy(masterPassword);
+
+  final encrypter = encrypt.Encrypter(encrypt.AES(key));
+  final encrypted = encrypt.Encrypted(Uint8List.fromList(source));
+  final decrypted = encrypter.decryptBytes(encrypted, iv: iv);
+
+  return decrypted;
+}
+
+/// Triple-encrypts [source] bytes using MD5-derived keys from [password].
+///
+/// @deprecated Use [encBytes3] with PBKDF2-derived keyMaterial instead.
+/// This function is retained only for legacy data migration.
+@Deprecated('Use encBytes3 with PBKDF2-derived keyMaterial instead')
+List<int> encBytes3Legacy(List<int> source, String password) {
   String mp = toMD5(password);
-  // split mp in 3 parts
   List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
 
-  // decode the source with the 3 parts
-  List<int> dec = decryptBytes(source, parts[2]);
-  dec = decryptBytes(dec, parts[1]);
-  dec = decryptBytes(dec, parts[0]);
+  // ignore: deprecated_member_use_from_same_package
+  List<int> enc = encryptBytesLegacy(source, parts[0]);
+  // ignore: deprecated_member_use_from_same_package
+  enc = encryptBytesLegacy(enc, parts[1]);
+  // ignore: deprecated_member_use_from_same_package
+  enc = encryptBytesLegacy(enc, parts[2]);
+
+  return enc;
+}
+
+/// Triple-decrypts [source] bytes using MD5-derived keys from [password].
+///
+/// @deprecated Use [decBytes3] with PBKDF2-derived keyMaterial instead.
+/// This function is retained only for legacy data migration.
+@Deprecated('Use decBytes3 with PBKDF2-derived keyMaterial instead')
+List<int> decBytes3Legacy(List<int> source, String password) {
+  String mp = toMD5(password);
+  List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
+
+  // ignore: deprecated_member_use_from_same_package
+  List<int> dec = decryptBytesLegacy(source, parts[2]);
+  // ignore: deprecated_member_use_from_same_package
+  dec = decryptBytesLegacy(dec, parts[1]);
+  // ignore: deprecated_member_use_from_same_package
+  dec = decryptBytesLegacy(dec, parts[0]);
 
   return dec;
 }
