@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/config/app_colors.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
@@ -268,40 +269,79 @@ class ConfigurationScreen extends StatelessWidget {
     required List<Widget> children,
     Color? iconColor,
   }) {
-    return Card(
-      elevation: 4,
+    return Container(
       margin: const EdgeInsets.symmetric(vertical: 8.0),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: (iconColor ?? Colors.blue).withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    icon,
-                    size: 24,
-                    color: iconColor ?? Colors.blue,
-                  ),
+      padding: const EdgeInsets.all(16.0),
+      decoration: BoxDecoration(
+        color: AppColors.FIELD_ROW_BG,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.FIELD_ROW_BORDER, width: 0.5),
+        boxShadow: [
+          BoxShadow(
+            color: (iconColor ?? Colors.blue).withAlpha(10),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: (iconColor ?? Colors.blue).withAlpha(40),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(width: 12),
-                Text(
-                  title,
-                  style: const TextStyle(fontSize: 20.0, fontWeight: FontWeight.bold),
+                child: Icon(
+                  icon,
+                  size: 24,
+                  color: iconColor ?? Colors.blue,
                 ),
-              ],
-            ),
-            const SizedBox(height: 16.0),
-            ...children,
-          ],
-        ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                title,
+                style: const TextStyle(fontSize: 20.0, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16.0),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Styled text field helper
+  // ---------------------------------------------------------------------------
+
+  /// Builds a themed TextField matching the dark-blue design system.
+  InputDecoration _styledInputDecoration({
+    required String labelText,
+    String? hintText,
+    required IconData prefixIcon,
+    Widget? suffixIcon,
+    required ColorScheme colorScheme,
+  }) {
+    return InputDecoration(
+      labelText: labelText,
+      hintText: hintText,
+      hintStyle: TextStyle(color: Colors.grey[600]),
+      prefixIcon: Icon(prefixIcon, color: colorScheme.primary),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: AppColors.INPUT_FILL,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: colorScheme.primary, width: 2),
       ),
     );
   }
@@ -311,7 +351,7 @@ class ConfigurationScreen extends StatelessWidget {
   // ---------------------------------------------------------------------------
 
   /// Builds the security settings card with biometric and inactivity timeout.
-  Widget _securitySettings() {
+  Widget _securitySettings(ColorScheme colorScheme) {
     return _configCard(
       title: 'Biometric Authentication',
       icon: MdiIcons.cog,
@@ -324,21 +364,23 @@ class ConfigurationScreen extends StatelessWidget {
           style: TextStyle(fontSize: 16.0, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 4.0),
-        const Text(
+        Text(
           'The app will lock after this many minutes of inactivity',
-          style: TextStyle(fontSize: 13.0, color: Colors.grey),
+          style: TextStyle(fontSize: 13.0, color: Colors.grey[500]),
         ),
         const SizedBox(height: 12.0),
         Obx(
           () => Container(
             padding: const EdgeInsets.symmetric(horizontal: 12.0),
             decoration: BoxDecoration(
-              color: Colors.black12,
+              color: AppColors.INPUT_FILL,
               borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colorScheme.primary.withAlpha(20), width: 0.5),
             ),
             child: DropdownButtonHideUnderline(
               child: DropdownButton<int>(
                 isExpanded: true,
+                dropdownColor: AppColors.FIELD_ROW_BG,
                 value: appStore.inactivityTimeout.value,
                 items: <int>[0, 5, 10, 15, 30, 60].map<DropdownMenuItem<int>>((int value) {
                   return DropdownMenuItem<int>(
@@ -358,7 +400,7 @@ class ConfigurationScreen extends StatelessWidget {
   }
 
   /// Builds the master password change card.
-  Widget _masterPassword(ConfigurationController controller) {
+  Widget _masterPassword(ConfigurationController controller, ColorScheme colorScheme) {
     return _configCard(
       title: 'New Master Password',
       icon: MdiIcons.key,
@@ -367,24 +409,20 @@ class ConfigurationScreen extends StatelessWidget {
         TextField(
           controller: controller.passwordController1,
           obscureText: true,
-          decoration: InputDecoration(
+          decoration: _styledInputDecoration(
             labelText: 'Enter password',
-            prefixIcon: const Icon(Icons.lock_outline),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
+            prefixIcon: Icons.lock_outline,
+            colorScheme: colorScheme,
           ),
         ),
         const SizedBox(height: 16.0),
         TextField(
           controller: controller.passwordController2,
           obscureText: true,
-          decoration: InputDecoration(
+          decoration: _styledInputDecoration(
             labelText: 'Confirm password',
-            prefixIcon: const Icon(Icons.lock_outline),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
+            prefixIcon: Icons.lock_outline,
+            colorScheme: colorScheme,
           ),
         ),
         const SizedBox(height: 24.0),
@@ -397,6 +435,7 @@ class ConfigurationScreen extends StatelessWidget {
               backgroundColor: Colors.red,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             icon: const Icon(Icons.save),
             label: const Text('Set new Master Password'),
@@ -406,13 +445,13 @@ class ConfigurationScreen extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.red.withValues(alpha: 0.1),
+            color: Colors.red.withAlpha(20),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+            border: Border.all(color: Colors.red.withAlpha(50)),
           ),
           child: const Row(
             children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.red),
+              Icon(Icons.warning_amber_rounded, color: Colors.red, size: 20),
               SizedBox(width: 8),
               Flexible(
                 child: Text(
@@ -428,14 +467,24 @@ class ConfigurationScreen extends StatelessWidget {
   }
 
   /// Builds the Security tab content with settings and master password cards.
-  Widget _securityTab(ConfigurationController controller) {
-    return ListView(
-      padding: const EdgeInsets.all(16.0),
-      children: [
-        _securitySettings(),
-        _masterPassword(controller),
-        const SizedBox(height: 24),
-      ],
+  Widget _securityTab(ConfigurationController controller, ColorScheme colorScheme) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
+          stops: [0.0, 0.3],
+        ),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(16.0),
+        children: [
+          _securitySettings(colorScheme),
+          _masterPassword(controller, colorScheme),
+          const SizedBox(height: 24),
+        ],
+      ),
     );
   }
 
@@ -444,17 +493,17 @@ class ConfigurationScreen extends StatelessWidget {
   // ---------------------------------------------------------------------------
 
   /// Builds the Sync Password card shown at the top of the Sync tab.
-  Widget _syncPasswordCard(ConfigurationController controller) {
+  Widget _syncPasswordCard(ConfigurationController controller, ColorScheme colorScheme) {
     return _configCard(
       title: 'Sync Password',
       icon: MdiIcons.shieldKey,
       iconColor: Colors.deepPurple,
       children: <Widget>[
-        const Text(
+        Text(
           'Set a password to encrypt / decrypt your sync backups. '
           'This password is hashed (SHA-256) and used as the encryption key for '
           'Google Drive and FTP backups.',
-          style: TextStyle(fontSize: 13.0, color: Colors.grey),
+          style: TextStyle(fontSize: 13.0, color: Colors.grey[500]),
         ),
         const SizedBox(height: 16.0),
         // Status indicator
@@ -462,13 +511,13 @@ class ConfigurationScreen extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: controller.hasSyncPassword.value
-                    ? Colors.green.withValues(alpha: 0.1)
-                    : Colors.orange.withValues(alpha: 0.1),
+                    ? Colors.green.withAlpha(20)
+                    : Colors.orange.withAlpha(20),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: controller.hasSyncPassword.value
-                      ? Colors.green.withValues(alpha: 0.3)
-                      : Colors.orange.withValues(alpha: 0.3),
+                      ? Colors.green.withAlpha(50)
+                      : Colors.orange.withAlpha(50),
                 ),
               ),
               child: Row(
@@ -496,19 +545,18 @@ class ConfigurationScreen extends StatelessWidget {
         Obx(() => TextField(
               controller: controller.syncPasswordController,
               obscureText: controller.syncPasswordObscured.value,
-              decoration: InputDecoration(
+              decoration: _styledInputDecoration(
                 labelText: 'Enter sync password',
-                prefixIcon: const Icon(Icons.lock_outline),
+                prefixIcon: Icons.lock_outline,
+                colorScheme: colorScheme,
                 suffixIcon: IconButton(
                   icon: Icon(
                     controller.syncPasswordObscured.value ? Icons.visibility_off : Icons.visibility,
+                    color: colorScheme.primary.withAlpha(150),
                   ),
                   onPressed: () {
                     controller.syncPasswordObscured.value = !controller.syncPasswordObscured.value;
                   },
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
                 ),
               ),
             )),
@@ -523,6 +571,7 @@ class ConfigurationScreen extends StatelessWidget {
                 backgroundColor: Colors.deepPurple,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               icon: const Icon(Icons.save),
               label: const Text('Save'),
@@ -535,6 +584,7 @@ class ConfigurationScreen extends StatelessWidget {
                       foregroundColor: Colors.red,
                       side: const BorderSide(color: Colors.red),
                       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                     icon: const Icon(Icons.delete_outline),
                     label: const Text('Remove'),
@@ -547,7 +597,7 @@ class ConfigurationScreen extends StatelessWidget {
   }
 
   /// Builds the Google Drive sync settings card with real sign-in and config.
-  Widget _googleDriveSync(ConfigurationController controller) {
+  Widget _googleDriveSync(ConfigurationController controller, ColorScheme colorScheme) {
     return _configCard(
       title: 'Google Drive',
       icon: MdiIcons.googleDrive,
@@ -583,13 +633,13 @@ class ConfigurationScreen extends StatelessWidget {
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: controller.googleSignedIn.value
-                              ? Colors.green.withValues(alpha: 0.1)
-                              : Colors.orange.withValues(alpha: 0.1),
+                              ? Colors.green.withAlpha(20)
+                              : Colors.orange.withAlpha(20),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: controller.googleSignedIn.value
-                                ? Colors.green.withValues(alpha: 0.3)
-                                : Colors.orange.withValues(alpha: 0.3),
+                                ? Colors.green.withAlpha(50)
+                                : Colors.orange.withAlpha(50),
                           ),
                         ),
                         child: Row(
@@ -615,32 +665,28 @@ class ConfigurationScreen extends StatelessWidget {
                   if (IS_DESKTOP) ...[
                     TextField(
                       controller: controller.googleClientIdController,
-                      decoration: InputDecoration(
+                      decoration: _styledInputDecoration(
                         labelText: 'OAuth Client ID (optional override)',
                         hintText: 'Leave empty to use built-in credentials',
-                        prefixIcon: const Icon(Icons.key_outlined),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
+                        prefixIcon: Icons.key_outlined,
+                        colorScheme: colorScheme,
                       ),
                     ),
                     const SizedBox(height: 12.0),
                     TextField(
                       controller: controller.googleClientSecretController,
                       obscureText: true,
-                      decoration: InputDecoration(
+                      decoration: _styledInputDecoration(
                         labelText: 'OAuth Client Secret (optional override)',
                         hintText: 'Leave empty to use built-in credentials',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
+                        prefixIcon: Icons.lock_outline,
+                        colorScheme: colorScheme,
                       ),
                     ),
                     const SizedBox(height: 4.0),
-                    const Text(
+                    Text(
                       'Leave empty to use built-in credentials, or enter your own GCP Desktop OAuth client',
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                      style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                     ),
                     const SizedBox(height: 12.0),
                   ],
@@ -655,6 +701,7 @@ class ConfigurationScreen extends StatelessWidget {
                                   foregroundColor: Colors.red,
                                   side: const BorderSide(color: Colors.red),
                                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                 ),
                               )
                             : ElevatedButton.icon(
@@ -665,6 +712,7 @@ class ConfigurationScreen extends StatelessWidget {
                                   backgroundColor: Colors.blue,
                                   foregroundColor: Colors.white,
                                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                 ),
                               ),
                       )),
@@ -673,13 +721,11 @@ class ConfigurationScreen extends StatelessWidget {
                   TextField(
                     controller: controller.googleDrivePathController,
                     onChanged: (_) => controller.saveGoogleDrivePath(),
-                    decoration: InputDecoration(
+                    decoration: _styledInputDecoration(
                       labelText: 'Remote folder name',
                       hintText: 'ParanoidPasswordManager',
-                      prefixIcon: const Icon(Icons.folder_outlined),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                      prefixIcon: Icons.folder_outlined,
+                      colorScheme: colorScheme,
                     ),
                   ),
                   const SizedBox(height: 16.0),
@@ -703,6 +749,7 @@ class ConfigurationScreen extends StatelessWidget {
                               backgroundColor: Colors.teal,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
                           // Sync Now button
@@ -720,6 +767,7 @@ class ConfigurationScreen extends StatelessWidget {
                               backgroundColor: Colors.blue,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
                         ],
@@ -733,19 +781,20 @@ class ConfigurationScreen extends StatelessWidget {
                     return Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.blue.withValues(alpha: 0.05),
+                        color: Colors.blue.withAlpha(10),
                         borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.blue.withAlpha(25), width: 0.5),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'Last sync: ${lastSync.toLocal().toString().substring(0, 19)}',
-                            style: const TextStyle(fontSize: 13, color: Colors.grey),
+                            style: TextStyle(fontSize: 13, color: Colors.grey[500]),
                           ),
                           Text(
                             'Version: ${manifest.version}',
-                            style: const TextStyle(fontSize: 13, color: Colors.grey),
+                            style: TextStyle(fontSize: 13, color: Colors.grey[500]),
                           ),
                         ],
                       ),
@@ -761,7 +810,7 @@ class ConfigurationScreen extends StatelessWidget {
   }
 
   /// Builds the FTP sync settings card.
-  Widget _ftpSync(ConfigurationController controller) {
+  Widget _ftpSync(ConfigurationController controller, ColorScheme colorScheme) {
     return _configCard(
       title: 'FTP Server',
       icon: MdiIcons.server,
@@ -796,61 +845,51 @@ class ConfigurationScreen extends StatelessWidget {
                 children: [
                   TextField(
                     controller: controller.ftpHostController,
-                    decoration: InputDecoration(
+                    decoration: _styledInputDecoration(
                       labelText: 'Host',
                       hintText: 'ftp.example.com',
-                      prefixIcon: const Icon(Icons.dns_outlined),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                      prefixIcon: Icons.dns_outlined,
+                      colorScheme: colorScheme,
                     ),
                   ),
                   const SizedBox(height: 12.0),
                   TextField(
                     controller: controller.ftpPortController,
                     keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
+                    decoration: _styledInputDecoration(
                       labelText: 'Port',
                       hintText: '21',
-                      prefixIcon: const Icon(Icons.numbers),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                      prefixIcon: Icons.numbers,
+                      colorScheme: colorScheme,
                     ),
                   ),
                   const SizedBox(height: 12.0),
                   TextField(
                     controller: controller.ftpUserController,
-                    decoration: InputDecoration(
+                    decoration: _styledInputDecoration(
                       labelText: 'Username',
-                      prefixIcon: const Icon(Icons.person_outline),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                      prefixIcon: Icons.person_outline,
+                      colorScheme: colorScheme,
                     ),
                   ),
                   const SizedBox(height: 12.0),
                   TextField(
                     controller: controller.ftpPasswordController,
                     obscureText: true,
-                    decoration: InputDecoration(
+                    decoration: _styledInputDecoration(
                       labelText: 'Password',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                      prefixIcon: Icons.lock_outline,
+                      colorScheme: colorScheme,
                     ),
                   ),
                   const SizedBox(height: 12.0),
                   TextField(
                     controller: controller.ftpPathController,
-                    decoration: InputDecoration(
+                    decoration: _styledInputDecoration(
                       labelText: 'Remote path',
                       hintText: '/',
-                      prefixIcon: const Icon(Icons.folder_outlined),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                      prefixIcon: Icons.folder_outlined,
+                      colorScheme: colorScheme,
                     ),
                   ),
                   const SizedBox(height: 16.0),
@@ -867,6 +906,7 @@ class ConfigurationScreen extends StatelessWidget {
                         backgroundColor: Colors.orange,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       icon: const Icon(Icons.sync),
                       label: const Text('Sync Now'),
@@ -882,16 +922,26 @@ class ConfigurationScreen extends StatelessWidget {
   }
 
   /// Builds the Sync tab content with Sync Password, Google Drive and FTP cards.
-  Widget _syncTab(ConfigurationController controller) {
-    return ListView(
-      padding: const EdgeInsets.all(16.0),
-      children: [
-        _syncPasswordCard(controller),
-        const Divider(height: 32, thickness: 1),
-        _googleDriveSync(controller),
-        _ftpSync(controller),
-        const SizedBox(height: 24),
-      ],
+  Widget _syncTab(ConfigurationController controller, ColorScheme colorScheme) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
+          stops: [0.0, 0.3],
+        ),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(16.0),
+        children: [
+          _syncPasswordCard(controller, colorScheme),
+          Divider(height: 32, thickness: 0.5, color: Colors.grey[800]),
+          _googleDriveSync(controller, colorScheme),
+          _ftpSync(controller, colorScheme),
+          const SizedBox(height: 24),
+        ],
+      ),
     );
   }
 
@@ -928,13 +978,13 @@ class ConfigurationScreen extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.red.withValues(alpha: 0.1),
+            color: Colors.red.withAlpha(20),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+            border: Border.all(color: Colors.red.withAlpha(50)),
           ),
           child: const Row(
             children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.red),
+              Icon(Icons.warning_amber_rounded, color: Colors.red, size: 20),
               SizedBox(width: 8),
               Flexible(
                 child: Text(
@@ -951,12 +1001,22 @@ class ConfigurationScreen extends StatelessWidget {
 
   /// Builds the Misc tab content.
   Widget _miscTab() {
-    return ListView(
-      padding: const EdgeInsets.all(16.0),
-      children: [
-        _miscSettings(),
-        const SizedBox(height: 24),
-      ],
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
+          stops: [0.0, 0.3],
+        ),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(16.0),
+        children: [
+          _miscSettings(),
+          const SizedBox(height: 24),
+        ],
+      ),
     );
   }
 
@@ -966,17 +1026,26 @@ class ConfigurationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return GetBuilder<ConfigurationController>(
       init: ConfigurationController(),
       builder: (controller) => DefaultTabController(
         length: 3,
         child: Scaffold(
+          backgroundColor: AppColors.DEEP_DARK,
           appBar: AppBar(
+            backgroundColor: AppColors.NAVY_DARK,
+            elevation: 0,
+            surfaceTintColor: Colors.transparent,
             title: const Text('Configuration'),
             centerTitle: true,
-            elevation: 0,
-            bottom: const TabBar(
-              tabs: [
+            bottom: TabBar(
+              indicatorColor: colorScheme.primary,
+              labelColor: colorScheme.primary,
+              unselectedLabelColor: Colors.grey[500],
+              dividerColor: Colors.transparent,
+              tabs: const [
                 Tab(icon: Icon(Icons.security), text: 'Security'),
                 Tab(icon: Icon(Icons.sync), text: 'Sync'),
                 Tab(icon: Icon(Icons.tune), text: 'Misc'),
@@ -985,8 +1054,8 @@ class ConfigurationScreen extends StatelessWidget {
           ),
           body: TabBarView(
             children: [
-              _securityTab(controller),
-              _syncTab(controller),
+              _securityTab(controller, colorScheme),
+              _syncTab(controller, colorScheme),
               _miscTab(),
             ],
           ),

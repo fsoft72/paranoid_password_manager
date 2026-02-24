@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-02-24 - Restyle remaining screens with dark-blue theme
+
+### Changed
+- **create_master_password.dart**: full gradient body, styled password inputs with `AppColors.INPUT_FILL`, glowing icon container, primary-colored vault creation button
+- **template_edit.dart**: navy AppBar, gradient body, dark icon selector card (`FIELD_ROW_BG`), styled reorderable field list with dark row containers, primary-colored FAB, themed confirmation dialog
+- **config_screen.dart**: navy AppBar with styled TabBar, gradient body per tab, replaced `Card` with dark `FIELD_ROW_BG` containers, all TextFields use styled `InputDecoration` with `INPUT_FILL` fill and primary borders, styled dropdowns with `dropdownColor`, consistent `borderRadius(12/16)` on all buttons
+- **loading_screen.dart**: `AppColors.DEEP_DARK` background, primary progress indicator, styled retry button
+- **template_field_edit.dart**: navy AppBar, gradient body, styled dropdown and checkboxes in rounded containers
+- **template_choose.dart**: navy AppBar, gradient body, styled section headers, template icons in rounded containers
+- **export_data_screen.dart**: navy AppBar, gradient body, styled password input with blue glow, primary-colored export button
+
 ## 2026-02-24 - Extract color constants and restyle entry_view, entry_edit, template_manager
 
 ### Added

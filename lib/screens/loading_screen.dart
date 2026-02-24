@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/config/app_colors.dart';
 import 'package:paranoid_password_manager/screens/master_password_screen.dart';
 
 import '../config/store.dart';
@@ -11,13 +12,16 @@ class LoadingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
+      backgroundColor: AppColors.DEEP_DARK,
       body: Center(
         child: FutureBuilder<String>(
-          future: fetchData(), // Replace fetchData() with your own asynchronous function
+          future: fetchData(),
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
-              return const CircularProgressIndicator(); // Replace with your own loading indicator widget
+              return CircularProgressIndicator(color: colorScheme.primary);
             } else if (snapshot.hasError) {
               return Text('Error: ${snapshot.error}');
             } else {
@@ -29,6 +33,8 @@ class LoadingScreen extends StatelessWidget {
               return Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  Icon(Icons.lock_outlined, size: 48, color: colorScheme.primary.withAlpha(120)),
+                  const SizedBox(height: 16),
                   const Text(
                     'Master password is incorrect',
                     style: TextStyle(fontSize: 24),
@@ -38,6 +44,11 @@ class LoadingScreen extends StatelessWidget {
                     onPressed: () {
                       Get.offAll(() => const MasterPasswordScreen());
                     },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: colorScheme.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
                     child: const Text('Retry'),
                   ),
                 ],
@@ -50,16 +61,13 @@ class LoadingScreen extends StatelessWidget {
   }
 
   Future<String> fetchData() async {
-    // check the master password
     Vault vault = appStore.getVault();
     final res = await vault.checkMasterPassword();
 
     if (res == true) {
       vault.loadVault();
 
-      // Trigger background sync check if sync is enabled
       if (appStore.syncEnabled.value) {
-        // Non-blocking: fire and forget
         appStore.syncEngine.checkForUpdates();
       }
 

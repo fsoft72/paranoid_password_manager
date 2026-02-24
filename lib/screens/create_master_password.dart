@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/components/biometric_enable.dart';
+import 'package:paranoid_password_manager/config/app_colors.dart';
 import '../config/store.dart';
 import '../config/version.dart';
 import '../utils/snackbar_helper.dart';
@@ -13,115 +14,187 @@ class CreateMasterPassword extends StatelessWidget {
   Widget build(BuildContext context) {
     RxString password1 = "".obs;
     RxString password2 = "".obs;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0),
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const SizedBox(height: 60),
-                  Icon(
-                    Icons.enhanced_encryption,
-                    size: 80,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Create Master Password',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 48),
-                  TextField(
-                    decoration: const InputDecoration(
-                      hintText: 'Enter new master password',
-                      prefixIcon: Icon(Icons.lock_outline),
-                    ),
-                    obscureText: true,
-                    onChanged: (value) {
-                      password1.value = value;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    decoration: const InputDecoration(
-                      hintText: 'Confirm master password',
-                      prefixIcon: Icon(Icons.lock_outline),
-                    ),
-                    obscureText: true,
-                    onChanged: (value) {
-                      password2.value = value;
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.error.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.warning_amber_rounded,
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Text(
-                            'The password is not stored anywhere, please be careful!',
-                            style: TextStyle(
-                              color: Colors.red,
-                              fontSize: 14,
-                            ),
+      backgroundColor: AppColors.DEEP_DARK,
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
+            stops: [0.0, 0.4],
+          ),
+        ),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24.0),
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const SizedBox(height: 60),
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primary.withAlpha(20),
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [
+                          BoxShadow(
+                            color: colorScheme.primary.withAlpha(30),
+                            blurRadius: 24,
+                            offset: const Offset(0, 4),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  const BiometricEnable(silent: true),
-                  const SizedBox(height: 32),
-                  ElevatedButton(
-                    onPressed: () {
-                      if (password1.value != password2.value) {
-                        showSafeSnackbar(
-                          title: 'Error',
-                          message: 'Passwords do not match',
-                          backgroundColor: Theme.of(context).colorScheme.error,
-                          textColor: Theme.of(context).colorScheme.onError,
-                        );
-                        return;
-                      }
-
-                      appStore.setMasterPassword(password1.value);
-                      appStore.getVault().saveMeta();
-                      Get.off(() => const HomeScreen());
-                    },
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 32, vertical: 12),
-                      child: Text(
-                        'Create Vault',
-                        style: TextStyle(fontSize: 16),
+                        ],
+                      ),
+                      child: Icon(
+                        Icons.enhanced_encryption,
+                        size: 64,
+                        color: colorScheme.primary,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'v$APP_VERSION',
-                    style: TextStyle(
-                      color: Colors.grey,
-                      fontSize: 12,
+                    const SizedBox(height: 24),
+                    Text(
+                      'Create Master Password',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.onSurface,
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 48),
+                    Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: colorScheme.primary.withAlpha(20),
+                            blurRadius: 12,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: TextField(
+                        decoration: InputDecoration(
+                          hintText: 'Enter new master password',
+                          hintStyle: TextStyle(color: Colors.grey[600]),
+                          prefixIcon: Icon(Icons.lock_outline, color: colorScheme.primary),
+                          filled: true,
+                          fillColor: AppColors.INPUT_FILL,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide.none,
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                          ),
+                        ),
+                        obscureText: true,
+                        onChanged: (value) {
+                          password1.value = value;
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: colorScheme.primary.withAlpha(20),
+                            blurRadius: 12,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: TextField(
+                        decoration: InputDecoration(
+                          hintText: 'Confirm master password',
+                          hintStyle: TextStyle(color: Colors.grey[600]),
+                          prefixIcon: Icon(Icons.lock_outline, color: colorScheme.primary),
+                          filled: true,
+                          fillColor: AppColors.INPUT_FILL,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide.none,
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                          ),
+                        ),
+                        obscureText: true,
+                        onChanged: (value) {
+                          password2.value = value;
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.red.withAlpha(20),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.red.withAlpha(50)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.warning_amber_rounded, color: Colors.red, size: 20),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'The password is not stored anywhere, please be careful!',
+                              style: TextStyle(color: Colors.red, fontSize: 14),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    const BiometricEnable(silent: true),
+                    const SizedBox(height: 32),
+                    SizedBox(
+                      height: 52,
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          if (password1.value != password2.value) {
+                            showSafeSnackbar(
+                              title: 'Error',
+                              message: 'Passwords do not match',
+                              backgroundColor: Theme.of(context).colorScheme.error,
+                              textColor: Theme.of(context).colorScheme.onError,
+                            );
+                            return;
+                          }
+
+                          appStore.setMasterPassword(password1.value);
+                          appStore.getVault().saveMeta();
+                          Get.off(() => const HomeScreen());
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: colorScheme.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 6,
+                          shadowColor: colorScheme.primary.withAlpha(100),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                        child: const Text(
+                          'Create Vault',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      'v$APP_VERSION',
+                      style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

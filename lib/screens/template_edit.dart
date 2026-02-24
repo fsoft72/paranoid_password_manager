@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/config/app_colors.dart';
 import 'package:paranoid_password_manager/config/env.dart';
 import '../components/text_edit.dart';
 import '../components/icon_dialog.dart';
@@ -35,12 +36,14 @@ class TemplateEditScreen extends StatelessWidget {
     selectedIconColor.value = template.iconColor.value;
   }
 
-  Widget _field(List<FieldDescription> fields, int i) {
+  Widget _field(List<FieldDescription> fields, int i, BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          icon: const Icon(Icons.edit),
+          icon: Icon(Icons.edit, color: colorScheme.primary.withAlpha(180)),
           onPressed: () async {
             FieldDescription? result = await Get.to(() => TemplateFieldEditScreen(field: fields[i]));
             if (result != null) {
@@ -50,7 +53,7 @@ class TemplateEditScreen extends StatelessWidget {
           },
         ),
         IconButton(
-          icon: const Icon(Icons.delete),
+          icon: Icon(Icons.delete, color: Colors.red.withAlpha(180)),
           onPressed: () {
             fields.removeAt(i);
             isModified = true;
@@ -61,17 +64,32 @@ class TemplateEditScreen extends StatelessWidget {
     );
   }
 
-  Widget _fieldsList() {
+  Widget _fieldsList(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Obx(
       () => ReorderableListView(
         children: [
           for (var i = 0; i < fields.length; i++)
-            ListTile(
+            Container(
               key: Key(fields[i].id),
-              leading: IS_DESKTOP ? null : const Icon(Icons.drag_handle),
-              title: Text(fields[i].name),
-              subtitle: Text('Type: ${fields[i].type}'), // Added to display field type
-              trailing: _field(fields, i),
+              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.FIELD_ROW_BG,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colorScheme.primary.withAlpha(20), width: 0.5),
+              ),
+              child: ListTile(
+                leading: IS_DESKTOP
+                    ? null
+                    : Icon(Icons.drag_handle, color: Colors.grey[600]),
+                title: Text(fields[i].name, style: const TextStyle(fontWeight: FontWeight.w500)),
+                subtitle: Text(
+                  'Type: ${fields[i].type}',
+                  style: TextStyle(color: Colors.grey[500], fontSize: 13),
+                ),
+                trailing: _field(fields, i, context),
+              ),
             ),
         ],
         onReorder: (oldIndex, newIndex) {
@@ -88,76 +106,102 @@ class TemplateEditScreen extends StatelessWidget {
   }
 
   Widget _iconSelector(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Template Icon',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Container(
+      margin: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16.0),
+      decoration: BoxDecoration(
+        color: AppColors.FIELD_ROW_BG,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colorScheme.primary.withAlpha(25), width: 0.5),
+        boxShadow: [
+          BoxShadow(
+            color: colorScheme.primary.withAlpha(10),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Template Icon',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: colorScheme.primary.withAlpha(200),
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Obx(() => Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: selectedIcon.value == null
-                          ? Icon(
-                              Icons.add_photo_alternate,
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
-                            )
-                          : AppIcons.getColoredIcon(
-                              selectedIcon.value,
-                              selectedIconColor.value,
-                              32,
-                            ),
-                    )),
-                const SizedBox(width: 16),
-                ElevatedButton(
-                  onPressed: () async {
-                    await showIconDialog(
-                      context: context,
-                      currentIcon: selectedIcon.value,
-                      currentColor: selectedIconColor.value != null
-                          ? Color(int.parse(selectedIconColor.value!, radix: 16) | 0xFF000000)
-                          : null,
-                      onIconSelected: (icon, color) {
-                        selectedIcon.value = icon;
-                        selectedIconColor.value = color;
-                        isModified = true;
-                      },
-                    );
-                  },
-                  child: const Text('Select Icon'),
-                ),
-                if (selectedIcon.value != null) ...[
-                  const SizedBox(width: 8),
-                  TextButton(
-                    onPressed: () {
-                      selectedIcon.value = null;
-                      selectedIconColor.value = null;
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Obx(() => Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: colorScheme.primary.withAlpha(30),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: colorScheme.primary.withAlpha(40), width: 0.5),
+                    ),
+                    child: selectedIcon.value == null
+                        ? Icon(
+                            Icons.add_photo_alternate,
+                            color: colorScheme.primary.withAlpha(150),
+                          )
+                        : AppIcons.getColoredIcon(
+                            selectedIcon.value,
+                            selectedIconColor.value,
+                            32,
+                          ),
+                  )),
+              const SizedBox(width: 16),
+              ElevatedButton(
+                onPressed: () async {
+                  await showIconDialog(
+                    context: context,
+                    currentIcon: selectedIcon.value,
+                    currentColor: selectedIconColor.value != null
+                        ? Color(int.parse(selectedIconColor.value!, radix: 16) | 0xFF000000)
+                        : null,
+                    onIconSelected: (icon, color) {
+                      selectedIcon.value = icon;
+                      selectedIconColor.value = color;
                       isModified = true;
                     },
-                    child: const Text('Clear'),
-                  ),
-                ],
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: colorScheme.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text('Select Icon'),
+              ),
+              if (selectedIcon.value != null) ...[
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: () {
+                    selectedIcon.value = null;
+                    selectedIconColor.value = null;
+                    isModified = true;
+                  },
+                  style: TextButton.styleFrom(foregroundColor: Colors.red.withAlpha(180)),
+                  child: const Text('Clear'),
+                ),
               ],
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     // ignore: deprecated_member_use
     return WillPopScope(
       onWillPop: () async {
@@ -165,14 +209,15 @@ class TemplateEditScreen extends StatelessWidget {
 
         return await Get.dialog(
               AlertDialog(
+                backgroundColor: AppColors.FIELD_ROW_BG,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(5), // Adjust border radius here
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 title: const Text('Confirm'),
                 content: const Text('You didn\'t save your changes. Are you sure you want to leave?'),
                 actions: <Widget>[
                   TextButton(
-                    child: const Text('No'),
+                    child: Text('No', style: TextStyle(color: colorScheme.primary)),
                     onPressed: () => Get.back(result: false),
                   ),
                   TextButton(
@@ -188,7 +233,11 @@ class TemplateEditScreen extends StatelessWidget {
             false;
       },
       child: Scaffold(
+        backgroundColor: AppColors.DEEP_DARK,
         appBar: AppBar(
+          backgroundColor: AppColors.NAVY_DARK,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
           title: TextEdit(
             value: template.name.value,
             onChanged: (newTitle) {
@@ -199,8 +248,6 @@ class TemplateEditScreen extends StatelessWidget {
             IconButton(
               icon: const Icon(Icons.check),
               onPressed: () {
-                // Go back to the previous screen
-                // Copy the fields list to the template.fields list
                 template.fields.clear();
 
                 for (var field in fields) {
@@ -212,21 +259,33 @@ class TemplateEditScreen extends StatelessWidget {
 
                 appStore.getVault().templatesSave(true);
 
-                // Go back to the previous screen and pass the refresh flag to true
                 Get.back(result: true);
               },
             ),
           ],
         ),
-        body: Column(
-          children: [
-            _iconSelector(context),
-            Expanded(
-              child: _fieldsList(),
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
+              stops: [0.0, 0.3],
             ),
-          ],
+          ),
+          child: Column(
+            children: [
+              _iconSelector(context),
+              Expanded(
+                child: _fieldsList(context),
+              ),
+            ],
+          ),
         ),
         floatingActionButton: FloatingActionButton(
+          backgroundColor: colorScheme.primary,
+          foregroundColor: Colors.white,
+          elevation: 6,
           child: const Icon(Icons.add),
           onPressed: () {
             FieldDescription field = FieldDescription.fromJson({
