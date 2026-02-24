@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:liwe3/utils/debug.dart';
 
@@ -9,6 +11,7 @@ import '../models/form_template.dart';
 import '../models/tombstone.dart';
 import '../models/vault.dart';
 import '../models/vault_entry.dart';
+import '../utils.dart';
 import '../utils/snackbar_helper.dart';
 import 'sync_backend.dart';
 
@@ -88,11 +91,17 @@ class SyncEngine {
     try {
       appStore.syncInProgress.value = true;
       final vault = appStore.getVault();
-      final masterPassword = appStore.getPassword();
 
-      // Use sync password hash for remote encryption if set, otherwise fall back to master password
+      // Derive key material for sync encryption.
+      // Use a deterministic salt from the sync key so both devices produce the same key material.
       final syncPasswordHash = appStore.getSyncPasswordHash();
-      final syncEncryptionKey = syncPasswordHash.isNotEmpty ? syncPasswordHash : masterPassword;
+      Uint8List syncKeyMaterial;
+      if (syncPasswordHash.isNotEmpty) {
+        final syncSalt = Uint8List.fromList(utf8.encode(syncPasswordHash.substring(0, SALT_LENGTH)));
+        syncKeyMaterial = deriveKeyMaterial(syncPasswordHash, syncSalt);
+      } else {
+        syncKeyMaterial = appStore.getDerivedKeyBytes();
+      }
 
       // 1. Try to fetch remote data
       SyncPayload? remotePayload;
@@ -113,7 +122,7 @@ class SyncEngine {
 
       if (remotePayload == null) {
         // First sync: push local data
-        await _pushLocalData(vault, masterPassword, syncEncryptionKey);
+        await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
         appStore.syncAvailable.value = false;
         _showSuccess('First sync completed — data uploaded');
         return true;
@@ -122,12 +131,12 @@ class SyncEngine {
       // 2. Decrypt remote vault entries (using sync encryption key)
       List<VaultEntry> remoteEntries;
       try {
-        final remoteEntriesJson = vault.dec3(remotePayload.encryptedVault, syncEncryptionKey);
+        final remoteEntriesJson = vault.dec3(remotePayload.encryptedVault, syncKeyMaterial);
         remoteEntries = _parseEntries(remoteEntriesJson);
       } catch (e) {
         zprint('=== SyncEngine: decrypt/parse remote vault failed: type=${e.runtimeType} error=$e');
         zprint(
-            '=== SyncEngine: encryptedVault length=${remotePayload.encryptedVault.length}, syncKey length=${syncEncryptionKey.length}');
+            '=== SyncEngine: encryptedVault length=${remotePayload.encryptedVault.length}, syncKeyMaterial length=${syncKeyMaterial.length}');
         _showError('Failed to decrypt remote vault. Wrong sync password?');
         return false;
       }
@@ -170,7 +179,7 @@ class SyncEngine {
       await vault.saveVault(force: true);
 
       // 10. Push merged data to remote
-      await _pushLocalData(vault, masterPassword, syncEncryptionKey);
+      await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
 
       appStore.syncAvailable.value = false;
       _showSuccess('Sync completed successfully');
@@ -356,23 +365,23 @@ class SyncEngine {
 
   /// Pushes local data to the remote backend.
   ///
-  /// The [masterPassword] is used to decrypt the local vault.enc file,
-  /// while [syncEncryptionKey] is used to re-encrypt for the remote backup.
-  Future<void> _pushLocalData(Vault vault, String masterPassword, String syncEncryptionKey) async {
+  /// The [masterKeyMaterial] is used to decrypt the local vault.enc file,
+  /// while [syncKeyMaterial] is used to re-encrypt for the remote backup.
+  Future<void> _pushLocalData(Vault vault, Uint8List masterKeyMaterial, Uint8List syncKeyMaterial) async {
     final directory = appStore.appDirectory.value;
 
-    // Read and re-encrypt vault data with the sync encryption key
+    // Read and re-encrypt vault data with the sync key material
     String encVault;
-    if (masterPassword == syncEncryptionKey) {
-      // Same key — just read the local encrypted file directly
+    if (listEquals(masterKeyMaterial, syncKeyMaterial)) {
+      // Same key material — just read the local encrypted file directly
       final encFile = File('${directory.path}/Paranoid/vault.enc');
       encVault = await encFile.readAsString();
     } else {
-      // Different keys — decrypt with master password, re-encrypt with sync key
+      // Different key material — decrypt with master key, re-encrypt with sync key
       final encFile = File('${directory.path}/Paranoid/vault.enc');
       final localEncrypted = await encFile.readAsString();
-      final plainJson = vault.dec3(localEncrypted, masterPassword);
-      encVault = vault.enc3(plainJson, syncEncryptionKey);
+      final plainJson = vault.dec3(localEncrypted, masterKeyMaterial);
+      encVault = vault.enc3(plainJson, syncKeyMaterial);
     }
 
     final templatesJson = jsonEncode({'templates': vault.templateManager.toJson()});
