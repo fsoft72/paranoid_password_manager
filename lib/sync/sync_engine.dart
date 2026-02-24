@@ -97,7 +97,7 @@ class SyncEngine {
       Uint8List syncKeyMaterial;
       if (syncPasswordHash.isNotEmpty) {
         final syncSalt = Uint8List.fromList(utf8.encode(syncPasswordHash.substring(0, SALT_LENGTH)));
-        syncKeyMaterial = deriveKeyMaterial(syncPasswordHash, syncSalt);
+        syncKeyMaterial = await deriveKeyMaterialAsync(syncPasswordHash, syncSalt);
       } else {
         syncKeyMaterial = appStore.getDerivedKeyBytes();
       }

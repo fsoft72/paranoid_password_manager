@@ -161,7 +161,7 @@ class CreateMasterPassword extends StatelessWidget {
                       height: 52,
                       width: double.infinity,
                       child: ElevatedButton(
-                        onPressed: () {
+                        onPressed: () async {
                           if (password1.value != password2.value) {
                             showSafeSnackbar(
                               title: 'Error',
@@ -174,8 +174,8 @@ class CreateMasterPassword extends StatelessWidget {
 
                           appStore.setMasterPassword(password1.value);
                           final salt = generateSalt();
-                          appStore.deriveAndCacheKey(password1.value, salt);
-                          appStore.getVault().saveMeta();
+                          await appStore.deriveAndCacheKey(password1.value, salt);
+                          await appStore.getVault().saveMeta();
                           Get.off(() => const HomeScreen());
                         },
                         style: ElevatedButton.styleFrom(

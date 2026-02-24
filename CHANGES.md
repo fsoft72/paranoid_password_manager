@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-02-24 — Move PBKDF2 key derivation to background isolate
+
+### Performance Fix
+- PBKDF2 with 600,000 iterations was running synchronously on the main/UI thread,
+  freezing the UI for several seconds after entering the master password.
+- Added `deriveKeyMaterialAsync()` in `utils.dart` that uses Flutter `compute()` to
+  run PBKDF2 in a background isolate.
+- Made `AppStore.deriveAndCacheKey()` async — all callers now `await` it.
+- The loading spinner stays responsive while key derivation runs in the background.
+
+### Files Changed
+- `lib/utils.dart` — added `deriveKeyMaterialAsync()` and `_deriveKeyMaterialIsolate()`
+- `lib/config/store.dart` — `deriveAndCacheKey()` is now `Future<void>`
+- `lib/models/vault.dart` — `await` on `deriveAndCacheKey()` and `deriveKeyMaterialAsync()`
+  in checkMasterPassword, migration, export/import
+- `lib/screens/create_master_password.dart` — `await` on `deriveAndCacheKey()`
+- `lib/sync/sync_engine.dart` — `await` on `deriveKeyMaterialAsync()`
+
 ## 2026-02-24 — ISSUE-03: Fix 4-character password verification
 
 ### Security Fix

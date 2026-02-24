@@ -245,11 +245,11 @@ class AppStore extends GetxController {
     return password.value;
   }
 
-  /// Derives 96 bytes of key material from [password] and [salt] using PBKDF2,
-  /// then caches the result in [derivedKeyBytes] and [vaultSalt].
-  void deriveAndCacheKey(String password, Uint8List salt) {
+  /// Derives 96 bytes of key material from [password] and [salt] using PBKDF2
+  /// in a background isolate, then caches the result in [derivedKeyBytes] and [vaultSalt].
+  Future<void> deriveAndCacheKey(String password, Uint8List salt) async {
     vaultSalt = salt;
-    derivedKeyBytes = deriveKeyMaterial(password, salt);
+    derivedKeyBytes = await deriveKeyMaterialAsync(password, salt);
   }
 
   /// Returns the cached derived key material.

@@ -172,7 +172,7 @@ class Vault {
     if (format >= 2 && map['salt'] != null) {
       // Format 2+: PBKDF2
       final salt = Uint8List.fromList(base64.decode(map['salt']));
-      appStore.deriveAndCacheKey(appStore.getPassword(), salt);
+      await appStore.deriveAndCacheKey(appStore.getPassword(), salt);
       final dtInt = map['dt'];
       final enc = mkEncCheck(dtInt);
       if (enc != map['enc']) return false;
@@ -221,7 +221,7 @@ class Vault {
 
     // Generate new salt and derive PBKDF2 key material
     final salt = generateSalt();
-    appStore.deriveAndCacheKey(password, salt);
+    await appStore.deriveAndCacheKey(password, salt);
 
     // Re-encrypt vault entries if they exist
     final encFile = File('${directory.path}/Paranoid/vault.enc');
@@ -527,7 +527,7 @@ class Vault {
     final encryptedZip = File('${directory.path}/Paranoid/vault.enc.xzip.tmp');
 
     final salt = generateSalt();
-    final keyMaterial = deriveKeyMaterial(password, salt);
+    final keyMaterial = await deriveKeyMaterialAsync(password, salt);
 
     final zipBytes = await zipFile.readAsBytes();
     final encryptedBytes = encBytes3(zipBytes, keyMaterial);
@@ -666,7 +666,7 @@ class Vault {
     final salt = Uint8List.fromList(allBytes.sublist(0, SALT_LENGTH));
     final encryptedBytes = allBytes.sublist(SALT_LENGTH);
 
-    final keyMaterial = deriveKeyMaterial(password, salt);
+    final keyMaterial = await deriveKeyMaterialAsync(password, salt);
     final decryptedBytes = decBytes3(encryptedBytes, keyMaterial);
 
     final decryptedZipFile = File('${directory.path}/Paranoid/vault.zip');

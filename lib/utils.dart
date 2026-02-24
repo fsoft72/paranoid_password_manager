@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:encrypt/encrypt.dart';
+import 'package:flutter/foundation.dart' hide Key;
 import 'package:uuid/uuid.dart';
 import 'package:encrypt/encrypt.dart' as encrypt;
 import 'package:pointycastle/key_derivators/pbkdf2.dart';
@@ -65,6 +66,34 @@ Uint8List deriveKeyMaterial(
   final derivator = PBKDF2KeyDerivator(HMac(SHA256Digest(), 64));
   derivator.init(Pbkdf2Parameters(salt, iterations, outputLength));
   return derivator.process(Uint8List.fromList(utf8.encode(password)));
+}
+
+/// Runs [deriveKeyMaterial] in a background isolate to avoid blocking the UI.
+///
+/// Accepts the same parameters as [deriveKeyMaterial]. Use this from the main
+/// isolate whenever PBKDF2 derivation would otherwise freeze the UI thread.
+Future<Uint8List> deriveKeyMaterialAsync(
+  String password,
+  Uint8List salt, {
+  int iterations = PBKDF2_ITERATIONS,
+  int outputLength = KEY_MATERIAL_LENGTH,
+}) {
+  return compute(_deriveKeyMaterialIsolate, {
+    'password': password,
+    'salt': salt,
+    'iterations': iterations,
+    'outputLength': outputLength,
+  });
+}
+
+/// Top-level function for [compute] — deserializes params and runs PBKDF2.
+Uint8List _deriveKeyMaterialIsolate(Map<String, dynamic> params) {
+  return deriveKeyMaterial(
+    params['password'] as String,
+    params['salt'] as Uint8List,
+    iterations: params['iterations'] as int,
+    outputLength: params['outputLength'] as int,
+  );
 }
 
 /// Wraps a 32-byte [Uint8List] as an [encrypt.Key].
