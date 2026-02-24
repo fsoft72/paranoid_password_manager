@@ -5,6 +5,7 @@ import 'package:paranoid_password_manager/config/app_colors.dart';
 import '../config/store.dart';
 import '../config/version.dart';
 import '../utils/snackbar_helper.dart';
+import '../utils.dart';
 import 'home.dart';
 
 class CreateMasterPassword extends StatelessWidget {
@@ -172,6 +173,8 @@ class CreateMasterPassword extends StatelessWidget {
                           }
 
                           appStore.setMasterPassword(password1.value);
+                          final salt = generateSalt();
+                          appStore.deriveAndCacheKey(password1.value, salt);
                           appStore.getVault().saveMeta();
                           Get.off(() => const HomeScreen());
                         },
