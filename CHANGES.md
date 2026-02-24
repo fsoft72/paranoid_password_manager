@@ -1,5 +1,18 @@
 # Changes
 
+## 2026-02-24 - Extract color constants and restyle entry_view, entry_edit, template_manager
+
+### Added
+- **lib/config/app_colors.dart**: centralized color constants for the dark-blue theme (backgrounds, inputs, field rows, theme-level colors). All hardcoded hex values now live in one file.
+
+### Changed
+- **entry_view.dart**: navy AppBar, gradient body, blue-tinted field rows (`FIELD_ROW_BG` / `FIELD_ROW_BORDER`), glowing icon avatar with drop shadow, primary-accented labels and action icons
+- **entry_edit.dart**: navy AppBar, gradient body, primary-tinted section headers, styled Template button, glowing FAB with blue shadow, blue field labels
+- **template_manager.dart**: navy AppBar, gradient body, custom dark card styling (replaces default Card), blue-tinted icon avatars, primary-accented field count pills, glowing extended FAB
+- **home.dart**: replaced all hardcoded hex colors with `AppColors.*` constants
+- **master_password_screen.dart**: replaced all hardcoded hex colors with `AppColors.*` constants
+- **main.dart**: theme `ColorScheme` and `InputDecorationTheme` now use `AppColors.*` constants
+
 ## 2026-02-24 - Restyle home screen with dark blue theme
 
 ### Changed

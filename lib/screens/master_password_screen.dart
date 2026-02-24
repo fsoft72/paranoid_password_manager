@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../config/app_colors.dart';
 import '../config/env.dart';
 import '../config/version.dart';
 import 'package:paranoid_password_manager/screens/loading_screen.dart';
@@ -149,7 +150,7 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen> with Ticker
               hintText: 'Master password',
               prefixIcon: Icon(Icons.lock_outline, color: colorScheme.primary),
               filled: true,
-              fillColor: const Color(0xFF252530),
+              fillColor: AppColors.INPUT_FILL,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide.none,
@@ -283,9 +284,9 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen> with Ticker
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        const Color(0xFF0D1030),
-                        Color.lerp(const Color(0xFF1A1A4E), colorScheme.primary, 0.15)!,
-                        const Color(0xFF161620),
+                        AppColors.NAVY_DARK,
+                        Color.lerp(AppColors.NAVY_BLUE, colorScheme.primary, 0.15)!,
+                        AppColors.DEEP_DARK,
                       ],
                       stops: const [0.0, 0.6, 1.0],
                     ),
@@ -391,7 +392,7 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen> with Ticker
 
             // ── Bottom form section ──
             Container(
-              color: const Color(0xFF161620),
+              color: AppColors.DEEP_DARK,
               padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
               child: Center(
                 child: ConstrainedBox(
@@ -454,9 +455,9 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen> with Ticker
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                const Color(0xFF0D1030),
-                Color.lerp(const Color(0xFF1A1A4E), colorScheme.primary, 0.15)!,
-                const Color(0xFF0A0E2A),
+                AppColors.NAVY_DARK,
+                Color.lerp(AppColors.NAVY_BLUE, colorScheme.primary, 0.15)!,
+                AppColors.NAVY_DEEP,
               ],
               stops: const [0.0, 0.5, 1.0],
             ),
@@ -607,7 +608,7 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen> with Ticker
             Expanded(
               flex: 4,
               child: Container(
-                color: const Color(0xFF161620),
+                color: AppColors.DEEP_DARK,
                 child: _buildDesktopFormPanel(context),
               ),
             ),
@@ -618,7 +619,7 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen> with Ticker
 
     // Mobile: portrait layout with top branding hero + bottom form
     return Scaffold(
-      backgroundColor: const Color(0xFF161620),
+      backgroundColor: AppColors.DEEP_DARK,
       body: _buildMobileLayout(context),
     );
   }

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/components/dialog.dart';
 import 'package:liwe3/utils/debug.dart';
+import 'package:paranoid_password_manager/config/app_colors.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 import 'package:paranoid_password_manager/config/template_field_types.dart';
 import 'package:paranoid_password_manager/screens/template_edit.dart';
@@ -43,6 +44,7 @@ class EntryViewScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     FormTemplate template = vaultEntry.form;
+    final colorScheme = Theme.of(context).colorScheme;
 
     Widget _menu() {
       return PopupMenuButton(
@@ -70,7 +72,6 @@ class EntryViewScreen extends StatelessWidget {
       final RxBool showValue = isSensitive ? false.obs : true.obs;
 
       if (field.type == FIELD_TYPE_FILE) {
-        // For file type, we might want to display the filename or a placeholder.
         String displayValue = "No file selected";
         if (value.isNotEmpty) {
           displayValue = "File selected (click to change)";
@@ -78,9 +79,9 @@ class EntryViewScreen extends StatelessWidget {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: Colors.grey[900],
+            color: AppColors.FIELD_ROW_BG,
             border: Border(
-              bottom: BorderSide(color: Colors.grey[800]!, width: 1),
+              bottom: BorderSide(color: AppColors.FIELD_ROW_BORDER, width: 0.5),
             ),
           ),
           child: Row(
@@ -90,9 +91,10 @@ class EntryViewScreen extends StatelessWidget {
                 child: Text(
                   field.name.toUpperCase(),
                   style: TextStyle(
-                    color: Colors.grey[400],
+                    color: colorScheme.primary.withAlpha(150),
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
+                    letterSpacing: 0.5,
                   ),
                 ),
               ),
@@ -116,9 +118,9 @@ class EntryViewScreen extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.grey[900],
+          color: AppColors.FIELD_ROW_BG,
           border: Border(
-            bottom: BorderSide(color: Colors.grey[800]!, width: 1),
+            bottom: BorderSide(color: AppColors.FIELD_ROW_BORDER, width: 0.5),
           ),
         ),
         child: Row(
@@ -129,7 +131,7 @@ class EntryViewScreen extends StatelessWidget {
               child: Text(
                 field.name.replaceAll('_', ' ').capitalize!,
                 style: TextStyle(
-                  color: Colors.grey[400],
+                  color: colorScheme.primary.withAlpha(150),
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
@@ -146,7 +148,7 @@ class EntryViewScreen extends StatelessWidget {
                               // You could open URL here
                             },
                             child: Text(
-                              showValue.value ? value : '•' * 8,
+                              showValue.value ? value : '\u2022' * 8,
                               style: TextStyle(
                                 color: field.url ? Colors.blue[300] : Colors.white,
                                 fontSize: 14,
@@ -156,7 +158,7 @@ class EntryViewScreen extends StatelessWidget {
                             ),
                           )
                         : Text(
-                            showValue.value ? value : '•' * 8,
+                            showValue.value ? value : '\u2022' * 8,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 14,
@@ -169,7 +171,7 @@ class EntryViewScreen extends StatelessWidget {
                     IconButton(
                       icon: Obx(() => Icon(
                             showValue.value ? Icons.visibility_off : Icons.visibility,
-                            color: Colors.grey[400],
+                            color: colorScheme.primary.withAlpha(120),
                             size: 20,
                           )),
                       padding: EdgeInsets.zero,
@@ -180,8 +182,8 @@ class EntryViewScreen extends StatelessWidget {
                     ),
                   IconButton(
                     icon: Icon(
-                      Icons.copy,
-                      color: Colors.grey[400],
+                      Icons.copy_rounded,
+                      color: colorScheme.primary.withAlpha(120),
                       size: 20,
                     ),
                     padding: EdgeInsets.zero,
@@ -209,13 +211,15 @@ class EntryViewScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: AppColors.DEEP_DARK,
       appBar: AppBar(
-        backgroundColor: Colors.grey[900],
+        backgroundColor: AppColors.NAVY_DARK,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
         title: Text(vaultEntry.title),
         actions: [
           IconButton(
-            icon: const Icon(Icons.edit),
+            icon: const Icon(Icons.edit_rounded),
             onPressed: () {
               Get.to(() => EntryEditScreen(vaultEntry: vaultEntry));
             },
@@ -223,89 +227,96 @@ class EntryViewScreen extends StatelessWidget {
           _menu(),
         ],
       ),
-      body: Column(
-        children: [
-          // Header with icon and subtitle
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.grey[900],
-              border: Border(
-                bottom: BorderSide(color: Colors.grey[800]!, width: 1),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
+            stops: [0.0, 0.3],
+          ),
+        ),
+        child: Column(
+          children: [
+            // Header with icon and subtitle
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withAlpha(10),
+                border: Border(
+                  bottom: BorderSide(color: colorScheme.primary.withAlpha(25), width: 0.5),
+                ),
               ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 60,
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: vaultEntry.iconColor != null
-                        ? Color(int.parse(vaultEntry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
-                        : Colors.blue,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Center(
-                    child: AppIcons.getColoredIcon(
-                      vaultEntry.icon,
-                      'FFFFFF', // White color for icon
-                      32,
+              child: Row(
+                children: [
+                  Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: vaultEntry.iconColor != null
+                          ? Color(int.parse(vaultEntry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
+                          : colorScheme.primary.withAlpha(60),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (vaultEntry.iconColor != null
+                                  ? Color(int.parse(vaultEntry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
+                                  : colorScheme.primary)
+                              .withAlpha(40),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Center(
+                      child: AppIcons.getColoredIcon(
+                        vaultEntry.icon,
+                        'FFFFFF',
+                        32,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        vaultEntry.title,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          vaultEntry.title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        template.name.value.capitalize ?? '',
-                        style: TextStyle(
-                          color: Colors.grey[400],
-                          fontSize: 14,
+                        const SizedBox(height: 4),
+                        Text(
+                          template.name.value.capitalize ?? '',
+                          style: TextStyle(
+                            color: colorScheme.primary.withAlpha(180),
+                            fontSize: 14,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                IconButton(
-                  icon: Icon(Icons.star_border, color: Colors.grey[400]),
-                  onPressed: () {
-                    // TODO: Add favorite functionality
-                  },
-                ),
-              ],
+                  IconButton(
+                    icon: Icon(Icons.star_border, color: colorScheme.primary.withAlpha(120)),
+                    onPressed: () {
+                      // TODO: Add favorite functionality
+                    },
+                  ),
+                ],
+              ),
             ),
-          ),
 
-          // Fields list
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.zero,
-              children: [
-                // Template fields
-                ...template.fields.map((field) {
-                  final value = vaultEntry.values[field.id] ?? '';
-                  if (value == '') {
-                    return const SizedBox.shrink();
-                  }
-                  return Builder(
-                    builder: (ctx) => _buildField(ctx, field, value),
-                  );
-                }),
-
-                // Custom fields section
-                if (vaultEntry.customFields.isNotEmpty) ...[
-                  ...vaultEntry.customFields.map((field) {
+            // Fields list
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  // Template fields
+                  ...template.fields.map((field) {
                     final value = vaultEntry.values[field.id] ?? '';
                     if (value == '') {
                       return const SizedBox.shrink();
@@ -314,42 +325,56 @@ class EntryViewScreen extends StatelessWidget {
                       builder: (ctx) => _buildField(ctx, field, value),
                     );
                   }),
-                ],
 
-                // Metadata section at bottom
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.grey[900],
-                    border: Border(
-                      top: BorderSide(color: Colors.grey[800]!, width: 1),
+                  // Custom fields section
+                  if (vaultEntry.customFields.isNotEmpty) ...[
+                    ...vaultEntry.customFields.map((field) {
+                      final value = vaultEntry.values[field.id] ?? '';
+                      if (value == '') {
+                        return const SizedBox.shrink();
+                      }
+                      return Builder(
+                        builder: (ctx) => _buildField(ctx, field, value),
+                      );
+                    }),
+                  ],
+
+                  // Metadata section at bottom
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    margin: const EdgeInsets.only(top: 8),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primary.withAlpha(8),
+                      border: Border(
+                        top: BorderSide(color: colorScheme.primary.withAlpha(25), width: 0.5),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Last Modified: ${DateTime.now().toString().split('.')[0]} CEST',
+                          style: TextStyle(
+                            color: Colors.grey[600],
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Created: ${DateTime.now().toString().split('.')[0]} CEST',
+                          style: TextStyle(
+                            color: Colors.grey[600],
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Last Modified: ${DateTime.now().toString().split('.')[0]} CEST',
-                        style: TextStyle(
-                          color: Colors.grey[500],
-                          fontSize: 12,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Created: ${DateTime.now().toString().split('.')[0]} CEST',
-                        style: TextStyle(
-                          color: Colors.grey[500],
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

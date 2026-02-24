@@ -5,6 +5,7 @@ import 'package:upgrader/upgrader.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../config/app_colors.dart';
 import '../config/store.dart';
 import '../config/version.dart';
 import '../models/vault.dart';
@@ -96,7 +97,7 @@ class HomeScreen extends StatelessWidget {
                       )
                     : null,
                 filled: true,
-                fillColor: const Color(0xFF1A1A3E),
+                fillColor: AppColors.INPUT_FILL_BLUE,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none,
@@ -121,8 +122,8 @@ class HomeScreen extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Color(0xFF12122E),
-            Color(0xFF0D1030),
+            AppColors.NAVY_BOTTOM,
+            AppColors.NAVY_DARK,
           ],
         ),
         border: Border(
@@ -401,14 +402,14 @@ class HomeScreen extends StatelessWidget {
 
     return UpgradeAlert(
       child: Scaffold(
-        backgroundColor: const Color(0xFF161620),
+        backgroundColor: AppColors.DEEP_DARK,
         appBar: AppBar(
           title: _searchBar(),
           actions: [
             _menu(),
           ],
           centerTitle: true,
-          backgroundColor: const Color(0xFF0D1030),
+          backgroundColor: AppColors.NAVY_DARK,
           elevation: 0,
           surfaceTintColor: Colors.transparent,
         ),
@@ -418,8 +419,8 @@ class HomeScreen extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Color(0xFF0D1030),
-                Color(0xFF161620),
+                AppColors.NAVY_DARK,
+                AppColors.DEEP_DARK,
               ],
               stops: [0.0, 0.3],
             ),

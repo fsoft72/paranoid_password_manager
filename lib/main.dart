@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/utils/debug.dart';
+import 'config/app_colors.dart';
 import 'screens/create_master_password.dart';
 import 'models/vault.dart';
 import 'config/store.dart';
@@ -45,7 +46,7 @@ class MyApp extends StatelessWidget with WidgetsBindingObserver {
             home: Scaffold(
               body: Center(
                 child: CircularProgressIndicator(
-                  color: Color(0xFF6750A4),
+                  color: AppColors.PRIMARY,
                 ),
               ),
             ),
@@ -60,11 +61,11 @@ class MyApp extends StatelessWidget with WidgetsBindingObserver {
             theme: ThemeData(
               useMaterial3: true,
               colorScheme: const ColorScheme.dark(
-                primary: Color.fromARGB(255, 62, 106, 230),
-                secondary: Color.fromARGB(255, 109, 133, 211),
-                tertiary: Color.fromARGB(255, 219, 205, 8),
-                surface: Color(0xFF1C1B1F),
-                error: Color(0xFFCF6679),
+                primary: AppColors.PRIMARY,
+                secondary: AppColors.SECONDARY,
+                tertiary: AppColors.TERTIARY,
+                surface: AppColors.SURFACE,
+                error: AppColors.ERROR,
                 onPrimary: Colors.white,
                 onSecondary: Colors.black,
                 onSurface: Colors.white,
@@ -82,14 +83,14 @@ class MyApp extends StatelessWidget with WidgetsBindingObserver {
               ),
               inputDecorationTheme: InputDecorationTheme(
                 filled: true,
-                fillColor: const Color(0xFF2F2F2F),
+                fillColor: AppColors.INPUT_FILL_LEGACY,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none,
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: Color(0xFF6750A4), width: 2),
+                  borderSide: const BorderSide(color: AppColors.FOCUS_BORDER_LEGACY, width: 2),
                 ),
               ),
               cardTheme: CardThemeData(
@@ -101,7 +102,7 @@ class MyApp extends StatelessWidget with WidgetsBindingObserver {
               appBarTheme: const AppBarTheme(
                 elevation: 0,
                 centerTitle: true,
-                backgroundColor: Color(0xFF1C1B1F),
+                backgroundColor: AppColors.SURFACE,
               ),
             ),
             home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
