@@ -1,5 +1,34 @@
 # Changes
 
+## 2026-02-24 — ISSUE-06: Switch from AES-SIC to AES-256-GCM
+
+### Security Fix
+- Encryption used AES in SIC mode without any message authentication. An attacker
+  could modify the encrypted vault without detection (no HMAC, no integrity tag).
+- All encryption now uses AES-256-GCM, which provides both confidentiality and
+  integrity via a 16-byte authentication tag. Tampered ciphertext or wrong keys
+  are detected and rejected at decryption time.
+- GCM nonces are 12 bytes (96-bit, per NIST SP 800-38D), generated fresh per
+  encryption layer via `Random.secure()`.
+- Vault format bumped from 3 to 4; automatic migration on first unlock.
+- Byte-level (`encBytes3`/`decBytes3`): `[GCM_MAGIC(4) | n1(12) | n2(12) | n3(12) | ciphertext]`
+- String-level (`enc3`/`dec3`): `gcm:base64(nonces):ciphertext`
+- Password verification (`mkEncCheck`): encrypts a known constant with GCM; the
+  auth tag serves as both integrity and password check — no more deterministic
+  comparison.
+- `dec3()` and `decBytes3()` auto-detect format via magic bytes / prefix for
+  backward compatibility with format 2/3 vault data.
+
+### Files Changed
+- `lib/utils.dart` — GCM primitives (`encryptStringGcm`, `decryptStringGcm`,
+  `encryptBytesGcm`, `decryptBytesGcm`, `generateNonce`, `nonceFromBytes`),
+  GCM constants, refactored `encBytes3`/`decBytes3` with format detection
+- `lib/models/vault.dart` — `SAVE_FORMAT=4`, GCM in `enc3`/`dec3`/`mkEncCheck`,
+  `_verifyEncCheckGcm`, `_mkEncCheckLegacy`, `_migrateToFormat4`,
+  3-way format detection in `checkMasterPassword`
+- `test/utils_test.dart` — 18 new/updated tests: GCM round-trip (string + bytes),
+  wrong-key rejection, tamper detection, magic bytes, backward compat with SIC
+
 ## 2026-02-24 — Move PBKDF2 key derivation to background isolate
 
 ### Performance Fix

@@ -23,7 +23,10 @@ import 'vault_entry.dart';
 import '../utils.dart';
 
 // ignore: constant_identifier_names
-const SAVE_FORMAT = 3;
+const SAVE_FORMAT = 4;
+
+/// Known plaintext constant used by format-4 encryption check (GCM).
+const _ENC_CHECK_PLAINTEXT = 'paranoid_enc_check_v4';
 
 class Vault {
   final RxList<VaultEntry> _entries = <VaultEntry>[].obs;
@@ -152,10 +155,13 @@ class Vault {
 
   /// Verifies the master password against the stored vault metadata.
   ///
-  /// For format >= 2 (PBKDF2), derives the key from the stored salt and
-  /// compares the encryption check token.
+  /// For format >= 4 (GCM), verifies by attempting GCM decryption of the
+  /// encryption check token; if the auth tag validates and the plaintext
+  /// matches [_ENC_CHECK_PLAINTEXT], the password is correct.
+  /// For format 2-3 (SIC), derives the key and compares the deterministic
+  /// encryption check token, then migrates to format 4.
   /// For format 1 (legacy MD5), verifies using the old scheme and then
-  /// automatically migrates the vault to format 2.
+  /// automatically migrates through to format 4.
   ///
   /// Returns `true` if the password is correct, `false` otherwise.
   Future<bool> checkMasterPassword() async {
@@ -169,21 +175,22 @@ class Vault {
 
     final format = map['format'] ?? 1;
 
-    if (format >= 2 && map['salt'] != null) {
-      // Format 2+: PBKDF2
+    if (format >= 4 && map['salt'] != null) {
+      // Format 4+: GCM authenticated encryption check
+      final salt = Uint8List.fromList(base64.decode(map['salt']));
+      await appStore.deriveAndCacheKey(appStore.getPassword(), salt);
+      return _verifyEncCheckGcm(map['enc']);
+    } else if (format >= 2 && map['salt'] != null) {
+      // Format 2-3: SIC — verify then migrate to format 4
       final salt = Uint8List.fromList(base64.decode(map['salt']));
       await appStore.deriveAndCacheKey(appStore.getPassword(), salt);
       final dtInt = map['dt'];
-      final enc = mkEncCheck(dtInt);
+      final enc = _mkEncCheckLegacy(dtInt);
       if (enc != map['enc']) return false;
-
-      // Migrate format 2 → 3 (random IVs) if needed
-      if (format < 3) {
-        await _migrateToFormat3();
-      }
+      await _migrateToFormat4();
       return true;
     } else {
-      // Legacy format 1: MD5 -- verify then migrate
+      // Legacy format 1: MD5 — verify then migrate
       return _checkAndMigrateLegacy(map);
     }
   }
@@ -211,10 +218,10 @@ class Vault {
     return true;
   }
 
-  /// Migrates a format-1 vault to format-2 (PBKDF2).
+  /// Migrates a format-1 vault to format 4 (PBKDF2 + GCM).
   ///
   /// Generates a new salt, derives PBKDF2 key material, re-encrypts
-  /// vault entries with the new keys, and saves updated metadata.
+  /// vault entries with GCM, and saves updated metadata.
   Future<void> _migrateToFormat2() async {
     final directory = appStore.appDirectory.value;
     final password = appStore.getPassword();
@@ -234,16 +241,16 @@ class Vault {
       await tmpFile.rename('${directory.path}/Paranoid/vault.enc');
     }
 
-    // Save new vault.meta with salt and format 3
+    // Save new vault.meta with salt and format 4
     await saveMeta();
-    zprint('=== Vault migrated from format 1 to format 3 (PBKDF2 + random IVs)');
+    zprint('=== Vault migrated from format 1 to format 4 (PBKDF2 + GCM)');
   }
 
-  /// Migrates a format-2 vault to format-3 (random IVs).
+  /// Migrates a format-2/3 vault to format-4 (AES-256-GCM).
   ///
-  /// Re-reads vault.enc, decrypts with format-2 key-derived IVs,
-  /// re-encrypts with random IVs, and saves updated metadata.
-  Future<void> _migrateToFormat3() async {
+  /// Re-reads vault.enc, decrypts with the old format (auto-detected by dec3),
+  /// re-encrypts with GCM, and saves updated metadata with GCM enc check.
+  Future<void> _migrateToFormat4() async {
     final directory = appStore.appDirectory.value;
     final encFile = File('${directory.path}/Paranoid/vault.enc');
     if (!await encFile.exists()) return;
@@ -258,14 +265,49 @@ class Vault {
     await tmpFile.rename('${directory.path}/Paranoid/vault.enc');
 
     await saveMeta();
-    zprint('=== Vault migrated from format 2 to format 3 (random IVs)');
+    zprint('=== Vault migrated to format 4 (AES-256-GCM)');
   }
 
-  /// Creates an encryption check token from a timestamp integer.
+  /// Creates an encryption check token using AES-256-GCM.
   ///
-  /// Uses the PBKDF2-derived key material to encrypt the MD5 of the
-  /// timestamp, producing a deterministic check value for password verification.
-  String mkEncCheck(dtInt) {
+  /// Encrypts [_ENC_CHECK_PLAINTEXT] with a random nonce and the first 32 bytes
+  /// of the PBKDF2-derived key material. Output: `gcm:base64(nonce):ciphertext`.
+  /// The GCM auth tag embedded in the ciphertext serves as both integrity check
+  /// and password verification — wrong key or tampered data will fail decryption.
+  String mkEncCheck(dynamic dtInt) {
+    final keyBytes = appStore.getDerivedKeyBytes();
+    final key = keyFromBytes(keyBytes.sublist(0, 32));
+    final nonce = generateNonce();
+    final ciphertext = encryptStringGcm(_ENC_CHECK_PLAINTEXT, key, nonceFromBytes(nonce));
+    return 'gcm:${base64.encode(nonce)}:$ciphertext';
+  }
+
+  /// Verifies a format-4 GCM encryption check token.
+  ///
+  /// Attempts to decrypt the token with the derived key; returns true if
+  /// the GCM auth tag validates and the plaintext matches [_ENC_CHECK_PLAINTEXT].
+  bool _verifyEncCheckGcm(String enc) {
+    if (!enc.startsWith('gcm:')) return false;
+    try {
+      final parts = enc.split(':');
+      if (parts.length < 3) return false;
+      final nonce = base64.decode(parts[1]);
+      final ciphertext = parts.sublist(2).join(':');
+      final keyBytes = appStore.getDerivedKeyBytes();
+      final key = keyFromBytes(keyBytes.sublist(0, 32));
+      final plaintext = decryptStringGcm(ciphertext, key, nonceFromBytes(Uint8List.fromList(nonce)));
+      return plaintext == _ENC_CHECK_PLAINTEXT;
+    } catch (e) {
+      // GCM auth tag mismatch → wrong password
+      return false;
+    }
+  }
+
+  /// Creates a legacy (format 2/3) encryption check token from a timestamp.
+  ///
+  /// Used only during migration from format 2/3 to format 4. Uses SIC mode
+  /// with key-derived IV for deterministic comparison.
+  String _mkEncCheckLegacy(dynamic dtInt) {
     final dt = dtInt.toString();
     final dtMD5 = md5.convert(utf8.encode(dt)).toString();
     final keyBytes = appStore.getDerivedKeyBytes();
@@ -302,40 +344,39 @@ class Vault {
     return true;
   }
 
-  /// Triple-encrypts [source] using 3 AES keys derived from [keyMaterial]
-  /// with cryptographically random IVs.
+  /// Triple-encrypts [source] using AES-256-GCM with 3 keys from [keyMaterial].
   ///
   /// The [keyMaterial] must be at least [KEY_MATERIAL_LENGTH] (96) bytes.
-  /// Output format: `base64(iv1|iv2|iv3):ciphertext_base64`
-  /// The `:` separator is never part of standard base64, so it reliably
-  /// distinguishes format 3 from format 2.
+  /// Output format: `gcm:base64(n1|n2|n3):ciphertext_base64`
+  /// The `gcm:` prefix distinguishes format 4 from older formats.
   String enc3(String source, Uint8List keyMaterial) {
     if (keyMaterial.length < KEY_MATERIAL_LENGTH) {
       throw ArgumentError('keyMaterial must be at least $KEY_MATERIAL_LENGTH bytes');
     }
 
-    final iv1 = generateIV();
-    final iv2 = generateIV();
-    final iv3 = generateIV();
+    final n1 = generateNonce();
+    final n2 = generateNonce();
+    final n3 = generateNonce();
 
     final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
     final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
     final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
 
-    String enc = encryptString(source, key1, ivFromBytes(iv1));
-    enc = encryptString(enc, key2, ivFromBytes(iv2));
-    enc = encryptString(enc, key3, ivFromBytes(iv3));
+    String enc = encryptStringGcm(source, key1, nonceFromBytes(n1));
+    enc = encryptStringGcm(enc, key2, nonceFromBytes(n2));
+    enc = encryptStringGcm(enc, key3, nonceFromBytes(n3));
 
-    // Prepend concatenated IVs as base64
-    final ivBytes = Uint8List.fromList([...iv1, ...iv2, ...iv3]);
-    return '${base64.encode(ivBytes)}:$enc';
+    // Prepend concatenated nonces as base64
+    final nonceBytes = Uint8List.fromList([...n1, ...n2, ...n3]);
+    return 'gcm:${base64.encode(nonceBytes)}:$enc';
   }
 
   /// Triple-decrypts [source] using 3 AES keys derived from [keyMaterial].
   ///
   /// Auto-detects the format:
-  /// - Format 3 (`:` separator found): extracts random IVs from base64 prefix
-  /// - Format 2 (no `:` separator): uses key-derived IVs (backward compat)
+  /// - Format 4 (`gcm:` prefix): AES-256-GCM with 12-byte nonces
+  /// - Format 3 (`:` separator): AES-SIC with random 16-byte IVs
+  /// - Format 2 (no `:` separator): AES-SIC with key-derived IVs
   ///
   /// Decryption is performed in reverse key order (key3 -> key2 -> key1).
   String dec3(String source, Uint8List keyMaterial) {
@@ -343,27 +384,64 @@ class Vault {
       throw ArgumentError('keyMaterial must be at least $KEY_MATERIAL_LENGTH bytes');
     }
 
-    final colonIdx = source.indexOf(':');
-    if (colonIdx > 0) {
-      // Format 3: random IVs prepended as base64
-      final ivBytes = base64.decode(source.substring(0, colonIdx));
-      final ciphertext = source.substring(colonIdx + 1);
-
-      final iv1 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(0, IV_LENGTH)));
-      final iv2 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(IV_LENGTH, IV_LENGTH * 2)));
-      final iv3 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(IV_LENGTH * 2, IV_LENGTH * 3)));
-
-      final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
-      final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
-      final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
-
-      String dec = decryptString(ciphertext, key3, iv3);
-      dec = decryptString(dec, key2, iv2);
-      dec = decryptString(dec, key1, iv1);
-      return dec;
+    if (source.startsWith('gcm:')) {
+      // Format 4: GCM with 12-byte nonces
+      return _dec3Gcm(source, keyMaterial);
     }
 
-    // Format 2: key-derived IVs (backward compatibility)
+    final colonIdx = source.indexOf(':');
+    if (colonIdx > 0) {
+      // Format 3: SIC with random IVs
+      return _dec3Sic(source, colonIdx, keyMaterial);
+    }
+
+    // Format 2: SIC with key-derived IVs
+    return _dec3Legacy2(source, keyMaterial);
+  }
+
+  /// Decrypts format-4 GCM data: `gcm:base64(n1|n2|n3):ciphertext`.
+  String _dec3Gcm(String source, Uint8List keyMaterial) {
+    // Strip 'gcm:' prefix and split nonces from ciphertext
+    final afterPrefix = source.substring(4);
+    final colonIdx = afterPrefix.indexOf(':');
+    final nonceBytes = base64.decode(afterPrefix.substring(0, colonIdx));
+    final ciphertext = afterPrefix.substring(colonIdx + 1);
+
+    final n1 = nonceFromBytes(Uint8List.fromList(nonceBytes.sublist(0, GCM_NONCE_LENGTH)));
+    final n2 = nonceFromBytes(Uint8List.fromList(nonceBytes.sublist(GCM_NONCE_LENGTH, GCM_NONCE_LENGTH * 2)));
+    final n3 = nonceFromBytes(Uint8List.fromList(nonceBytes.sublist(GCM_NONCE_LENGTH * 2, GCM_NONCE_LENGTH * 3)));
+
+    final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
+    final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
+    final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
+
+    String dec = decryptStringGcm(ciphertext, key3, n3);
+    dec = decryptStringGcm(dec, key2, n2);
+    dec = decryptStringGcm(dec, key1, n1);
+    return dec;
+  }
+
+  /// Decrypts format-3 SIC data: `base64(iv1|iv2|iv3):ciphertext`.
+  String _dec3Sic(String source, int colonIdx, Uint8List keyMaterial) {
+    final ivBytes = base64.decode(source.substring(0, colonIdx));
+    final ciphertext = source.substring(colonIdx + 1);
+
+    final iv1 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(0, IV_LENGTH)));
+    final iv2 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(IV_LENGTH, IV_LENGTH * 2)));
+    final iv3 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(IV_LENGTH * 2, IV_LENGTH * 3)));
+
+    final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
+    final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
+    final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
+
+    String dec = decryptString(ciphertext, key3, iv3);
+    dec = decryptString(dec, key2, iv2);
+    dec = decryptString(dec, key1, iv1);
+    return dec;
+  }
+
+  /// Decrypts format-2 SIC data with key-derived IVs (no separator).
+  String _dec3Legacy2(String source, Uint8List keyMaterial) {
     final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
     final iv1 = ivFromBytes(keyMaterial.sublist(0, 16));
     final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
