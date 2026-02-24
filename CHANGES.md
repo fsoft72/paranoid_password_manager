@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-02-24 — ISSUE-01: Replace MD5 Key Derivation with PBKDF2
+
+### Security Fix
+- Replaced broken MD5 key derivation (`buildKey()`) with PBKDF2-HMAC-SHA256
+  using 600,000 iterations and a random 16-byte salt per vault
+- Key material derived once at login and cached, instead of re-derived per operation
+- Vault format bumped from 1 to 2; salt stored in `vault.meta`
+- Automatic migration: old format-1 vaults are decrypted with legacy MD5 keys,
+  then re-encrypted with PBKDF2 on first successful unlock
+- Export/import now uses PBKDF2 with a random salt prepended to the encrypted file
+- Sync engine updated to derive key material from sync password via PBKDF2
+
+### Files Changed
+- `lib/utils.dart` — new PBKDF2 functions, legacy MD5 kept for migration
+- `lib/config/store.dart` — key material caching in AppStore
+- `lib/models/vault.dart` — updated enc/dec, migration logic, format 2
+- `lib/screens/create_master_password.dart` — salt generation on vault creation
+- `lib/sync/sync_engine.dart` — PBKDF2 key material for sync
+- `test/utils_test.dart` — 16 unit tests for key derivation and encryption
+
 ## 2026-02-24 - Restyle remaining screens with dark-blue theme
 
 ### Changed
