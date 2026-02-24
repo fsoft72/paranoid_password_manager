@@ -188,19 +188,6 @@ class Vault {
     }
   }
 
-  String getPartialPassword(String dt) {
-    String pwd = appStore.getPassword().substring(0, min(4, appStore.getPassword().length));
-    // Convert pwd in md5
-    String pwdMD5 = toMD5(pwd);
-    // add dt to pwdMD5
-    String pwdMD5dt = pwdMD5 + dt;
-    // Convert pwdMD5dt in md5
-    String randomized = toMD5(pwdMD5dt);
-
-    // Get the first 16 chars
-    return randomized.substring(0, 16);
-  }
-
   /// Verifies the master password using the legacy MD5 scheme,
   /// then migrates the vault to format 2 (PBKDF2) if successful.
   Future<bool> _checkAndMigrateLegacy(Map<String, dynamic> meta) async {

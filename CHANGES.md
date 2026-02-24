@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-02-24 — ISSUE-03: Fix 4-character password verification
+
+### Security Fix
+- The `getPartialPassword()` method truncated the master password to its first 4
+  characters before hashing, meaning any password sharing the same prefix would pass
+  the verification check (brute-force search space reduced to ~14.7 million combos).
+- This vulnerability was already neutralized for format >= 2 vaults by the ISSUE-01
+  PBKDF2 migration: `mkEncCheck()` now derives from the **full** password via PBKDF2.
+- Removed the dead `getPartialPassword()` method from `vault.dart`.
+- Legacy format-1 migration in `_checkAndMigrateLegacy()` retains the 4-char check
+  for backward compatibility only — it migrates the vault to format 3 on first unlock.
+
+### Files Changed
+- `lib/models/vault.dart` — removed unused `getPartialPassword()` method
+
 ## 2026-02-24 — ISSUE-02: Fix Deterministic Initialization Vector
 
 ### Security Fix
