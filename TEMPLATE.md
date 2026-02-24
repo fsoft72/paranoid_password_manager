@@ -2,38 +2,42 @@
 
 This document defines the visual design system extracted from the **master_password_screen** and **home** screens. All new and existing screens should follow these guidelines for a cohesive dark-blue aesthetic.
 
+All colors are centralized in **`lib/config/app_colors.dart`**. Always use `AppColors.*` constants instead of hardcoded hex values.
+
 ---
 
 ## Color Palette
 
 ### Background Colors
 
-| Name              | Hex         | Usage                                        |
-|-------------------|-------------|----------------------------------------------|
-| Deep Dark         | `#161620`   | Scaffold background, form panels, content bg |
-| Navy Dark         | `#0D1030`   | AppBar background, gradient top              |
-| Navy Mid          | `#0A0E2A`   | Gradient endpoint (desktop branding panel)   |
-| Navy Blue         | `#1A1A4E`   | Gradient midpoint (lerped 15% with primary)  |
-| Navy Bottom Bar   | `#12122E`   | Bottom bar gradient top                      |
+| Constant              | Hex         | Usage                                        |
+|-----------------------|-------------|----------------------------------------------|
+| `AppColors.DEEP_DARK` | `#161620`   | Scaffold background, form panels, content bg |
+| `AppColors.NAVY_DARK` | `#0D1030`   | AppBar background, gradient top              |
+| `AppColors.NAVY_DEEP` | `#0A0E2A`   | Gradient endpoint (desktop branding panel)   |
+| `AppColors.NAVY_BLUE` | `#1A1A4E`   | Gradient midpoint (lerped 15% with primary)  |
+| `AppColors.NAVY_BOTTOM` | `#12122E` | Bottom bar gradient top                      |
 
 ### Input / Surface Colors
 
-| Name              | Hex         | Usage                                        |
-|-------------------|-------------|----------------------------------------------|
-| Input Fill Dark   | `#252530`   | Password fields, form text inputs            |
-| Input Fill Blue   | `#1A1A3E`   | Search bars, lighter input fields            |
+| Constant                  | Hex         | Usage                                    |
+|---------------------------|-------------|------------------------------------------|
+| `AppColors.INPUT_FILL`     | `#252530`   | Password fields, form text inputs        |
+| `AppColors.INPUT_FILL_BLUE`| `#1A1A3E`   | Search bars, lighter input fields        |
+| `AppColors.FIELD_ROW_BG`  | `#1C1C30`   | Field row backgrounds (entry view)       |
+| `AppColors.FIELD_ROW_BORDER`| `#2A2A45` | Field row borders (entry view)           |
 
 ### Theme Colors (from `ColorScheme.dark`)
 
-| Role       | Value                            | Hex / ARGB          |
-|------------|----------------------------------|---------------------|
-| Primary    | `Color.fromARGB(255, 62, 106, 230)` | `#3E6AE6`       |
-| Secondary  | `Color.fromARGB(255, 109, 133, 211)` | `#6D85D3`      |
-| Tertiary   | `Color.fromARGB(255, 219, 205, 8)` | `#DBCD08`        |
-| Surface    | `Color(0xFF1C1B1F)`              | `#1C1B1F`           |
-| Error      | `Color(0xFFCF6679)`              | `#CF6679`           |
-| onPrimary  | `Colors.white`                   | `#FFFFFF`           |
-| onSurface  | `Colors.white`                   | `#FFFFFF`           |
+| Constant            | Value                            | Hex / ARGB          |
+|---------------------|----------------------------------|---------------------|
+| `AppColors.PRIMARY` | `Color.fromARGB(255, 62, 106, 230)` | `#3E6AE6`       |
+| `AppColors.SECONDARY`| `Color.fromARGB(255, 109, 133, 211)` | `#6D85D3`     |
+| `AppColors.TERTIARY` | `Color.fromARGB(255, 219, 205, 8)` | `#DBCD08`       |
+| `AppColors.SURFACE` | `Color(0xFF1C1B1F)`              | `#1C1B1F`           |
+| `AppColors.ERROR`   | `Color(0xFFCF6679)`              | `#CF6679`           |
+| onPrimary           | `Colors.white`                   | `#FFFFFF`           |
+| onSurface           | `Colors.white`                   | `#FFFFFF`           |
 
 ### Grey Scale (for text)
 
