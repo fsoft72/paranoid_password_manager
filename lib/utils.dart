@@ -20,6 +20,9 @@ const SALT_LENGTH = 16;
 /// Length of derived key material in bytes (3 x 32-byte keys for triple encryption).
 const KEY_MATERIAL_LENGTH = 96;
 
+/// Length of initialization vector in bytes.
+const IV_LENGTH = 16;
+
 /// Generates a unique ID string using UUID v4.
 String generateID() {
   var uuid = const Uuid();
@@ -34,6 +37,17 @@ Uint8List generateSalt() {
   final rng = Random.secure();
   return Uint8List.fromList(
     List<int>.generate(SALT_LENGTH, (_) => rng.nextInt(256)),
+  );
+}
+
+/// Generates a cryptographically secure random IV of [IV_LENGTH] bytes.
+///
+/// Uses [Random.secure] to produce unpredictable random bytes
+/// suitable for use as an AES initialization vector.
+Uint8List generateIV() {
+  final rng = Random.secure();
+  return Uint8List.fromList(
+    List<int>.generate(IV_LENGTH, (_) => rng.nextInt(256)),
   );
 }
 
@@ -146,11 +160,14 @@ String hashSyncPassword(String password) {
   return sha256.convert(utf8.encode(password)).toString();
 }
 
-/// Triple-encrypts [source] bytes using 3 keys derived from [keyMaterial].
+/// Triple-encrypts [source] bytes using 3 keys derived from [keyMaterial]
+/// with cryptographically random IVs.
 ///
 /// The [keyMaterial] must be at least [KEY_MATERIAL_LENGTH] (96) bytes.
-/// It is split into 3 x 32-byte keys. For each key, the first 16 bytes
-/// are used as the IV.
+/// It is split into 3 x 32-byte keys. A random 16-byte IV is generated
+/// for each encryption layer and prepended to the output.
+///
+/// Output format: `[iv1(16) | iv2(16) | iv3(16) | ciphertext]`
 ///
 /// Throws [ArgumentError] if [keyMaterial] is shorter than 96 bytes.
 List<int> encBytes3(List<int> source, Uint8List keyMaterial) {
@@ -158,22 +175,23 @@ List<int> encBytes3(List<int> source, Uint8List keyMaterial) {
     throw ArgumentError('keyMaterial must be at least $KEY_MATERIAL_LENGTH bytes, got ${keyMaterial.length}');
   }
 
-  final key1 = keyMaterial.sublist(0, 32);
-  final key2 = keyMaterial.sublist(32, 64);
-  final key3 = keyMaterial.sublist(64, 96);
+  final iv1 = generateIV();
+  final iv2 = generateIV();
+  final iv3 = generateIV();
 
-  List<int> enc = encryptBytes(source, keyFromBytes(Uint8List.fromList(key1)), ivFromBytes(Uint8List.fromList(key1)));
-  enc = encryptBytes(enc, keyFromBytes(Uint8List.fromList(key2)), ivFromBytes(Uint8List.fromList(key2)));
-  enc = encryptBytes(enc, keyFromBytes(Uint8List.fromList(key3)), ivFromBytes(Uint8List.fromList(key3)));
+  List<int> enc = encryptBytes(source, keyFromBytes(keyMaterial.sublist(0, 32)), ivFromBytes(iv1));
+  enc = encryptBytes(enc, keyFromBytes(keyMaterial.sublist(32, 64)), ivFromBytes(iv2));
+  enc = encryptBytes(enc, keyFromBytes(keyMaterial.sublist(64, 96)), ivFromBytes(iv3));
 
-  return enc;
+  return [...iv1, ...iv2, ...iv3, ...enc];
 }
 
-/// Triple-decrypts [source] bytes using 3 keys derived from [keyMaterial].
+/// Triple-decrypts [source] bytes using 3 keys derived from [keyMaterial]
+/// with IVs extracted from the data prefix.
 ///
 /// The [keyMaterial] must be at least [KEY_MATERIAL_LENGTH] (96) bytes.
-/// It is split into 3 x 32-byte keys. For each key, the first 16 bytes
-/// are used as the IV. Decryption is performed in reverse key order.
+/// Expects input format: `[iv1(16) | iv2(16) | iv3(16) | ciphertext]`
+/// Decryption is performed in reverse key order (key3 -> key2 -> key1).
 ///
 /// Throws [ArgumentError] if [keyMaterial] is shorter than 96 bytes.
 List<int> decBytes3(List<int> source, Uint8List keyMaterial) {
@@ -181,13 +199,15 @@ List<int> decBytes3(List<int> source, Uint8List keyMaterial) {
     throw ArgumentError('keyMaterial must be at least $KEY_MATERIAL_LENGTH bytes, got ${keyMaterial.length}');
   }
 
-  final key1 = keyMaterial.sublist(0, 32);
-  final key2 = keyMaterial.sublist(32, 64);
-  final key3 = keyMaterial.sublist(64, 96);
+  // Extract the 3 IVs from the first 48 bytes
+  final iv1 = Uint8List.fromList(source.sublist(0, IV_LENGTH));
+  final iv2 = Uint8List.fromList(source.sublist(IV_LENGTH, IV_LENGTH * 2));
+  final iv3 = Uint8List.fromList(source.sublist(IV_LENGTH * 2, IV_LENGTH * 3));
+  final ciphertext = source.sublist(IV_LENGTH * 3);
 
-  List<int> dec = decryptBytes(source, keyFromBytes(Uint8List.fromList(key3)), ivFromBytes(Uint8List.fromList(key3)));
-  dec = decryptBytes(dec, keyFromBytes(Uint8List.fromList(key2)), ivFromBytes(Uint8List.fromList(key2)));
-  dec = decryptBytes(dec, keyFromBytes(Uint8List.fromList(key1)), ivFromBytes(Uint8List.fromList(key1)));
+  List<int> dec = decryptBytes(ciphertext, keyFromBytes(keyMaterial.sublist(64, 96)), ivFromBytes(iv3));
+  dec = decryptBytes(dec, keyFromBytes(keyMaterial.sublist(32, 64)), ivFromBytes(iv2));
+  dec = decryptBytes(dec, keyFromBytes(keyMaterial.sublist(0, 32)), ivFromBytes(iv1));
 
   return dec;
 }

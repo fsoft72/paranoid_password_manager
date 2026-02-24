@@ -127,6 +127,48 @@ void main() {
         throwsArgumentError,
       );
     });
+
+    test('encrypting same data twice produces different ciphertext', () {
+      final salt = generateSalt();
+      final km = deriveKeyMaterial('mypassword', salt, iterations: 1000);
+
+      final source = utf8.encode('identical data');
+      final enc1 = encBytes3(source, km);
+      final enc2 = encBytes3(source, km);
+      expect(enc1, isNot(equals(enc2)));
+    });
+
+    test('output has 48-byte IV prefix', () {
+      final salt = generateSalt();
+      final km = deriveKeyMaterial('mypassword', salt, iterations: 1000);
+
+      final source = utf8.encode('test data');
+      final encrypted = encBytes3(source, km);
+
+      // Encrypted output must be at least 48 bytes longer than a zero-IV encryption
+      expect(encrypted.length, greaterThan(48));
+
+      // Decrypt should still produce original data
+      final decrypted = decBytes3(encrypted, km);
+      expect(decrypted, equals(source));
+    });
+
+    test('first 48 bytes contain 3 distinct IVs', () {
+      final salt = generateSalt();
+      final km = deriveKeyMaterial('mypassword', salt, iterations: 1000);
+
+      final source = utf8.encode('test data');
+      final encrypted = encBytes3(source, km);
+
+      final iv1 = encrypted.sublist(0, 16);
+      final iv2 = encrypted.sublist(16, 32);
+      final iv3 = encrypted.sublist(32, 48);
+
+      // IVs should be different from each other (cryptographically random)
+      expect(iv1, isNot(equals(iv2)));
+      expect(iv2, isNot(equals(iv3)));
+      expect(iv1, isNot(equals(iv3)));
+    });
   });
 
   group('legacy functions', () {

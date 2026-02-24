@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-02-24 — ISSUE-02: Fix Deterministic Initialization Vector
+
+### Security Fix
+- Encryption IVs were derived deterministically from the PBKDF2 key material,
+  causing identical plaintext + password to produce identical ciphertext.
+  This enabled pattern analysis and known-plaintext attacks via cloud sync history.
+- All encryption now generates a cryptographically random 16-byte IV per layer
+  (3 IVs per triple-encryption operation).
+- Byte-level (`encBytes3`/`decBytes3`): IVs prepended as `[iv1|iv2|iv3|ciphertext]`
+- String-level (`enc3`/`dec3`): IVs prepended as `base64(ivs):ciphertext`
+- Vault format bumped from 2 to 3; automatic migration on first unlock
+- `dec3()` auto-detects format via `:` separator for backward compatibility
+  with format-2 vault data
+
+### Files Changed
+- `lib/utils.dart` — `generateIV()`, random IVs in `encBytes3()`/`decBytes3()`
+- `lib/models/vault.dart` — `SAVE_FORMAT=3`, random IVs in `enc3()`/`dec3()`,
+  `_migrateToFormat3()`, updated `checkMasterPassword()`
+- `test/utils_test.dart` — 3 new tests for non-deterministic IV behavior
+
 ## 2026-02-24 — ISSUE-01: Replace MD5 Key Derivation with PBKDF2
 
 ### Security Fix

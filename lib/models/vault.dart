@@ -23,7 +23,7 @@ import 'vault_entry.dart';
 import '../utils.dart';
 
 // ignore: constant_identifier_names
-const SAVE_FORMAT = 2;
+const SAVE_FORMAT = 3;
 
 class Vault {
   final RxList<VaultEntry> _entries = <VaultEntry>[].obs;
@@ -170,12 +170,18 @@ class Vault {
     final format = map['format'] ?? 1;
 
     if (format >= 2 && map['salt'] != null) {
-      // New format: PBKDF2
+      // Format 2+: PBKDF2
       final salt = Uint8List.fromList(base64.decode(map['salt']));
       appStore.deriveAndCacheKey(appStore.getPassword(), salt);
       final dtInt = map['dt'];
       final enc = mkEncCheck(dtInt);
-      return enc == map['enc'];
+      if (enc != map['enc']) return false;
+
+      // Migrate format 2 → 3 (random IVs) if needed
+      if (format < 3) {
+        await _migrateToFormat3();
+      }
+      return true;
     } else {
       // Legacy format 1: MD5 -- verify then migrate
       return _checkAndMigrateLegacy(map);
@@ -241,9 +247,31 @@ class Vault {
       await tmpFile.rename('${directory.path}/Paranoid/vault.enc');
     }
 
-    // Save new vault.meta with salt and format 2
+    // Save new vault.meta with salt and format 3
     await saveMeta();
-    zprint('=== Vault migrated from format 1 to format 2 (PBKDF2)');
+    zprint('=== Vault migrated from format 1 to format 3 (PBKDF2 + random IVs)');
+  }
+
+  /// Migrates a format-2 vault to format-3 (random IVs).
+  ///
+  /// Re-reads vault.enc, decrypts with format-2 key-derived IVs,
+  /// re-encrypts with random IVs, and saves updated metadata.
+  Future<void> _migrateToFormat3() async {
+    final directory = appStore.appDirectory.value;
+    final encFile = File('${directory.path}/Paranoid/vault.enc');
+    if (!await encFile.exists()) return;
+
+    final encJSON = await encFile.readAsString();
+    final keyBytes = appStore.getDerivedKeyBytes();
+    final plainJSON = dec3(encJSON, keyBytes);
+    final newEncJSON = enc3(plainJSON, keyBytes);
+
+    final tmpFile = File('${directory.path}/Paranoid/vault.enc.tmp');
+    await tmpFile.writeAsString(newEncJSON);
+    await tmpFile.rename('${directory.path}/Paranoid/vault.enc');
+
+    await saveMeta();
+    zprint('=== Vault migrated from format 2 to format 3 (random IVs)');
   }
 
   /// Creates an encryption check token from a timestamp integer.
@@ -287,38 +315,68 @@ class Vault {
     return true;
   }
 
-  /// Triple-encrypts [source] using 3 AES keys derived from [keyMaterial].
+  /// Triple-encrypts [source] using 3 AES keys derived from [keyMaterial]
+  /// with cryptographically random IVs.
   ///
   /// The [keyMaterial] must be at least [KEY_MATERIAL_LENGTH] (96) bytes.
-  /// It is split into 3 x 32-byte keys; the first 16 bytes of each
-  /// chunk serve as the IV.
+  /// Output format: `base64(iv1|iv2|iv3):ciphertext_base64`
+  /// The `:` separator is never part of standard base64, so it reliably
+  /// distinguishes format 3 from format 2.
   String enc3(String source, Uint8List keyMaterial) {
     if (keyMaterial.length < KEY_MATERIAL_LENGTH) {
       throw ArgumentError('keyMaterial must be at least $KEY_MATERIAL_LENGTH bytes');
     }
 
-    final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
-    final iv1 = ivFromBytes(keyMaterial.sublist(0, 16));
-    final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
-    final iv2 = ivFromBytes(keyMaterial.sublist(32, 48));
-    final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
-    final iv3 = ivFromBytes(keyMaterial.sublist(64, 80));
+    final iv1 = generateIV();
+    final iv2 = generateIV();
+    final iv3 = generateIV();
 
-    String enc = encryptString(source, key1, iv1);
-    enc = encryptString(enc, key2, iv2);
-    enc = encryptString(enc, key3, iv3);
-    return enc;
+    final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
+    final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
+    final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
+
+    String enc = encryptString(source, key1, ivFromBytes(iv1));
+    enc = encryptString(enc, key2, ivFromBytes(iv2));
+    enc = encryptString(enc, key3, ivFromBytes(iv3));
+
+    // Prepend concatenated IVs as base64
+    final ivBytes = Uint8List.fromList([...iv1, ...iv2, ...iv3]);
+    return '${base64.encode(ivBytes)}:$enc';
   }
 
   /// Triple-decrypts [source] using 3 AES keys derived from [keyMaterial].
   ///
-  /// The [keyMaterial] must be at least [KEY_MATERIAL_LENGTH] (96) bytes.
+  /// Auto-detects the format:
+  /// - Format 3 (`:` separator found): extracts random IVs from base64 prefix
+  /// - Format 2 (no `:` separator): uses key-derived IVs (backward compat)
+  ///
   /// Decryption is performed in reverse key order (key3 -> key2 -> key1).
   String dec3(String source, Uint8List keyMaterial) {
     if (keyMaterial.length < KEY_MATERIAL_LENGTH) {
       throw ArgumentError('keyMaterial must be at least $KEY_MATERIAL_LENGTH bytes');
     }
 
+    final colonIdx = source.indexOf(':');
+    if (colonIdx > 0) {
+      // Format 3: random IVs prepended as base64
+      final ivBytes = base64.decode(source.substring(0, colonIdx));
+      final ciphertext = source.substring(colonIdx + 1);
+
+      final iv1 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(0, IV_LENGTH)));
+      final iv2 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(IV_LENGTH, IV_LENGTH * 2)));
+      final iv3 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(IV_LENGTH * 2, IV_LENGTH * 3)));
+
+      final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
+      final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
+      final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
+
+      String dec = decryptString(ciphertext, key3, iv3);
+      dec = decryptString(dec, key2, iv2);
+      dec = decryptString(dec, key1, iv1);
+      return dec;
+    }
+
+    // Format 2: key-derived IVs (backward compatibility)
     final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
     final iv1 = ivFromBytes(keyMaterial.sublist(0, 16));
     final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
