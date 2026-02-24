@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
-
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:file_selector/file_selector.dart';
@@ -332,19 +330,6 @@ class Vault {
     dec = decryptString(dec, key2, iv2);
     dec = decryptString(dec, key1, iv1);
     return dec;
-  }
-
-  /// @deprecated Legacy triple-encryption using MD5 keys. For format-1 migration only.
-  String _enc3Legacy(String source, String masterPassword) {
-    String mp = toMD5(masterPassword);
-    List<String> parts = [mp.substring(0, 8), mp.substring(8, 16), mp.substring(16, 32)];
-    // ignore: deprecated_member_use
-    String enc = encryptStringLegacy(source, parts[0]);
-    // ignore: deprecated_member_use
-    enc = encryptStringLegacy(enc, parts[1]);
-    // ignore: deprecated_member_use
-    enc = encryptStringLegacy(enc, parts[2]);
-    return enc;
   }
 
   /// @deprecated Legacy triple-decryption using MD5 keys. For format-1 migration only.
