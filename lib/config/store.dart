@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get/get.dart';
@@ -14,6 +15,7 @@ import '../screens/master_password_screen.dart';
 import '../sync/sync_engine.dart';
 import '../sync/google_drive_backend.dart';
 import 'env.dart';
+import '../utils.dart';
 
 const SETTING_SAVE_JSON = "saveJSON";
 const SETTING_ENABLE_BIOMETRIC = "enableBiometric";
@@ -32,6 +34,8 @@ class AppStore extends GetxController {
   RxInt counter = 0.obs;
   Rx<Vault> vault = Rx<Vault>(Vault());
   RxString password = "".obs;
+  Uint8List? derivedKeyBytes;
+  Uint8List? vaultSalt;
   RxBool vaultExists = false.obs;
   RxString searchQuery = ''.obs;
 
@@ -241,6 +245,23 @@ class AppStore extends GetxController {
     return password.value;
   }
 
+  /// Derives 96 bytes of key material from [password] and [salt] using PBKDF2,
+  /// then caches the result in [derivedKeyBytes] and [vaultSalt].
+  void deriveAndCacheKey(String password, Uint8List salt) {
+    vaultSalt = salt;
+    derivedKeyBytes = deriveKeyMaterial(password, salt);
+  }
+
+  /// Returns the cached derived key material.
+  ///
+  /// Throws [StateError] if key material has not been derived yet.
+  Uint8List getDerivedKeyBytes() {
+    if (derivedKeyBytes == null) {
+      throw StateError('Key material not derived yet. Call deriveAndCacheKey() first.');
+    }
+    return derivedKeyBytes!;
+  }
+
   // create vault demo
   void createTemplates() {
     final testVault = getVault();
@@ -284,8 +305,9 @@ class AppStore extends GetxController {
   }
 
   void inactivity() {
-    // Handle inactivity here
     zprint("=== Inactivity timer expired");
+    derivedKeyBytes = null;
+    vaultSalt = null;
     Get.off(() => const MasterPasswordScreen());
   }
 }
