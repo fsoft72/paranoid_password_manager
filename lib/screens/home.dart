@@ -61,78 +61,119 @@ class HomeScreen extends StatelessWidget {
     controller.addListener(() {
       searchQuery.value = controller.text;
     });
+    final colorScheme = Theme.of(Get.context!).colorScheme;
 
     return Container(
       constraints: const BoxConstraints(maxWidth: 600),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Obx(() => TextField(
-            controller: controller,
-            decoration: InputDecoration(
-              hintText: 'Search passwords...',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: searchQuery.value.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear, size: 20),
-                      onPressed: () {
-                        controller.clear();
-                        searchQuery.value = '';
-                      },
-                    )
-                  : null,
-              filled: true,
-              fillColor: Theme.of(Get.context!).colorScheme.surfaceContainerHighest,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: colorScheme.primary.withAlpha(20),
+              blurRadius: 12,
+              offset: const Offset(0, 2),
             ),
-          )),
+          ],
+        ),
+        child: Obx(() => TextField(
+              controller: controller,
+              decoration: InputDecoration(
+                hintText: 'Search passwords...',
+                hintStyle: TextStyle(
+                  color: Colors.grey[600],
+                  fontSize: 15,
+                ),
+                prefixIcon: Icon(Icons.search, color: colorScheme.primary.withAlpha(180)),
+                suffixIcon: searchQuery.value.isNotEmpty
+                    ? IconButton(
+                        icon: Icon(Icons.clear, size: 20, color: Colors.grey[500]),
+                        onPressed: () {
+                          controller.clear();
+                          searchQuery.value = '';
+                        },
+                      )
+                    : null,
+                filled: true,
+                fillColor: const Color(0xFF1A1A3E),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: colorScheme.primary.withAlpha(100), width: 1.5),
+                ),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              ),
+            )),
+      ),
     );
   }
 
   Widget _bottom() {
-    return BottomAppBar(
-      color: Theme.of(Get.context!).colorScheme.surface,
-      elevation: 8,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          IconButton(
-            icon: Icon(
-              Icons.grid_view,
-              color: Theme.of(Get.context!).colorScheme.onSurface.withValues(alpha: 0.6),
-              size: 28,
-            ),
-            tooltip: 'Browse',
-            onPressed: () {
-              Get.to(() => const TemplateManagerScreen());
-            },
+    final colorScheme = Theme.of(Get.context!).colorScheme;
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFF12122E),
+            Color(0xFF0D1030),
+          ],
+        ),
+        border: Border(
+          top: BorderSide(
+            color: colorScheme.primary.withAlpha(40),
+            width: 1,
           ),
-          // Yellow sync button — only visible when a sync update is available
-          Obx(() => appStore.syncAvailable.value
-              ? _SyncButton(
-                  onPressed: () async {
-                    final result = await appStore.syncEngine.performSync();
-                    if (result) {
-                      // Refresh the UI after sync
-                      vault.entries.refresh();
-                    }
-                  },
-                )
-              : const SizedBox.shrink()),
-          IconButton(
-            icon: Icon(
-              Icons.settings,
-              color: Theme.of(Get.context!).colorScheme.onSurface.withValues(alpha: 0.6),
-              size: 28,
+        ),
+      ),
+      child: BottomAppBar(
+        color: Colors.transparent,
+        elevation: 0,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            IconButton(
+              icon: Icon(
+                Icons.grid_view_rounded,
+                color: colorScheme.primary.withAlpha(150),
+                size: 26,
+              ),
+              tooltip: 'Browse',
+              onPressed: () {
+                Get.to(() => const TemplateManagerScreen());
+              },
             ),
-            tooltip: 'Settings',
-            onPressed: () {
-              Get.to(() => ConfigurationScreen());
-            },
-          ),
-        ],
+            // Yellow sync button — only visible when a sync update is available
+            Obx(() => appStore.syncAvailable.value
+                ? _SyncButton(
+                    onPressed: () async {
+                      final result = await appStore.syncEngine.performSync();
+                      if (result) {
+                        // Refresh the UI after sync
+                        vault.entries.refresh();
+                      }
+                    },
+                  )
+                : const SizedBox.shrink()),
+            IconButton(
+              icon: Icon(
+                Icons.settings_rounded,
+                color: colorScheme.primary.withAlpha(150),
+                size: 26,
+              ),
+              tooltip: 'Settings',
+              onPressed: () {
+                Get.to(() => ConfigurationScreen());
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -356,119 +397,174 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return UpgradeAlert(
       child: Scaffold(
+        backgroundColor: const Color(0xFF161620),
         appBar: AppBar(
           title: _searchBar(),
           actions: [
             _menu(),
           ],
           centerTitle: true,
+          backgroundColor: const Color(0xFF0D1030),
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
         ),
-        body: Obx(
-          () {
-            final grouped = groupedEntries;
-            final letters = grouped.keys.toList()..sort();
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFF0D1030),
+                Color(0xFF161620),
+              ],
+              stops: [0.0, 0.3],
+            ),
+          ),
+          child: Obx(
+            () {
+              final grouped = groupedEntries;
+              final letters = grouped.keys.toList()..sort();
 
-            return ListView.builder(
-              itemCount: letters.fold<int>(
-                0,
-                (sum, letter) => sum + 1 + grouped[letter]!.length,
-              ),
-              itemBuilder: (context, index) {
-                int currentIndex = 0;
+              return ListView.builder(
+                itemCount: letters.fold<int>(
+                  0,
+                  (sum, letter) => sum + 1 + grouped[letter]!.length,
+                ),
+                itemBuilder: (context, index) {
+                  int currentIndex = 0;
 
-                for (final letter in letters) {
-                  // Section header
-                  if (index == currentIndex) {
-                    return Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                      color: Theme.of(context).colorScheme.surfaceContainerLow,
-                      child: Text(
-                        letter,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      ),
-                    );
-                  }
-                  currentIndex++;
-
-                  // Items in this section
-                  final itemsInSection = grouped[letter]!;
-                  final itemIndex = index - currentIndex;
-
-                  if (itemIndex < itemsInSection.length) {
-                    final entry = itemsInSection[itemIndex];
-
-                    return Dismissible(
-                      key: Key(entry.title),
-                      direction: DismissDirection.endToStart,
-                      confirmDismiss: (direction) async {
-                        bool confirm = (await confirmDialog(
-                              title: 'Delete entry',
-                              content: 'Are you sure you want to delete ${entry.title}?',
-                              confirm: () {
-                                vault.delEntry(entry);
-                                Get.back(result: true);
-                              },
-                            )) ??
-                            false;
-                        return confirm;
-                      },
-                      background: Container(
-                        alignment: Alignment.centerRight,
-                        padding: const EdgeInsets.only(right: 20.0),
-                        color: Colors.red,
-                        child: const Icon(Icons.delete, color: Colors.white),
-                      ),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-                        leading: Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: entry.iconColor != null && entry.iconColor!.isNotEmpty
-                                ? Color(int.parse(entry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
-                                : Theme.of(context).colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Center(
-                            child: entry.icon != null && entry.icon!.isNotEmpty
-                                ? AppIcons.getColoredIcon(entry.icon, 'FFFFFF', 28)
-                                : const Icon(Icons.lock, size: 28, color: Colors.white),
+                  for (final letter in letters) {
+                    // Section header
+                    if (index == currentIndex) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                        decoration: BoxDecoration(
+                          color: colorScheme.primary.withAlpha(15),
+                          border: Border(
+                            bottom: BorderSide(
+                              color: colorScheme.primary.withAlpha(25),
+                              width: 0.5,
+                            ),
                           ),
                         ),
-                        title: Text(
-                          entry.title,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
+                        child: Text(
+                          letter,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.primary.withAlpha(200),
+                            letterSpacing: 1,
                           ),
                         ),
-                        onTap: () {
-                          Get.to(() => EntryViewScreen(vaultEntry: entry));
+                      );
+                    }
+                    currentIndex++;
+
+                    // Items in this section
+                    final itemsInSection = grouped[letter]!;
+                    final itemIndex = index - currentIndex;
+
+                    if (itemIndex < itemsInSection.length) {
+                      final entry = itemsInSection[itemIndex];
+
+                      return Dismissible(
+                        key: Key(entry.title),
+                        direction: DismissDirection.endToStart,
+                        confirmDismiss: (direction) async {
+                          bool confirm = (await confirmDialog(
+                                title: 'Delete entry',
+                                content: 'Are you sure you want to delete ${entry.title}?',
+                                confirm: () {
+                                  vault.delEntry(entry);
+                                  Get.back(result: true);
+                                },
+                              )) ??
+                              false;
+                          return confirm;
                         },
-                      ),
-                    );
+                        background: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 20.0),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [Colors.red.withAlpha(0), Colors.red.withAlpha(200)],
+                            ),
+                          ),
+                          child: const Icon(Icons.delete, color: Colors.white),
+                        ),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+                          leading: Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: entry.iconColor != null && entry.iconColor!.isNotEmpty
+                                  ? Color(int.parse(entry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
+                                  : colorScheme.primary.withAlpha(60),
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: (entry.iconColor != null && entry.iconColor!.isNotEmpty
+                                          ? Color(int.parse(entry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
+                                          : colorScheme.primary)
+                                      .withAlpha(30),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Center(
+                              child: entry.icon != null && entry.icon!.isNotEmpty
+                                  ? AppIcons.getColoredIcon(entry.icon, 'FFFFFF', 28)
+                                  : const Icon(Icons.lock, size: 28, color: Colors.white),
+                            ),
+                          ),
+                          title: Text(
+                            entry.title,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          onTap: () {
+                            Get.to(() => EntryViewScreen(vaultEntry: entry));
+                          },
+                        ),
+                      );
+                    }
+
+                    currentIndex += itemsInSection.length;
                   }
 
-                  currentIndex += itemsInSection.length;
-                }
-
-                return const SizedBox.shrink();
-              },
-            );
-          },
+                  return const SizedBox.shrink();
+                },
+              );
+            },
+          ),
         ),
-        floatingActionButton: FloatingActionButton(
-          onPressed: () {
-            Get.to(() => const TemplateChooseScreen());
-          },
-          elevation: 8,
-          child: const Icon(Icons.add, size: 32),
+        floatingActionButton: Container(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: colorScheme.primary.withAlpha(80),
+                blurRadius: 16,
+                spreadRadius: 2,
+              ),
+            ],
+          ),
+          child: FloatingActionButton(
+            onPressed: () {
+              Get.to(() => const TemplateChooseScreen());
+            },
+            elevation: 6,
+            backgroundColor: colorScheme.primary,
+            child: const Icon(Icons.add, size: 32, color: Colors.white),
+          ),
         ),
         floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
         bottomNavigationBar: _bottom(),

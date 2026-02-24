@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-02-24 - Restyle home screen with dark blue theme
+
+### Changed
+- **Search bar**: dark blue fill (`#1A1A3E`), primary-colored search icon, subtle blue glow shadow, rounded 16px corners, blue focused border
+- **AppBar**: dark navy background (`#0D1030`) matching the master password screen gradient
+- **Body**: top-to-bottom gradient from dark navy to deep dark (`#0D1030` -> `#161620`)
+- **Bottom bar**: dark blue gradient background with a subtle primary-colored top border, blueish icon tints
+- **Section headers**: translucent primary-tinted background with subtle bottom border and letter spacing
+- **Entry icons**: rounded to 12px with a subtle colored drop shadow
+- **FAB**: primary blue background with a glowing blue shadow ring
+- **Delete swipe**: gradient fade from transparent to red instead of solid red
+
 ## 2026-02-23 - Fix prod build: missing Google OAuth env vars
 
 ### Fixed
