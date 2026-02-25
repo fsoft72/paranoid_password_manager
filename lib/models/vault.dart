@@ -835,7 +835,9 @@ class Vault {
   }
 
   void loadVault() async {
-    if (appStore.getPassword().isNotEmpty) {
+    // Use derivedKeyBytes as the session-active check; the password is cleared
+    // from memory after successful login (ISSUE-09).
+    if (appStore.derivedKeyBytes != null) {
       await _templateManager.load();
       await entriesLoad();
       await tombstonesLoad();

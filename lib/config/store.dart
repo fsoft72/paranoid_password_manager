@@ -298,6 +298,17 @@ class AppStore extends GetxController {
     return password.value;
   }
 
+  /// Zeroes the in-memory master password once it is no longer needed.
+  ///
+  /// Should be called immediately after [deriveAndCacheKey] completes
+  /// successfully so the plaintext password is not held for the entire session.
+  /// Dart strings are immutable so we can only clear the reference, not the
+  /// underlying bytes, but this removes the only reachable reference to the
+  /// secret and allows the GC to collect it.
+  void clearPassword() {
+    password.value = "";
+  }
+
   /// Derives 96 bytes of key material from [password] and [salt] using PBKDF2
   /// in a background isolate, then caches the result in [derivedKeyBytes] and [vaultSalt].
   /// [iterations] defaults to [PBKDF2_ITERATIONS]; pass a different value when
@@ -349,7 +360,7 @@ class AppStore extends GetxController {
   Timer? _inactivityTimer;
 
   void startTimer() {
-    if (password.value.isEmpty) return;
+    if (derivedKeyBytes == null) return;
     if (inactivityTimeout.value == 0) return;
 
     stopTimer();

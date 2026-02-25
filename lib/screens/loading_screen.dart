@@ -66,6 +66,10 @@ class LoadingScreen extends StatelessWidget {
     final res = await vault.checkMasterPassword();
 
     if (res == true) {
+      // ISSUE-09: Discard the master password from memory immediately after key
+      // derivation. All subsequent crypto operations use derivedKeyBytes only.
+      appStore.clearPassword();
+
       vault.loadVault();
 
       if (appStore.syncEnabled.value) {
