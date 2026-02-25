@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Network Security Configuration — ISSUE-19.
+
+  Goals:
+    1. All Google API / OAuth traffic must not be interceptable via
+       user-installed or corporate CA certificates.
+    2. Cleartext (HTTP) traffic is disabled globally.
+    3. Debug builds keep the user-CA trust anchor so developers can
+       inspect traffic through a proxy (e.g. Charles, mitmproxy) if needed.
+
+  Domain scope:
+    - *.googleapis.com  — Google Drive API, other Google APIs.
+    - accounts.google.com — Google OAuth token endpoint.
+    - oauth2.googleapis.com — access-token exchange.
+    - *.google.com — broad coverage for any sign-in redirects.
+
+  Certificate pinning:
+    The rules below restrict trust to the system CA store only, which
+    already prevents MITM via user-added certificates.  If you want
+    stricter SHA-256 SPKI pinning, add <pin-set> blocks inside each
+    <domain-config>.  Google rotates intermediate certificates regularly,
+    so pinning should target the stable GTS Root CAs and include a
+    backup pin.  Example (not active — fill in current hashes):
+
+      <pin-set expiration="2027-01-01">
+        <pin digest="SHA-256">hxqRlPTu1bMS/0DITB1SSu0vd4u/8l8TjPgfaAp63Gc=</pin>
+        <pin digest="SHA-256">Y9mvm0exBk1JoQ57f9Vm28jKo5lFm/woKcVxrYxpXlE=</pin>
+      </pin-set>
+-->
+<network-security-config>
+
+    <!-- Global baseline: no cleartext; trust only system CAs. -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Google API / OAuth domains: explicitly restrict to system CAs so
+         that user-installed or corporate CA certificates cannot intercept
+         requests carrying OAuth tokens or encrypted vault data. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">google.com</domain>
+        <domain includeSubdomains="false">accounts.google.com</domain>
+        <domain includeSubdomains="false">oauth2.googleapis.com</domain>
+        <trust-anchors>
+            <!-- System CAs only — rejects user-installed / corporate proxies. -->
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+
+    <!-- Debug override: allow user-added CAs for all domains in debug builds
+         so developers can still proxy app traffic when needed.  This block
+         is only active when the build type is debuggable; it is completely
+         ignored in release APKs/AABs. -->
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+
+</network-security-config>
