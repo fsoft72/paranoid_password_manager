@@ -21,7 +21,7 @@ class LoadingScreen extends StatelessWidget {
           future: fetchData(),
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
-              return CircularProgressIndicator(color: colorScheme.primary);
+              return _KeyDerivationProgress(colorScheme: colorScheme);
             } else if (snapshot.hasError) {
               return Text('Error: ${snapshot.error}');
             } else {
@@ -75,5 +75,67 @@ class LoadingScreen extends StatelessWidget {
       return 'OK';
     }
     return 'KO';
+  }
+}
+
+/// Progress widget shown while PBKDF2 key derivation runs.
+///
+/// Reads [appStore.kdfProgress] reactively so the bar fills in real time.
+class _KeyDerivationProgress extends StatelessWidget {
+  const _KeyDerivationProgress({required this.colorScheme});
+
+  final ColorScheme colorScheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 40),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.lock_outline,
+            size: 56,
+            color: colorScheme.primary.withAlpha(180),
+          ),
+          const SizedBox(height: 28),
+          const Text(
+            'Unlocking vault',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w500,
+              color: Colors.white70,
+            ),
+          ),
+          const SizedBox(height: 20),
+          Obx(() {
+            final progress = appStore.kdfProgress.value;
+            final pct = (progress * 100).toInt();
+            return Column(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: progress > 0 ? progress : null,
+                    minHeight: 8,
+                    backgroundColor: colorScheme.primary.withAlpha(30),
+                    valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  progress > 0 ? '$pct%' : 'Preparing\u2026',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.white.withAlpha(120),
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
   }
 }

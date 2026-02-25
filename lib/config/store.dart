@@ -60,6 +60,9 @@ class AppStore extends GetxController {
   RxString googleClientSecret = ''.obs;
   RxString syncPasswordHash = ''.obs;
 
+  /// Key-derivation progress: 0.0 – 1.0; updated during PBKDF2 computation.
+  RxDouble kdfProgress = 0.0.obs;
+
   /// The global sync engine instance.
   final SyncEngine syncEngine = SyncEngine();
 
@@ -249,9 +252,14 @@ class AppStore extends GetxController {
   /// in a background isolate, then caches the result in [derivedKeyBytes] and [vaultSalt].
   /// [iterations] defaults to [PBKDF2_ITERATIONS]; pass a different value when
   /// opening an older vault that was saved with a different iteration count.
+  /// Updates [kdfProgress] (0.0–1.0) for each completed PBKDF2 block.
   Future<void> deriveAndCacheKey(String password, Uint8List salt, {int iterations = PBKDF2_ITERATIONS}) async {
     vaultSalt = salt;
-    derivedKeyBytes = await deriveKeyMaterialAsync(password, salt, iterations: iterations);
+    kdfProgress.value = 0.0;
+    await for (final event in deriveKeyMaterialWithProgress(password, salt, iterations: iterations)) {
+      kdfProgress.value = event.progress;
+      if (event.key != null) derivedKeyBytes = event.key;
+    }
   }
 
   /// Returns the cached derived key material.
