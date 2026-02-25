@@ -133,9 +133,7 @@ class SyncEngine {
         final remoteEntriesJson = vault.dec3(remotePayload.encryptedVault, syncKeyMaterial);
         remoteEntries = _parseEntries(remoteEntriesJson);
       } catch (e) {
-        zprint('=== SyncEngine: decrypt/parse remote vault failed: type=${e.runtimeType} error=$e');
-        zprint(
-            '=== SyncEngine: encryptedVault length=${remotePayload.encryptedVault.length}, syncKeyMaterial length=${syncKeyMaterial.length}');
+        zprint('=== SyncEngine: decrypt/parse remote vault failed: type=${e.runtimeType}');
         _showError('Failed to decrypt remote vault. Wrong sync password?');
         return false;
       }

@@ -78,10 +78,9 @@ class GoogleDriveBackend implements SyncBackend {
       zprint('=== GoogleDriveBackend initialize: attempting signInSilently...');
       try {
         _account = await _googleSignIn!.signInSilently();
-        zprint('=== GoogleDriveBackend initialize: signInSilently result=${_account?.email ?? 'null'}');
-      } catch (e, stackTrace) {
-        zprint('=== GoogleDriveBackend initialize: signInSilently error: type=${e.runtimeType} message=$e');
-        zprint('=== GoogleDriveBackend initialize: signInSilently stackTrace: $stackTrace');
+        zprint('=== GoogleDriveBackend initialize: signInSilently result=${_account != null ? '(authenticated)' : 'null'}');
+      } catch (e) {
+        zprint('=== GoogleDriveBackend initialize: signInSilently error: type=${e.runtimeType}');
       }
       if (_account != null) {
         await _initDriveApiMobile();
@@ -197,17 +196,15 @@ class GoogleDriveBackend implements SyncBackend {
     try {
       _account = await _googleSignIn!.signIn();
       if (_account != null) {
-        zprint('=== GoogleDriveBackend _signInMobile: signed in as ${_account!.email}');
+        zprint('=== GoogleDriveBackend _signInMobile: signed in successfully');
         await _initDriveApiMobile();
         return true;
       } else {
         zprint('=== GoogleDriveBackend _signInMobile: signIn returned null (user cancelled)');
         lastSignInError = 'Sign-in was cancelled by the user';
       }
-    } catch (e, stackTrace) {
-      final errorMsg = 'type=${e.runtimeType} message=$e';
-      zprint('=== GoogleDriveBackend signIn (mobile) error: $errorMsg');
-      zprint('=== GoogleDriveBackend signIn (mobile) stackTrace: $stackTrace');
+    } catch (e) {
+      zprint('=== GoogleDriveBackend signIn (mobile) error: type=${e.runtimeType}');
       lastSignInError = '$e';
     }
     return false;
@@ -258,9 +255,8 @@ class GoogleDriveBackend implements SyncBackend {
       zprint('=== GoogleDriveBackend _signInDesktop: sign-in succeeded');
 
       return true;
-    } catch (e, stackTrace) {
-      zprint('=== GoogleDriveBackend signIn (desktop) error: type=${e.runtimeType} message=$e');
-      zprint('=== GoogleDriveBackend signIn (desktop) stackTrace: $stackTrace');
+    } catch (e) {
+      zprint('=== GoogleDriveBackend signIn (desktop) error: type=${e.runtimeType}');
       lastSignInError = '$e';
       return false;
     }
