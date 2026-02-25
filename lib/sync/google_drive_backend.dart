@@ -78,7 +78,8 @@ class GoogleDriveBackend implements SyncBackend {
       zprint('=== GoogleDriveBackend initialize: attempting signInSilently...');
       try {
         _account = await _googleSignIn!.signInSilently();
-        zprint('=== GoogleDriveBackend initialize: signInSilently result=${_account != null ? '(authenticated)' : 'null'}');
+        zprint(
+            '=== GoogleDriveBackend initialize: signInSilently result=${_account != null ? '(authenticated)' : 'null'}');
       } catch (e) {
         zprint('=== GoogleDriveBackend initialize: signInSilently error: type=${e.runtimeType}');
       }
