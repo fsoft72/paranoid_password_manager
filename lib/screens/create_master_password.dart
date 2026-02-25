@@ -2,11 +2,66 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/components/biometric_enable.dart';
 import 'package:paranoid_password_manager/config/app_colors.dart';
+import '../config/env.dart';
 import '../config/store.dart';
 import '../config/version.dart';
 import '../utils/snackbar_helper.dart';
 import '../utils.dart';
 import 'home.dart';
+
+/// Minimum master password length enforced in production builds.
+const _MIN_PASSWORD_LENGTH = 12;
+
+/// Returns a strength score 0–4 for [password].
+///
+/// Criteria (one point each):
+/// - length ≥ [_MIN_PASSWORD_LENGTH]
+/// - contains uppercase letter
+/// - contains lowercase letter
+/// - contains digit
+/// - contains special character
+int _passwordStrength(String password) {
+  if (password.isEmpty) return 0;
+  int score = 0;
+  if (password.length >= _MIN_PASSWORD_LENGTH) score++;
+  if (password.contains(RegExp(r'[A-Z]'))) score++;
+  if (password.contains(RegExp(r'[a-z]'))) score++;
+  if (password.contains(RegExp(r'[0-9]'))) score++;
+  if (password.contains(RegExp(r'[^A-Za-z0-9]'))) score++;
+  return score;
+}
+
+/// Returns the label for a given strength [score].
+String _strengthLabel(int score) {
+  switch (score) {
+    case 0:
+    case 1:
+      return 'Very weak';
+    case 2:
+      return 'Weak';
+    case 3:
+      return 'Fair';
+    case 4:
+      return 'Strong';
+    default:
+      return 'Very strong';
+  }
+}
+
+/// Returns the bar colour for a given strength [score].
+Color _strengthColor(int score) {
+  switch (score) {
+    case 0:
+    case 1:
+      return Colors.red;
+    case 2:
+      return Colors.orange;
+    case 3:
+      return Colors.yellow;
+    default:
+      return Colors.green;
+  }
+}
 
 class CreateMasterPassword extends StatelessWidget {
   const CreateMasterPassword({super.key});
@@ -99,6 +154,54 @@ class CreateMasterPassword extends StatelessWidget {
                         },
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    // Password strength meter
+                    Obx(() {
+                      final pwd = password1.value;
+                      if (pwd.isEmpty) return const SizedBox.shrink();
+                      final score = _passwordStrength(pwd);
+                      final color = _strengthColor(score);
+                      final label = _strengthLabel(score);
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: score / 5,
+                              minHeight: 6,
+                              backgroundColor: Colors.grey[800],
+                              valueColor: AlwaysStoppedAnimation<Color>(color),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Text(
+                                label,
+                                style: TextStyle(color: color, fontSize: 12),
+                              ),
+                              if (!DEBUG_MODE && score < 4) ...
+                                [
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '(min $_MIN_PASSWORD_LENGTH chars, upper, lower, digit, symbol)',
+                                    style: TextStyle(color: Colors.grey[600], fontSize: 11),
+                                  ),
+                                ],
+                              if (DEBUG_MODE && score < 4)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 6),
+                                  child: Text(
+                                    'debug: weak passwords allowed',
+                                    style: TextStyle(color: Colors.orange[400], fontSize: 11),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      );
+                    }),
                     const SizedBox(height: 16),
                     Container(
                       decoration: BoxDecoration(
@@ -170,6 +273,22 @@ class CreateMasterPassword extends StatelessWidget {
                               textColor: Theme.of(context).colorScheme.onError,
                             );
                             return;
+                          }
+
+                          // Enforce strength in production; skip in debug for convenience.
+                          if (!DEBUG_MODE) {
+                            final score = _passwordStrength(password1.value);
+                            if (score < 4) {
+                              showSafeSnackbar(
+                                title: 'Weak password',
+                                message:
+                                    'Password must be at least $_MIN_PASSWORD_LENGTH characters '
+                                    'and contain uppercase, lowercase, digit and symbol.',
+                                backgroundColor: Theme.of(context).colorScheme.error,
+                                textColor: Theme.of(context).colorScheme.onError,
+                              );
+                              return;
+                            }
                           }
 
                           appStore.setMasterPassword(password1.value);
