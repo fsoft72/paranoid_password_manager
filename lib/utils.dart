@@ -12,8 +12,9 @@ import 'package:pointycastle/key_derivators/api.dart';
 import 'package:pointycastle/macs/hmac.dart';
 import 'package:pointycastle/digests/sha256.dart';
 
-/// Number of PBKDF2 iterations for key derivation (OWASP 2023 recommendation).
-const PBKDF2_ITERATIONS = 600000;
+/// Number of PBKDF2 iterations for key derivation.
+/// OWASP 2023 recommendation for PBKDF2-HMAC-SHA256 is 210,000.
+const PBKDF2_ITERATIONS = 210000;
 
 /// Length of cryptographic salt in bytes.
 const SALT_LENGTH = 16;

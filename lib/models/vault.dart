@@ -178,8 +178,16 @@ class Vault {
     if (format >= 4 && map['salt'] != null) {
       // Format 4+: GCM authenticated encryption check
       final salt = Uint8List.fromList(base64.decode(map['salt']));
-      await appStore.deriveAndCacheKey(appStore.getPassword(), salt);
-      return _verifyEncCheckGcm(map['enc']);
+      // Read stored iteration count; default 600000 for vaults saved before this field existed.
+      final storedIterations = map['iterations'] as int? ?? 600000;
+      await appStore.deriveAndCacheKey(appStore.getPassword(), salt, iterations: storedIterations);
+      final verified = _verifyEncCheckGcm(map['enc']);
+      if (!verified) return false;
+      // Silently migrate to the current recommended iteration count on next open.
+      if (storedIterations != PBKDF2_ITERATIONS) {
+        await _migrateIterations();
+      }
+      return true;
     } else if (format >= 2 && map['salt'] != null) {
       // Format 2-3: SIC — verify then migrate to format 4
       final salt = Uint8List.fromList(base64.decode(map['salt']));
@@ -268,6 +276,34 @@ class Vault {
     zprint('=== Vault migrated to format 4 (AES-256-GCM)');
   }
 
+  /// Migrates the vault to the current [PBKDF2_ITERATIONS] recommendation.
+  ///
+  /// Re-derives a new key with a fresh salt and [PBKDF2_ITERATIONS], re-encrypts
+  /// vault.enc with the new key, and saves updated metadata.  Called automatically
+  /// when an existing vault is opened with an outdated iteration count.
+  Future<void> _migrateIterations() async {
+    final directory = appStore.appDirectory.value;
+    final encFile = File('${directory.path}/Paranoid/vault.enc');
+
+    final oldKeyBytes = appStore.getDerivedKeyBytes();
+    final newSalt = generateSalt();
+
+    // Re-derive key with new iteration count and fresh salt.
+    await appStore.deriveAndCacheKey(appStore.getPassword(), newSalt);
+
+    if (await encFile.exists()) {
+      final encJSON = await encFile.readAsString();
+      final plainJSON = dec3(encJSON, oldKeyBytes);
+      final newEncJSON = enc3(plainJSON, appStore.getDerivedKeyBytes());
+      final tmpFile = File('${directory.path}/Paranoid/vault.enc.tmp');
+      await tmpFile.writeAsString(newEncJSON);
+      await tmpFile.rename('${directory.path}/Paranoid/vault.enc');
+    }
+
+    await saveMeta();
+    zprint('=== Vault: Migrated PBKDF2 iterations to $PBKDF2_ITERATIONS');
+  }
+
   /// Creates an encryption check token using AES-256-GCM.
   ///
   /// Encrypts [_ENC_CHECK_PLAINTEXT] with a random nonce and the first 32 bytes
@@ -333,6 +369,7 @@ class Vault {
       "enc": enc,
       "format": SAVE_FORMAT,
       "salt": base64.encode(salt),
+      "iterations": PBKDF2_ITERATIONS,
     });
 
     await createVaultDir();
