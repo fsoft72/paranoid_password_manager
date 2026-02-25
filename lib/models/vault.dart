@@ -575,23 +575,46 @@ class Vault {
     });
   }
 
-  /// Saves tombstones to disk as plain JSON.
+  /// Saves tombstones to disk as AES-256-GCM encrypted data (ISSUE-13).
+  ///
+  /// The plain JSON is encrypted with the current derived key material and
+  /// written to `tombstones.enc` via an atomic rename.
   Future<void> tombstonesSave() async {
     final directory = appStore.appDirectory.value;
-    final file = File('${directory.path}/Paranoid/tombstones.json.tmp');
-    await file.writeAsString(tombstonesToJson());
-    await file.rename('${directory.path}/Paranoid/tombstones.json');
+    final plainJson = tombstonesToJson();
+    final encrypted = enc3(plainJson, appStore.getDerivedKeyBytes());
+    final tmpFile = File('${directory.path}/Paranoid/tombstones.enc.tmp');
+    await tmpFile.writeAsString(encrypted);
+    await tmpFile.rename('${directory.path}/Paranoid/tombstones.enc');
   }
 
-  /// Loads tombstones from disk.
+  /// Loads tombstones from disk, with transparent migration from plain JSON.
+  ///
+  /// Priority:
+  /// 1. `tombstones.enc` — encrypted format (current).
+  /// 2. `tombstones.json` — legacy plain JSON; migrated to encrypted on load.
+  ///    The plain file is deleted after successful migration.
   Future<void> tombstonesLoad() async {
     final directory = appStore.appDirectory.value;
-    final file = File('${directory.path}/Paranoid/tombstones.json');
 
-    if (!await file.exists()) return;
+    final encFile = File('${directory.path}/Paranoid/tombstones.enc');
+    if (await encFile.exists()) {
+      final encrypted = await encFile.readAsString();
+      final plainJson = dec3(encrypted, appStore.getDerivedKeyBytes());
+      tombstonesFromJson(plainJson);
+      return;
+    }
 
-    final json = await file.readAsString();
+    // Legacy path: plain tombstones.json — migrate to encrypted.
+    final legacyFile = File('${directory.path}/Paranoid/tombstones.json');
+    if (!await legacyFile.exists()) return;
+
+    final json = await legacyFile.readAsString();
     tombstonesFromJson(json);
+    // Persist encrypted and remove the plain file.
+    await tombstonesSave();
+    await legacyFile.delete();
+    zprint('=== Vault: migrated tombstones.json → tombstones.enc');
   }
 
   /// Parses tombstones from a JSON string.
