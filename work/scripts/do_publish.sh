@@ -18,20 +18,25 @@ then
     exit 1
 fi
 
-# Check that the flag '--new' is provided
-newFlag=$1
-if [ "$newFlag" != "" ]; then
-    if [ "$newFlag" != "--new" ]; then
-        echo "Usage: ./do_publish.sh --new"
-        exit 1
-    fi
-fi
-# This script only works if we are on the 'master' branch
+# Parse flags
+newFlag=""
+forceFlag=""
+for arg in "$@"; do
+    case "$arg" in
+        --new)   newFlag="--new" ;;
+        --force) forceFlag="--force" ;;
+        *)
+            echo "Usage: ./do_publish.sh [--new] [--force]"
+            exit 1
+            ;;
+    esac
+done
 
-# Check the current branch
+# This script only works if we are on the 'master' branch (unless --force is provided)
 branch=$(git rev-parse --abbrev-ref HEAD)
-if [ "$branch" != "master" ]; then
+if [ "$branch" != "master" ] && [ "$forceFlag" != "--force" ]; then
     echo "You must be on the 'master' branch to publish a new release."
+    echo "Use --force to publish from any branch."
     exit 1
 fi
 
@@ -74,7 +79,7 @@ cd -
 rm -Rf build
 
 # We create a new VERSION only if the flag '--new' is provided
-if [ "x$newFlag" == "x--new" ]; then
+if [ "$newFlag" == "--new" ]; then
     # Get the current version from pubspec.yaml
     VERSION=$(grep "version:" pubspec.yaml | sed -E "s/.*version: ([0-9.]+).*/\1/")
 
