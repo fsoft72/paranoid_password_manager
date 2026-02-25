@@ -181,14 +181,13 @@ class CreateMasterPassword extends StatelessWidget {
                                 label,
                                 style: TextStyle(color: color, fontSize: 12),
                               ),
-                              if (!DEBUG_MODE && score < 4) ...
-                                [
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '(min $_MIN_PASSWORD_LENGTH chars, upper, lower, digit, symbol)',
-                                    style: TextStyle(color: Colors.grey[600], fontSize: 11),
-                                  ),
-                                ],
+                              if (!DEBUG_MODE && score < 4) ...[
+                                const SizedBox(width: 6),
+                                Text(
+                                  '(min $_MIN_PASSWORD_LENGTH chars, upper, lower, digit, symbol)',
+                                  style: TextStyle(color: Colors.grey[600], fontSize: 11),
+                                ),
+                              ],
                               if (DEBUG_MODE && score < 4)
                                 Padding(
                                   padding: const EdgeInsets.only(left: 6),
@@ -281,8 +280,7 @@ class CreateMasterPassword extends StatelessWidget {
                             if (score < 4) {
                               showSafeSnackbar(
                                 title: 'Weak password',
-                                message:
-                                    'Password must be at least $_MIN_PASSWORD_LENGTH characters '
+                                message: 'Password must be at least $_MIN_PASSWORD_LENGTH characters '
                                     'and contain uppercase, lowercase, digit and symbol.',
                                 backgroundColor: Theme.of(context).colorScheme.error,
                                 textColor: Theme.of(context).colorScheme.onError,
