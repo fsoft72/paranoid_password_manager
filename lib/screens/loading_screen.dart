@@ -29,6 +29,7 @@ class LoadingScreen extends StatelessWidget {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   Get.offAll(() => const HomeScreen());
                 });
+                return CircularProgressIndicator(color: colorScheme.primary);
               }
               return Column(
                 mainAxisAlignment: MainAxisAlignment.center,
