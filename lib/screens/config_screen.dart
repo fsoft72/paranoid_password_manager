@@ -510,14 +510,10 @@ class ConfigurationScreen extends StatelessWidget {
         Obx(() => Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: controller.hasSyncPassword.value
-                    ? Colors.green.withAlpha(20)
-                    : Colors.orange.withAlpha(20),
+                color: controller.hasSyncPassword.value ? Colors.green.withAlpha(20) : Colors.orange.withAlpha(20),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: controller.hasSyncPassword.value
-                      ? Colors.green.withAlpha(50)
-                      : Colors.orange.withAlpha(50),
+                  color: controller.hasSyncPassword.value ? Colors.green.withAlpha(50) : Colors.orange.withAlpha(50),
                 ),
               ),
               child: Row(
