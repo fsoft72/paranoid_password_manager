@@ -375,11 +375,32 @@ class AppStore extends GetxController {
     _inactivityTimer = null;
   }
 
+  /// Wipes all in-memory key material and navigates to the lock screen.
+  ///
+  /// Called either by the inactivity timer or directly when the app is
+  /// about to be detached.  Zeroes the [derivedKeyBytes] buffer before
+  /// releasing the reference so the GC does not keep a live copy of the
+  /// key bytes on the heap longer than necessary.
+  void lockSession() {
+    zprint("=== lockSession: wiping key material");
+    // Zero the key bytes before releasing the reference (ISSUE-10).
+    if (derivedKeyBytes != null) {
+      derivedKeyBytes!.fillRange(0, derivedKeyBytes!.length, 0);
+      derivedKeyBytes = null;
+    }
+    if (vaultSalt != null) {
+      vaultSalt!.fillRange(0, vaultSalt!.length, 0);
+      vaultSalt = null;
+    }
+    // Defensively clear the password string in case it was never purged
+    // (e.g., biometric unlock paths that skip LoadingScreen.fetchData).
+    clearPassword();
+    Get.off(() => const MasterPasswordScreen());
+  }
+
   void inactivity() {
     zprint("=== Inactivity timer expired");
-    derivedKeyBytes = null;
-    vaultSalt = null;
-    Get.off(() => const MasterPasswordScreen());
+    lockSession();
   }
 }
 
