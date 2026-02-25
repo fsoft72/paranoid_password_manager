@@ -1,6 +1,7 @@
 // ignore_for_file: constant_identifier_names
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -19,7 +20,11 @@ import '../utils.dart';
 
 const SETTING_SAVE_JSON = "saveJSON";
 const SETTING_ENABLE_BIOMETRIC = "enableBiometric";
+// Legacy key — kept only for migration cleanup; no longer written.
 const SETTING_MASTER_PASSWORD = "masterPassword";
+// Derived-key storage: stores PBKDF2 output + salt instead of the plaintext password.
+const SETTING_DERIVED_KEY = "derivedKey";
+const SETTING_DERIVED_SALT = "derivedSalt";
 const SETTING_INACTIVITY_TIMEOUT = "inactivityTimeout";
 const SETTING_SYNC_ENABLED = "syncEnabled";
 const SETTING_SYNC_BACKEND = "syncBackend";
@@ -209,35 +214,80 @@ class AppStore extends GetxController {
     if (value == false) {
       deleteMasterPassword();
     } else {
-      setMasterPassword(password.value);
+      await updateBiometricKey();
     }
   }
 
-  /// Loads the master password from secure storage into [password].
+  /// Persists biometric-unlock material by storing the current PBKDF2-derived
+  /// key bytes and vault salt in secure storage.
   ///
-  /// Returns the loaded password. Must be awaited before using [getPassword()].
+  /// The plaintext master password is **never** written to storage.
+  /// Must only be called after [deriveAndCacheKey] has populated [derivedKeyBytes]
+  /// and [vaultSalt].
+  Future<void> updateBiometricKey() async {
+    if (!enableBiometric.value) return;
+    if (derivedKeyBytes == null || vaultSalt == null) return;
+
+    await secureStorage.write(
+      key: SETTING_DERIVED_KEY,
+      value: base64.encode(derivedKeyBytes!),
+    );
+    await secureStorage.write(
+      key: SETTING_DERIVED_SALT,
+      value: base64.encode(vaultSalt!),
+    );
+    // Remove any legacy plain-text password entry left by older versions.
+    await secureStorage.delete(key: SETTING_MASTER_PASSWORD);
+  }
+
+  /// Restores derived key material from secure storage for biometric unlock.
+  ///
+  /// On success, [derivedKeyBytes] and [vaultSalt] are populated so that
+  /// [vault.checkMasterPassword] can skip PBKDF2 re-derivation.
+  /// The master password is never loaded from storage.
+  /// Falls back to the legacy plain-text key only for migration purposes.
   Future<String> getMasterPassword() async {
+    final keyB64 = await secureStorage.read(key: SETTING_DERIVED_KEY);
+    final saltB64 = await secureStorage.read(key: SETTING_DERIVED_SALT);
+
+    if (keyB64 != null && keyB64.isNotEmpty && saltB64 != null && saltB64.isNotEmpty) {
+      derivedKeyBytes = base64.decode(keyB64);
+      vaultSalt = base64.decode(saltB64);
+      // Password is intentionally not stored; clear any residual in-memory value.
+      password.value = "";
+      return "";
+    }
+
+    // Legacy fallback: plain-text password stored by an older version.
+    // This path will be used once and then superseded on the next biometric enable.
     password.value = await secureStorage.read(key: SETTING_MASTER_PASSWORD) ?? "";
     return password.value;
   }
 
-  void setMasterPassword(String value) async {
+  /// Persists the password in memory (for the current session only) and updates
+  /// biometric storage if biometrics are enabled and key material is available.
+  void setMasterPassword(String value) {
     setPassword(value);
-    if (enableBiometric.value) {
-      await secureStorage.write(key: SETTING_MASTER_PASSWORD, value: value);
-    }
+    // Derived key storage is updated separately via updateBiometricKey() once
+    // PBKDF2 has completed (called from vault._migrateIterations or on enable).
   }
 
   Future<bool> checkIsMasterPasswordSaved() async {
-    final p = await secureStorage.read(key: SETTING_MASTER_PASSWORD);
+    // Check new derived-key storage first.
+    final k = await secureStorage.read(key: SETTING_DERIVED_KEY);
+    if (k != null && k.isNotEmpty) return true;
 
+    // Legacy: plain-text password from an older version.
+    final p = await secureStorage.read(key: SETTING_MASTER_PASSWORD);
     if (p != null && p.isNotEmpty) return true;
 
     return false;
   }
 
   void deleteMasterPassword() async {
-    await secureStorage.delete(key: SETTING_MASTER_PASSWORD);
+    await secureStorage.delete(key: SETTING_DERIVED_KEY);
+    await secureStorage.delete(key: SETTING_DERIVED_SALT);
+    await secureStorage.delete(key: SETTING_MASTER_PASSWORD); // Legacy cleanup.
   }
 
   void setPassword(String password) {

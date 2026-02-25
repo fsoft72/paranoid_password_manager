@@ -180,12 +180,26 @@ class Vault {
       final salt = Uint8List.fromList(base64.decode(map['salt']));
       // Read stored iteration count; default 600000 for vaults saved before this field existed.
       final storedIterations = map['iterations'] as int? ?? 600000;
-      await appStore.deriveAndCacheKey(appStore.getPassword(), salt, iterations: storedIterations);
+
+      // Skip PBKDF2 when derived key was already restored from biometric storage.
+      if (appStore.derivedKeyBytes == null) {
+        await appStore.deriveAndCacheKey(appStore.getPassword(), salt, iterations: storedIterations);
+      }
+
       final verified = _verifyEncCheckGcm(map['enc']);
-      if (!verified) return false;
-      // Silently migrate to the current recommended iteration count on next open.
-      if (storedIterations != PBKDF2_ITERATIONS) {
+      if (!verified) {
+        // The stored derived key may be stale (e.g. after a password change).
+        // Clear biometric storage so the user is prompted for the password next time.
+        if (appStore.enableBiometric.value) appStore.deleteMasterPassword();
+        return false;
+      }
+
+      // Silently migrate to the current recommended iteration count on next open,
+      // but only if the master password is available (not a biometric-only session).
+      if (storedIterations != PBKDF2_ITERATIONS && appStore.getPassword().isNotEmpty) {
         await _migrateIterations();
+        // Update biometric storage with the freshly derived key.
+        await appStore.updateBiometricKey();
       }
       return true;
     } else if (format >= 2 && map['salt'] != null) {
