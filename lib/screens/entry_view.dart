@@ -50,9 +50,8 @@ Future<void> _copyField(
 
   if (!context.mounted) return;
 
-  final msg = sensitive
-      ? '$fieldName copied — clears in ${_CLIPBOARD_CLEAR_SECONDS}s'
-      : '$fieldName copied to clipboard';
+  final msg =
+      sensitive ? '$fieldName copied — clears in ${_CLIPBOARD_CLEAR_SECONDS}s' : '$fieldName copied to clipboard';
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(msg),
@@ -299,7 +298,8 @@ class EntryViewScreen extends StatelessWidget {
                       boxShadow: [
                         BoxShadow(
                           color: (vaultEntry.iconColor != null
-                                  ? Color(int.parse(vaultEntry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
+                                  ? Color(
+                                      int.parse(vaultEntry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
                                   : colorScheme.primary)
                               .withAlpha(40),
                           blurRadius: 12,
