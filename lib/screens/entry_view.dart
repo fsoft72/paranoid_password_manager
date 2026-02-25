@@ -1,5 +1,7 @@
 // ignore_for_file: no_leading_underscores_for_local_identifiers
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -16,6 +18,50 @@ import '../models/vault_entry.dart';
 import '../utils/snackbar_helper.dart';
 import 'entry_edit.dart';
 import 'home.dart';
+
+/// Seconds before the clipboard is automatically wiped after copying a
+/// sensitive field value (e.g. password).
+const _CLIPBOARD_CLEAR_SECONDS = 30;
+
+/// Active auto-clear timer.  Cancelled and restarted each time a sensitive
+/// value is copied so only the most-recent copy window counts down.
+Timer? _clipboardClearTimer;
+
+/// Copies [value] to the clipboard.
+///
+/// For [sensitive] fields a 30-second timer wipes the clipboard afterwards
+/// and the snackbar message warns the user.  The previous timer (if any) is
+/// cancelled so back-to-back copies reset the countdown.
+Future<void> _copyField(
+  BuildContext context,
+  String fieldName,
+  String value, {
+  required bool sensitive,
+}) async {
+  await Clipboard.setData(ClipboardData(text: value));
+
+  if (sensitive) {
+    _clipboardClearTimer?.cancel();
+    _clipboardClearTimer = Timer(
+      const Duration(seconds: _CLIPBOARD_CLEAR_SECONDS),
+      () => Clipboard.setData(const ClipboardData(text: '')),
+    );
+  }
+
+  if (!context.mounted) return;
+
+  final msg = sensitive
+      ? '$fieldName copied — clears in ${_CLIPBOARD_CLEAR_SECONDS}s'
+      : '$fieldName copied to clipboard';
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(msg),
+      duration: const Duration(seconds: 2),
+      backgroundColor: Colors.green,
+      behavior: SnackBarBehavior.floating,
+    ),
+  );
+}
 
 class EntryViewScreen extends StatelessWidget {
   final VaultEntry vaultEntry;
@@ -188,19 +234,12 @@ class EntryViewScreen extends StatelessWidget {
                     ),
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: value));
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('${field.name} copied to clipboard'),
-                            duration: const Duration(seconds: 2),
-                            backgroundColor: Colors.green,
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      }
-                    },
+                    onPressed: () => _copyField(
+                      context,
+                      field.name,
+                      value,
+                      sensitive: isSensitive,
+                    ),
                   ),
                 ],
               ),
