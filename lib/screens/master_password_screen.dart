@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -20,6 +21,12 @@ class MasterPasswordScreen extends StatefulWidget {
 class _MasterPasswordScreenState extends State<MasterPasswordScreen> with TickerProviderStateMixin {
   final RxString _password = ''.obs;
   final FocusNode _passwordFocus = FocusNode();
+
+  /// Reactive lock message shown under the unlock button.
+  final RxString _lockMessage = ''.obs;
+
+  /// Ticks every second to update [_lockMessage] while the account is locked.
+  Timer? _lockCountdownTimer;
 
   late final AnimationController _shieldController;
   late final Animation<double> _shieldPulse;
@@ -54,10 +61,22 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen> with Ticker
       vsync: this,
       duration: const Duration(seconds: 20),
     )..repeat();
+
+    // ISSUE-15: start the per-second tick that updates the lockout countdown.
+    _lockCountdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (appStore.isLoginLocked) {
+        final rem = appStore.loginLockRemaining;
+        _lockMessage.value = 'Too many failed attempts — try again in ${rem.inSeconds}s';
+      } else {
+        _lockMessage.value = '';
+      }
+    });
   }
 
   @override
   void dispose() {
+    _lockCountdownTimer?.cancel();
     _shieldController.dispose();
     _fadeController.dispose();
     _particleController.dispose();
@@ -120,6 +139,12 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen> with Ticker
 
   /// Logs in with the provided master password.
   void _login(String pwd) {
+    // ISSUE-15: enforce rate-limiting lockout before allowing a new attempt.
+    if (appStore.isLoginLocked) {
+      final rem = appStore.loginLockRemaining;
+      _lockMessage.value = 'Too many failed attempts — try again in ${rem.inSeconds}s';
+      return;
+    }
     appStore.setPassword(pwd);
     Get.off(() => const LoadingScreen());
   }
@@ -201,6 +226,34 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen> with Ticker
 
         // Biometric
         _biometricButton(),
+
+        // ISSUE-15: lockout countdown message
+        Obx(() {
+          if (_lockMessage.value.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.red.withAlpha(25),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.red.withAlpha(80)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.timer_outlined, color: Colors.red, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _lockMessage.value,
+                      style: const TextStyle(color: Colors.red, fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
       ],
     );
   }

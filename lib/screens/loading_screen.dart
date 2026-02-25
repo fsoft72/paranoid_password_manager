@@ -69,6 +69,8 @@ class LoadingScreen extends StatelessWidget {
       // ISSUE-09: Discard the master password from memory immediately after key
       // derivation. All subsequent crypto operations use derivedKeyBytes only.
       appStore.clearPassword();
+      // ISSUE-15: reset rate-limiting counter on success.
+      appStore.recordSuccessfulLogin();
 
       vault.loadVault();
 
@@ -78,6 +80,8 @@ class LoadingScreen extends StatelessWidget {
 
       return 'OK';
     }
+    // ISSUE-15: record the failed attempt for progressive lockout.
+    appStore.recordFailedAttempt();
     return 'KO';
   }
 }

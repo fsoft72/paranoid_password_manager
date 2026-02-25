@@ -68,6 +68,50 @@ class AppStore extends GetxController {
   /// Key-derivation progress: 0.0 – 1.0; updated during PBKDF2 computation.
   RxDouble kdfProgress = 0.0.obs;
 
+  // ---------------------------------------------------------------------------
+  // Login rate-limiting (ISSUE-15)
+  // ---------------------------------------------------------------------------
+
+  /// Number of consecutive failed login attempts in this session.
+  int _failedLoginAttempts = 0;
+
+  /// The earliest time the user is allowed to attempt login again.
+  /// Null means no current lockout.
+  DateTime? _loginLockedUntil;
+
+  /// Returns true when the user is temporarily locked out.
+  /// Always false in [DEBUG_MODE] so development is not impeded.
+  bool get isLoginLocked {
+    if (DEBUG_MODE) return false;
+    if (_loginLockedUntil == null) return false;
+    return DateTime.now().isBefore(_loginLockedUntil!);
+  }
+
+  /// Time remaining until the lockout expires, or [Duration.zero] if not locked.
+  Duration get loginLockRemaining {
+    if (!isLoginLocked) return Duration.zero;
+    return _loginLockedUntil!.difference(DateTime.now());
+  }
+
+  /// Records a failed login attempt and sets a progressive lockout delay.
+  ///
+  /// Delay schedule (seconds): 1, 2, 4, 8, 16, 32, 64, 128, 256, 300 (cap).
+  /// Has no effect in [DEBUG_MODE].
+  void recordFailedAttempt() {
+    if (DEBUG_MODE) return;
+    _failedLoginAttempts++;
+    // 2^(n-1), capped at 300 s (5 min)
+    final delaySecs = (1 << (_failedLoginAttempts - 1)).clamp(1, 300);
+    _loginLockedUntil = DateTime.now().add(Duration(seconds: delaySecs));
+    zprint('=== Login: failed attempt $_failedLoginAttempts, locked for ${delaySecs}s');
+  }
+
+  /// Resets the failed-attempt counter on successful authentication.
+  void recordSuccessfulLogin() {
+    _failedLoginAttempts = 0;
+    _loginLockedUntil = null;
+  }
+
   /// The global sync engine instance.
   final SyncEngine syncEngine = SyncEngine();
 
