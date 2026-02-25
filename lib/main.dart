@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/utils/debug.dart';
+import 'package:no_screenshot/no_screenshot.dart';
 import 'config/app_colors.dart';
 import 'screens/create_master_password.dart';
 import 'models/vault.dart';
@@ -11,6 +12,9 @@ import 'screens/master_password_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load(fileName: '.env');
+  // ISSUE-17: enable FLAG_SECURE (Android) and app-switcher blur (iOS) globally
+  // so that no vault content ever appears in screenshots or the task switcher.
+  await NoScreenshot.instance.screenshotOff();
   runApp(MyApp());
 }
 
@@ -29,8 +33,7 @@ class MyApp extends StatelessWidget with WidgetsBindingObserver {
       // App is being terminated — wipe key material immediately (ISSUE-10).
       appStore.stopTimer();
       appStore.lockSession();
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
       // App moved to background — start the inactivity timer.
       appStore.startTimer();
     }

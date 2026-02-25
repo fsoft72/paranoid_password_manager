@@ -36,7 +36,7 @@ dependencies:
   cupertino_icons: ^1.0.2
   rsa_encrypt: ^2.0.0
   pointycastle: ^3.7.3
-  web: ^0.3.0
+  web: ^1.1.1
   uuid: ^4.2.2
   get: ^4.6.6
   flutter_secure_storage: ^9.0.0
@@ -58,6 +58,7 @@ dependencies:
   googleapis_auth: ^1.6.0
   http: ^1.2.0
   flutter_dotenv: ^6.0.0
+  no_screenshot: ^0.10.0
 
 dev_dependencies:
   flutter_test:
