@@ -368,11 +368,22 @@ String toMD5(String source) {
   return md5.convert(utf8.encode(source)).toString();
 }
 
-/// Hashes a sync password to a 64-character hex string using SHA-256.
+/// Fixed application-specific salt for the sync password KDF.
+/// Must never change — altering this value invalidates all stored sync passwords.
+const _SYNC_KDF_SALT = 'paranoid_sync_v1_kdf_salt';
+
+/// Derives a sync password token using PBKDF2-HMAC-SHA256.
 ///
-/// This is used as the encryption key for sync backups on Google Drive and FTP.
-String hashSyncPassword(String password) {
-  return sha256.convert(utf8.encode(password)).toString();
+/// Uses a fixed application-specific salt so both devices can reproduce the
+/// same token from the same password (required for cross-device sync).
+/// Returns a base64-encoded string of [KEY_MATERIAL_LENGTH] bytes.
+///
+/// Parameters:
+///   - [password]: the raw sync password entered by the user.
+Future<String> hashSyncPassword(String password) async {
+  final salt = Uint8List.fromList(utf8.encode(_SYNC_KDF_SALT));
+  final keyMaterial = await deriveKeyMaterialAsync(password, salt);
+  return base64.encode(keyMaterial);
 }
 
 /// Triple-encrypts [source] bytes using AES-256-GCM with 3 keys from [keyMaterial].

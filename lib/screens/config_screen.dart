@@ -205,7 +205,7 @@ class ConfigurationController extends GetxController {
       return;
     }
 
-    final hashed = hashSyncPassword(raw);
+    final hashed = await hashSyncPassword(raw);
     await appStore.setSyncPassword(hashed);
     hasSyncPassword.value = true;
     syncPasswordController.clear();
