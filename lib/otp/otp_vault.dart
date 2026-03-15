@@ -43,7 +43,7 @@ class OtpVault {
     final vault = appStore.getVault();
     vault.tombstones.add(Tombstone(
       id: entry.id,
-      type: 'otp',
+      type: TOMBSTONE_TYPE_OTP,
       deletedAt: DateTime.now().millisecondsSinceEpoch,
     ));
 
@@ -56,9 +56,31 @@ class OtpVault {
     return _entries.where((e) => e.match(query)).toList();
   }
 
+  /// Deletes all OTP entries, creating a tombstone for each, then saves.
+  void clearAll() {
+    final vault = appStore.getVault();
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    for (final entry in _entries) {
+      vault.tombstones.add(Tombstone(
+        id: entry.id,
+        type: TOMBSTONE_TYPE_OTP,
+        deletedAt: now,
+      ));
+    }
+    _entries.clear();
+    save();
+  }
+
   /// Clears in-memory OTP entries (called on session lock).
   void clear() {
     _entries.clear();
+  }
+
+  /// Replaces in-memory entries with [newEntries] (used by sync merge).
+  void replaceAll(List<OtpEntry> newEntries) {
+    _entries.clear();
+    _entries.addAll(newEntries);
   }
 
   // ---------------------------------------------------------------------------

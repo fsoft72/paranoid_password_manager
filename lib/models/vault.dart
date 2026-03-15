@@ -114,7 +114,7 @@ class Vault {
     _entries.removeWhere((element) => element.id == entry.id);
     _tombstones.add(Tombstone(
       id: entry.id,
-      type: 'entry',
+      type: TOMBSTONE_TYPE_ENTRY,
       deletedAt: DateTime.now().millisecondsSinceEpoch,
     ));
 
@@ -649,7 +649,7 @@ class Vault {
   void addTemplateTombstone(String templateId) {
     _tombstones.add(Tombstone(
       id: templateId,
-      type: 'template',
+      type: TOMBSTONE_TYPE_TEMPLATE,
       deletedAt: DateTime.now().millisecondsSinceEpoch,
     ));
   }

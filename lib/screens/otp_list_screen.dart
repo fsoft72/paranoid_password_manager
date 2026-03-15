@@ -13,6 +13,7 @@ import '../icons.dart';
 import '../otp/otp_entry.dart';
 import '../otp/otp_import_export.dart';
 import '../otp/totp.dart';
+import '../utils/color_utils.dart';
 import '../utils/snackbar_helper.dart';
 import 'otp_edit_screen.dart';
 import 'otp_scan_screen.dart';
@@ -33,10 +34,15 @@ class _OtpListScreenState extends State<OtpListScreen> {
   Timer? _timer;
   final RxInt _epochSecond = 0.obs;
   final RxString _searchQuery = ''.obs;
+  late final TextEditingController _searchController;
 
   @override
   void initState() {
     super.initState();
+    _searchController = TextEditingController(text: _searchQuery.value);
+    _searchController.addListener(() {
+      _searchQuery.value = _searchController.text;
+    });
     _epochSecond.value = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       _epochSecond.value = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -46,6 +52,7 @@ class _OtpListScreenState extends State<OtpListScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -93,10 +100,6 @@ class _OtpListScreenState extends State<OtpListScreen> {
   }
 
   Widget _searchBar() {
-    final controller = TextEditingController(text: _searchQuery.value);
-    controller.addListener(() {
-      _searchQuery.value = controller.text;
-    });
     final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
@@ -114,7 +117,7 @@ class _OtpListScreenState extends State<OtpListScreen> {
           ],
         ),
         child: Obx(() => TextField(
-              controller: controller,
+              controller: _searchController,
               decoration: InputDecoration(
                 hintText: 'Search tokens...',
                 hintStyle: TextStyle(color: Colors.grey[600], fontSize: 15),
@@ -123,7 +126,7 @@ class _OtpListScreenState extends State<OtpListScreen> {
                     ? IconButton(
                         icon: Icon(Icons.clear, size: 20, color: Colors.grey[500]),
                         onPressed: () {
-                          controller.clear();
+                          _searchController.clear();
                           _searchQuery.value = '';
                         },
                       )
@@ -179,8 +182,7 @@ class _OtpListScreenState extends State<OtpListScreen> {
               confirm: () => Get.back(result: true),
             );
             if (confirmed == true) {
-              appStore.otpVault.entries.clear();
-              appStore.otpVault.save();
+              appStore.otpVault.clearAll();
               showSafeSnackbar(
                 title: 'Removed',
                 message: 'All tokens deleted',
@@ -323,9 +325,7 @@ class _OtpListScreenState extends State<OtpListScreen> {
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
-                            color: entry.iconColor != null && entry.iconColor!.isNotEmpty
-                                ? Color(int.parse(entry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
-                                : colorScheme.primary.withAlpha(60),
+                            color: colorFromHex(entry.iconColor) ?? colorScheme.primary.withAlpha(60),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Center(

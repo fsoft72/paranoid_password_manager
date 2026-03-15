@@ -12,6 +12,7 @@ import '../models/vault.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
 import '../screens/entry_view.dart';
+import '../utils/color_utils.dart';
 import 'config_screen.dart';
 import 'export_data_screen.dart';
 import 'otp_list_screen.dart';
@@ -516,15 +517,11 @@ class HomeScreen extends StatelessWidget {
                             width: 48,
                             height: 48,
                             decoration: BoxDecoration(
-                              color: entry.iconColor != null && entry.iconColor!.isNotEmpty
-                                  ? Color(int.parse(entry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
-                                  : colorScheme.primary.withAlpha(60),
+                              color: colorFromHex(entry.iconColor) ?? colorScheme.primary.withAlpha(60),
                               borderRadius: BorderRadius.circular(12),
                               boxShadow: [
                                 BoxShadow(
-                                  color: (entry.iconColor != null && entry.iconColor!.isNotEmpty
-                                          ? Color(int.parse(entry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
-                                          : colorScheme.primary)
+                                  color: (colorFromHex(entry.iconColor) ?? colorScheme.primary)
                                       .withAlpha(30),
                                   blurRadius: 8,
                                   offset: const Offset(0, 2),

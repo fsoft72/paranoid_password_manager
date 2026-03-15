@@ -1,3 +1,5 @@
+// ignore_for_file: non_constant_identifier_names
+
 import 'package:otp/otp.dart';
 
 import 'otp_entry.dart';
@@ -30,17 +32,15 @@ String generateTotp(OtpEntry entry) {
   }
 }
 
-/// Valid base32 alphabet (RFC 4648).
-const _BASE32_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+/// Regex matching characters outside the base32 alphabet (RFC 4648).
+final _INVALID_BASE32 = RegExp(r'[^A-Z2-7]');
 
 /// Sanitizes a secret string for base32 decoding.
 ///
 /// Uppercases, strips spaces/dashes/padding, and removes any characters
 /// outside the base32 alphabet. Returns empty string if nothing valid remains.
 String _sanitizeBase32(String secret) {
-  final cleaned = secret.toUpperCase().replaceAll(RegExp(r'[\s\-=]'), '');
-  final valid = cleaned.split('').where((c) => _BASE32_CHARS.contains(c)).join();
-  return valid;
+  return secret.toUpperCase().replaceAll(RegExp(r'[\s\-=]'), '').replaceAll(_INVALID_BASE32, '');
 }
 
 /// Returns the number of seconds remaining in the current TOTP period.

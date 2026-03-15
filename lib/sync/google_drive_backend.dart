@@ -141,25 +141,38 @@ class GoogleDriveBackend implements SyncBackend {
     _ensureAuth();
     await _ensureFolder();
 
-    final manifestId = await _findFile(_MANIFEST_FILE);
+    final fileIds = await Future.wait([
+      _findFile(_MANIFEST_FILE),
+      _findFile(_VAULT_FILE),
+      _findFile(_TEMPLATES_FILE),
+      _findFile(_TOMBSTONES_FILE),
+      _findFile(_OTP_FILE),
+    ]);
+    final manifestId = fileIds[0];
+    final vaultId = fileIds[1];
+    final templatesId = fileIds[2];
+    final tombstonesId = fileIds[3];
+    final otpId = fileIds[4];
+
     if (manifestId == null) {
       throw Exception('No remote data found');
     }
-
-    final vaultId = await _findFile(_VAULT_FILE);
-    final templatesId = await _findFile(_TEMPLATES_FILE);
-    final tombstonesId = await _findFile(_TOMBSTONES_FILE);
-    final otpId = await _findFile(_OTP_FILE);
-
     if (vaultId == null || templatesId == null) {
       throw Exception('Incomplete remote data (missing vault or templates)');
     }
 
-    final manifest = SyncManifest.fromJsonString(await _downloadFileContent(manifestId));
-    final encryptedVault = await _downloadFileContent(vaultId);
-    final templatesJson = await _downloadFileContent(templatesId);
-    final tombstonesJson = tombstonesId != null ? await _downloadFileContent(tombstonesId) : '{"tombstones":[]}';
-    final encryptedOtp = otpId != null ? await _downloadFileContent(otpId) : null;
+    final downloads = await Future.wait([
+      _downloadFileContent(manifestId),
+      _downloadFileContent(vaultId),
+      _downloadFileContent(templatesId),
+      tombstonesId != null ? _downloadFileContent(tombstonesId) : Future.value('{"tombstones":[]}'),
+      otpId != null ? _downloadFileContent(otpId) : Future.value(''),
+    ]);
+    final manifest = SyncManifest.fromJsonString(downloads[0]);
+    final encryptedVault = downloads[1];
+    final templatesJson = downloads[2];
+    final tombstonesJson = downloads[3];
+    final encryptedOtp = downloads[4].isNotEmpty ? downloads[4] : null;
 
     return SyncPayload(
       encryptedVault: encryptedVault,
@@ -175,12 +188,13 @@ class GoogleDriveBackend implements SyncBackend {
     _ensureAuth();
     await _ensureFolder();
 
-    await _uploadFile(_VAULT_FILE, payload.encryptedVault);
-    await _uploadFile(_TEMPLATES_FILE, payload.templatesJson);
-    await _uploadFile(_TOMBSTONES_FILE, payload.tombstonesJson);
-    if (payload.encryptedOtp != null) {
-      await _uploadFile(_OTP_FILE, payload.encryptedOtp!);
-    }
+    // Upload data files in parallel, then manifest last for consistency.
+    await Future.wait([
+      _uploadFile(_VAULT_FILE, payload.encryptedVault),
+      _uploadFile(_TEMPLATES_FILE, payload.templatesJson),
+      _uploadFile(_TOMBSTONES_FILE, payload.tombstonesJson),
+      if (payload.encryptedOtp != null) _uploadFile(_OTP_FILE, payload.encryptedOtp!),
+    ]);
     await _uploadFile(_MANIFEST_FILE, payload.manifest.toJsonString());
 
     zprint('=== GoogleDriveBackend: Upload complete');

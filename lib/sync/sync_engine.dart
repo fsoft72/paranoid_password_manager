@@ -188,8 +188,7 @@ class SyncEngine {
 
       // Apply merged OTP entries if available
       if (mergedOtpEntries != null) {
-        appStore.otpVault.entries.clear();
-        appStore.otpVault.entries.addAll(mergedOtpEntries);
+        appStore.otpVault.replaceAll(mergedOtpEntries);
       }
 
       // 9. Save locally (this bumps the manifest)
@@ -214,6 +213,56 @@ class SyncEngine {
   // Merge logic
   // ---------------------------------------------------------------------------
 
+  /// Generic merge: merges two lists of items by ID using timestamps and tombstones.
+  ///
+  /// Items modified after their tombstone's deletedAt are kept (re-created).
+  List<T> _mergeByTimestamp<T>({
+    required List<T> local,
+    required List<T> remote,
+    required String Function(T) idOf,
+    required int Function(T) timestampOf,
+    required String tombstoneType,
+    required List<Tombstone> localTombstones,
+    required List<Tombstone> remoteTombstones,
+  }) {
+    final allTombstones = _mergeTombstones(localTombstones, remoteTombstones);
+    final filtered = allTombstones.where((t) => t.type == tombstoneType).toList();
+
+    final localMap = {for (final e in local) idOf(e): e};
+    final remoteMap = {for (final e in remote) idOf(e): e};
+    final allIds = {...localMap.keys, ...remoteMap.keys};
+
+    final merged = <T>[];
+
+    for (final id in allIds) {
+      final tombstone = filtered.cast<Tombstone?>().firstWhere(
+            (t) => t!.id == id,
+            orElse: () => null,
+          );
+
+      final localItem = localMap[id];
+      final remoteItem = remoteMap[id];
+
+      if (tombstone != null) {
+        final best = _newest(localItem, remoteItem, timestampOf);
+        if (best != null && timestampOf(best) > tombstone.deletedAt) {
+          merged.add(best);
+        }
+        continue;
+      }
+
+      if (localItem != null && remoteItem != null) {
+        merged.add(timestampOf(localItem) >= timestampOf(remoteItem) ? localItem : remoteItem);
+      } else if (localItem != null) {
+        merged.add(localItem);
+      } else if (remoteItem != null) {
+        merged.add(remoteItem);
+      }
+    }
+
+    return merged;
+  }
+
   /// Merges two lists of entries using entry-level timestamps and tombstones.
   List<VaultEntry> _mergeEntries(
     List<VaultEntry> local,
@@ -221,47 +270,15 @@ class SyncEngine {
     List<Tombstone> localTombstones,
     List<Tombstone> remoteTombstones,
   ) {
-    final allTombstones = _mergeTombstones(localTombstones, remoteTombstones);
-    final entryTombstones = allTombstones.where((t) => t.type == 'entry').toList();
-
-    // Build maps by ID
-    final localMap = {for (final e in local) e.id: e};
-    final remoteMap = {for (final e in remote) e.id: e};
-    final allIds = {...localMap.keys, ...remoteMap.keys};
-
-    final merged = <VaultEntry>[];
-
-    for (final id in allIds) {
-      // Check if tombstoned
-      final tombstone = entryTombstones.cast<Tombstone?>().firstWhere(
-            (t) => t!.id == id,
-            orElse: () => null,
-          );
-
-      final localEntry = localMap[id];
-      final remoteEntry = remoteMap[id];
-
-      if (tombstone != null) {
-        // If the entry was modified AFTER deletion, keep it (re-created)
-        final bestEntry = _newestEntry(localEntry, remoteEntry);
-        if (bestEntry != null && bestEntry.lastModified > tombstone.deletedAt) {
-          merged.add(bestEntry);
-        }
-        // Otherwise, it stays deleted
-        continue;
-      }
-
-      // No tombstone — pick the newest or the one that exists
-      if (localEntry != null && remoteEntry != null) {
-        merged.add(localEntry.lastModified >= remoteEntry.lastModified ? localEntry : remoteEntry);
-      } else if (localEntry != null) {
-        merged.add(localEntry);
-      } else if (remoteEntry != null) {
-        merged.add(remoteEntry);
-      }
-    }
-
-    return merged;
+    return _mergeByTimestamp(
+      local: local,
+      remote: remote,
+      idOf: (e) => e.id,
+      timestampOf: (e) => e.lastModified,
+      tombstoneType: TOMBSTONE_TYPE_ENTRY,
+      localTombstones: localTombstones,
+      remoteTombstones: remoteTombstones,
+    );
   }
 
   /// Merges two lists of templates using template-level timestamps and tombstones.
@@ -271,42 +288,15 @@ class SyncEngine {
     List<Tombstone> localTombstones,
     List<Tombstone> remoteTombstones,
   ) {
-    final allTombstones = _mergeTombstones(localTombstones, remoteTombstones);
-    final tplTombstones = allTombstones.where((t) => t.type == 'template').toList();
-
-    final localMap = {for (final t in local) t.id: t};
-    final remoteMap = {for (final t in remote) t.id: t};
-    final allIds = {...localMap.keys, ...remoteMap.keys};
-
-    final merged = <FormTemplate>[];
-
-    for (final id in allIds) {
-      final tombstone = tplTombstones.cast<Tombstone?>().firstWhere(
-            (t) => t!.id == id,
-            orElse: () => null,
-          );
-
-      final localTpl = localMap[id];
-      final remoteTpl = remoteMap[id];
-
-      if (tombstone != null) {
-        final bestTpl = _newestTemplate(localTpl, remoteTpl);
-        if (bestTpl != null && bestTpl.lastModified > tombstone.deletedAt) {
-          merged.add(bestTpl);
-        }
-        continue;
-      }
-
-      if (localTpl != null && remoteTpl != null) {
-        merged.add(localTpl.lastModified >= remoteTpl.lastModified ? localTpl : remoteTpl);
-      } else if (localTpl != null) {
-        merged.add(localTpl);
-      } else if (remoteTpl != null) {
-        merged.add(remoteTpl);
-      }
-    }
-
-    return merged;
+    return _mergeByTimestamp(
+      local: local,
+      remote: remote,
+      idOf: (t) => t.id,
+      timestampOf: (t) => t.lastModified,
+      tombstoneType: TOMBSTONE_TYPE_TEMPLATE,
+      localTombstones: localTombstones,
+      remoteTombstones: remoteTombstones,
+    );
   }
 
   /// Merges two lists of tombstones: union, deduplicated by id+type, keeping the latest deletedAt.
@@ -335,70 +325,29 @@ class SyncEngine {
     List<Tombstone> localTombstones,
     List<Tombstone> remoteTombstones,
   ) {
-    final allTombstones = _mergeTombstones(localTombstones, remoteTombstones);
-    final otpTombstones = allTombstones.where((t) => t.type == 'otp').toList();
-
-    final localMap = {for (final e in local) e.id: e};
-    final remoteMap = {for (final e in remote) e.id: e};
-    final allIds = {...localMap.keys, ...remoteMap.keys};
-
-    final merged = <OtpEntry>[];
-
-    for (final id in allIds) {
-      final tombstone = otpTombstones.cast<Tombstone?>().firstWhere(
-            (t) => t!.id == id,
-            orElse: () => null,
-          );
-
-      final localEntry = localMap[id];
-      final remoteEntry = remoteMap[id];
-
-      if (tombstone != null) {
-        final bestEntry = _newestOtpEntry(localEntry, remoteEntry);
-        if (bestEntry != null && bestEntry.lastModified > tombstone.deletedAt) {
-          merged.add(bestEntry);
-        }
-        continue;
-      }
-
-      if (localEntry != null && remoteEntry != null) {
-        merged.add(localEntry.lastModified >= remoteEntry.lastModified ? localEntry : remoteEntry);
-      } else if (localEntry != null) {
-        merged.add(localEntry);
-      } else if (remoteEntry != null) {
-        merged.add(remoteEntry);
-      }
-    }
-
-    return merged;
+    return _mergeByTimestamp(
+      local: local,
+      remote: remote,
+      idOf: (e) => e.id,
+      timestampOf: (e) => e.lastModified,
+      tombstoneType: TOMBSTONE_TYPE_OTP,
+      localTombstones: localTombstones,
+      remoteTombstones: remoteTombstones,
+    );
   }
 
-  /// Returns the OTP entry with the higher lastModified, or null if both are null.
-  OtpEntry? _newestOtpEntry(OtpEntry? a, OtpEntry? b) {
-    if (a == null) return b;
-    if (b == null) return a;
-    return a.lastModified >= b.lastModified ? a : b;
-  }
-
-  /// Parses OTP entries from a JSON string.
+  /// Parses OTP entries from a JSON string using [OtpVault]'s format.
   List<OtpEntry> _parseOtpEntries(String json) {
     final map = jsonDecode(json) as Map<String, dynamic>;
     final list = map['otpEntries'] as List<dynamic>? ?? [];
     return list.map((e) => OtpEntry.fromJson(e as Map<String, dynamic>)).toList();
   }
 
-  /// Returns the entry with the higher lastModified, or null if both are null.
-  VaultEntry? _newestEntry(VaultEntry? a, VaultEntry? b) {
+  /// Returns whichever item has the higher timestamp, or null if both are null.
+  T? _newest<T>(T? a, T? b, int Function(T) timestampOf) {
     if (a == null) return b;
     if (b == null) return a;
-    return a.lastModified >= b.lastModified ? a : b;
-  }
-
-  /// Returns the template with the higher lastModified, or null if both are null.
-  FormTemplate? _newestTemplate(FormTemplate? a, FormTemplate? b) {
-    if (a == null) return b;
-    if (b == null) return a;
-    return a.lastModified >= b.lastModified ? a : b;
+    return timestampOf(a) >= timestampOf(b) ? a : b;
   }
 
   /// Parses vault entries from a JSON string.

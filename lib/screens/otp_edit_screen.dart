@@ -10,6 +10,8 @@ import '../icons.dart';
 import '../otp/otp_entry.dart';
 import '../otp/otp_parser.dart';
 import '../otp/totp.dart';
+import '../utils/color_utils.dart';
+import '../utils/snackbar_helper.dart';
 
 /// Create / edit screen for a single OTP token.
 ///
@@ -112,24 +114,27 @@ class _OtpEditScreenState extends State<OtpEditScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: Colors.red.withAlpha(200)),
+    showSafeSnackbar(
+      title: 'Error',
+      message: message,
+      backgroundColor: Colors.red.withAlpha(200),
     );
   }
+
+  /// Reusable preview entry to avoid UUID allocation on every timer tick.
+  late final OtpEntry _previewEntry = OtpEntry(serviceName: 'Preview', secret: '');
 
   Widget _previewCard() {
     final secret = _secretCtrl.text.trim().replaceAll(' ', '').toUpperCase();
     if (secret.isEmpty) return const SizedBox.shrink();
 
     try {
-      final tempEntry = OtpEntry(
-        serviceName: _serviceNameCtrl.text.trim().isEmpty ? 'Preview' : _serviceNameCtrl.text.trim(),
-        secret: secret,
-        algorithm: _algorithm,
-        digits: _digits,
-        period: _period,
-      );
-      final code = generateTotp(tempEntry);
+      _previewEntry.serviceName = _serviceNameCtrl.text.trim().isEmpty ? 'Preview' : _serviceNameCtrl.text.trim();
+      _previewEntry.secret = secret;
+      _previewEntry.algorithm = _algorithm;
+      _previewEntry.digits = _digits;
+      _previewEntry.period = _period;
+      final code = generateTotp(_previewEntry);
       final remaining = secondsRemaining(_period);
 
       return Container(
@@ -219,9 +224,7 @@ class _OtpEditScreenState extends State<OtpEditScreen> {
                         showIconDialog(
                           context: context,
                           currentIcon: _icon,
-                          currentColor: _iconColor != null
-                              ? Color(int.parse(_iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
-                              : null,
+                          currentColor: colorFromHex(_iconColor),
                           onIconSelected: (iconKey, colorHex) {
                             setState(() {
                               _icon = iconKey;
@@ -234,9 +237,7 @@ class _OtpEditScreenState extends State<OtpEditScreen> {
                         width: 64,
                         height: 64,
                         decoration: BoxDecoration(
-                          color: _iconColor != null && _iconColor!.isNotEmpty
-                              ? Color(int.parse(_iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
-                              : colorScheme.primary.withAlpha(60),
+                          color: colorFromHex(_iconColor) ?? colorScheme.primary.withAlpha(60),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Center(

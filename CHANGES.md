@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-03-15 — Code quality and performance cleanup
+
+### Fixed
+- **BUG**: "Remove all tokens" now creates tombstones so deletions propagate via sync
+- **LEAK**: `TextEditingController` in OTP list search bar was re-created every second
+- **PERF**: `_sanitizeBase32` O(N²) → O(N) via RegExp instead of per-char `contains`
+- **PERF**: OTP edit preview no longer allocates a UUID every second
+- **PERF**: Google Drive sync fetches/uploads files in parallel instead of sequentially
+
+### Refactored
+- Extracted `colorFromHex()` utility replacing 7 duplicate hex-color parsing expressions
+- Added tombstone type constants (`TOMBSTONE_TYPE_ENTRY/TEMPLATE/OTP`) replacing raw strings
+- Unified three near-identical merge functions into generic `_mergeByTimestamp<T>()`
+- Added `OtpVault.clearAll()` and `replaceAll()` for safe bulk mutation with tombstones
+- Replaced inline `_showError` in OTP edit screen with shared `showSafeSnackbar`
+
 ## 2026-03-15 — 2FA/OTP Token Management
 
 ### Added

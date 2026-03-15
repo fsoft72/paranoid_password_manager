@@ -12,6 +12,7 @@ import 'package:paranoid_password_manager/config/store.dart';
 import 'package:paranoid_password_manager/config/template_field_types.dart';
 import 'package:paranoid_password_manager/screens/template_edit.dart';
 import '../icons.dart';
+import '../utils/color_utils.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
@@ -292,16 +293,11 @@ class EntryViewScreen extends StatelessWidget {
                     width: 60,
                     height: 60,
                     decoration: BoxDecoration(
-                      color: vaultEntry.iconColor != null
-                          ? Color(int.parse(vaultEntry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
-                          : colorScheme.primary.withAlpha(60),
+                      color: colorFromHex(vaultEntry.iconColor) ?? colorScheme.primary.withAlpha(60),
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
-                          color: (vaultEntry.iconColor != null
-                                  ? Color(
-                                      int.parse(vaultEntry.iconColor!.replaceFirst('#', ''), radix: 16) | 0xFF000000)
-                                  : colorScheme.primary)
+                          color: (colorFromHex(vaultEntry.iconColor) ?? colorScheme.primary)
                               .withAlpha(40),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
