@@ -136,7 +136,7 @@ class EntryViewScreen extends StatelessWidget {
                 child: Text(
                   field.name.toUpperCase(),
                   style: TextStyle(
-                    color: colorScheme.primary.withAlpha(150),
+                    color: colorScheme.primary,
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                     letterSpacing: 0.5,
@@ -176,7 +176,7 @@ class EntryViewScreen extends StatelessWidget {
               child: Text(
                 field.name.replaceAll('_', ' ').capitalize!,
                 style: TextStyle(
-                  color: colorScheme.primary.withAlpha(150),
+                  color: colorScheme.primary,
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
@@ -225,6 +225,7 @@ class EntryViewScreen extends StatelessWidget {
                         showValue.value = !showValue.value;
                       },
                     ),
+                  if (isSensitive) const SizedBox(width: 16),
                   IconButton(
                     icon: Icon(
                       Icons.copy_rounded,
