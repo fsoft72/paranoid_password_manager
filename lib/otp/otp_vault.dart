@@ -87,7 +87,9 @@ class OtpVault {
     final plainJson = toJson();
     final encrypted = vault.enc3(plainJson, appStore.getDerivedKeyBytes());
 
-    await vault.createVaultDir();
+    final paranoidDir = Directory('${directory.path}/Paranoid');
+    if (!await paranoidDir.exists()) await paranoidDir.create(recursive: true);
+
     final tmpFile = File('${directory.path}/Paranoid/otp.enc.tmp');
     await tmpFile.writeAsString(encrypted);
     await tmpFile.rename('${directory.path}/Paranoid/otp.enc');
