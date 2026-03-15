@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -32,6 +34,7 @@ class _OtpEditScreenState extends State<OtpEditScreen> {
   String? _icon;
   String? _iconColor;
   bool _secretVisible = false;
+  Timer? _timer;
 
   bool get _isEditing => widget.entry != null;
 
@@ -47,10 +50,16 @@ class _OtpEditScreenState extends State<OtpEditScreen> {
     _period = e?.period ?? 30;
     _icon = e?.icon;
     _iconColor = e?.iconColor;
+
+    // Tick every second so the live preview countdown updates in real time.
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
+    _timer?.cancel();
     _serviceNameCtrl.dispose();
     _usernameCtrl.dispose();
     _secretCtrl.dispose();
