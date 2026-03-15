@@ -169,6 +169,26 @@ class _OtpListScreenState extends State<OtpListScreen> {
             await export2fasJson();
           },
         ),
+        PopupMenuItem(
+          value: 3,
+          child: const Text('Remove all tokens', style: TextStyle(color: Colors.red)),
+          onTap: () async {
+            final confirmed = await confirmDialog(
+              title: 'Remove all tokens',
+              content: 'Are you sure you want to delete all ${appStore.otpVault.entries.length} tokens? This cannot be undone.',
+              confirm: () => Get.back(result: true),
+            );
+            if (confirmed == true) {
+              appStore.otpVault.entries.clear();
+              appStore.otpVault.save();
+              showSafeSnackbar(
+                title: 'Removed',
+                message: 'All tokens deleted',
+                backgroundColor: Colors.orange.withAlpha(180),
+              );
+            }
+          },
+        ),
       ],
       icon: const Icon(Icons.more_vert),
     );
