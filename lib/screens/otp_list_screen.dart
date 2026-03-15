@@ -188,23 +188,24 @@ class _OtpListScreenState extends State<OtpListScreen> {
           top: BorderSide(color: colorScheme.primary.withAlpha(40), width: 1),
         ),
       ),
-      child: BottomAppBar(
-        color: Colors.transparent,
-        elevation: 0,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            IconButton(
-              icon: Icon(Icons.lock_rounded, color: colorScheme.primary.withAlpha(150), size: 26),
-              tooltip: 'Passwords',
-              onPressed: () => Get.back(),
-            ),
-            IconButton(
-              icon: Icon(Icons.settings_rounded, color: colorScheme.primary.withAlpha(150), size: 26),
-              tooltip: 'Settings',
-              onPressed: () => Get.back(),
-            ),
-          ],
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              IconButton(
+                icon: Icon(Icons.lock_rounded, color: colorScheme.primary.withAlpha(150), size: 26),
+                tooltip: 'Passwords',
+                onPressed: () => Get.back(),
+              ),
+              IconButton(
+                icon: Icon(Icons.settings_rounded, color: colorScheme.primary.withAlpha(150), size: 26),
+                tooltip: 'Settings',
+                onPressed: () => Get.back(),
+              ),
+            ],
+          ),
         ),
       ),
     );
