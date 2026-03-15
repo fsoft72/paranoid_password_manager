@@ -134,58 +134,59 @@ class HomeScreen extends StatelessWidget {
           ),
         ),
       ),
-      child: BottomAppBar(
-        color: Colors.transparent,
-        elevation: 0,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            IconButton(
-              icon: Icon(
-                Icons.grid_view_rounded,
-                color: colorScheme.primary.withAlpha(150),
-                size: 26,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              IconButton(
+                icon: Icon(
+                  Icons.grid_view_rounded,
+                  color: colorScheme.primary.withAlpha(150),
+                  size: 26,
+                ),
+                tooltip: 'Browse',
+                onPressed: () {
+                  Get.to(() => const TemplateManagerScreen());
+                },
               ),
-              tooltip: 'Browse',
-              onPressed: () {
-                Get.to(() => const TemplateManagerScreen());
-              },
-            ),
-            IconButton(
-              icon: Icon(
-                Icons.security_rounded,
-                color: colorScheme.primary.withAlpha(150),
-                size: 26,
+              IconButton(
+                icon: Icon(
+                  Icons.security_rounded,
+                  color: colorScheme.primary.withAlpha(150),
+                  size: 26,
+                ),
+                tooltip: '2FA Tokens',
+                onPressed: () {
+                  Get.to(() => const OtpListScreen());
+                },
               ),
-              tooltip: '2FA Tokens',
-              onPressed: () {
-                Get.to(() => const OtpListScreen());
-              },
-            ),
-            // Yellow sync button — only visible when a sync update is available
-            Obx(() => appStore.syncAvailable.value
-                ? _SyncButton(
-                    onPressed: () async {
-                      final result = await appStore.syncEngine.performSync();
-                      if (result) {
-                        // Refresh the UI after sync
-                        vault.entries.refresh();
-                      }
-                    },
-                  )
-                : const SizedBox.shrink()),
-            IconButton(
-              icon: Icon(
-                Icons.settings_rounded,
-                color: colorScheme.primary.withAlpha(150),
-                size: 26,
+              // Yellow sync button — only visible when a sync update is available
+              Obx(() => appStore.syncAvailable.value
+                  ? _SyncButton(
+                      onPressed: () async {
+                        final result = await appStore.syncEngine.performSync();
+                        if (result) {
+                          // Refresh the UI after sync
+                          vault.entries.refresh();
+                        }
+                      },
+                    )
+                  : const SizedBox.shrink()),
+              IconButton(
+                icon: Icon(
+                  Icons.settings_rounded,
+                  color: colorScheme.primary.withAlpha(150),
+                  size: 26,
+                ),
+                tooltip: 'Settings',
+                onPressed: () {
+                  Get.to(() => ConfigurationScreen());
+                },
               ),
-              tooltip: 'Settings',
-              onPressed: () {
-                Get.to(() => ConfigurationScreen());
-              },
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
