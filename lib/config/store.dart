@@ -353,17 +353,51 @@ class AppStore extends GetxController {
     password.value = "";
   }
 
-  /// Derives 96 bytes of key material from [password] and [salt] using PBKDF2
-  /// in a background isolate, then caches the result in [derivedKeyBytes] and [vaultSalt].
+  /// Derives key material from [password] and [salt], caching the result
+  /// in [derivedKeyBytes] and [vaultSalt].
+  ///
+  /// When [useHkdf] is true (default, v2 scheme), derives a single 32-byte
+  /// PBKDF2 block and expands it to 96 bytes via HKDF-Expand — 3x faster
+  /// than the legacy path. When false, derives 96 bytes directly from PBKDF2
+  /// (3 blocks), used only when opening vaults that haven't migrated yet.
+  ///
   /// [iterations] defaults to [PBKDF2_ITERATIONS]; pass a different value when
-  /// opening an older vault that was saved with a different iteration count.
+  /// opening an older vault saved with a different iteration count.
   /// Updates [kdfProgress] (0.0–1.0) for each completed PBKDF2 block.
-  Future<void> deriveAndCacheKey(String password, Uint8List salt, {int iterations = PBKDF2_ITERATIONS}) async {
+  Future<void> deriveAndCacheKey(
+    String password,
+    Uint8List salt, {
+    int iterations = PBKDF2_ITERATIONS,
+    bool useHkdf = true,
+  }) async {
     vaultSalt = salt;
     kdfProgress.value = 0.0;
-    await for (final event in deriveKeyMaterialWithProgress(password, salt, iterations: iterations)) {
-      kdfProgress.value = event.progress;
-      if (event.key != null) derivedKeyBytes = event.key;
+
+    if (useHkdf) {
+      // V2 KDF: single PBKDF2 block (32 bytes) + HKDF-Expand to 96 bytes.
+      await for (final event in deriveKeyMaterialWithProgress(
+        password, salt,
+        iterations: iterations,
+        outputLength: 32,
+      )) {
+        kdfProgress.value = event.progress;
+        if (event.key != null) {
+          derivedKeyBytes = hkdfExpand(
+            event.key!,
+            utf8.encode(HKDF_INFO),
+            KEY_MATERIAL_LENGTH,
+          );
+        }
+      }
+    } else {
+      // Legacy KDF: derive 96 bytes directly via PBKDF2 (3 blocks).
+      await for (final event in deriveKeyMaterialWithProgress(
+        password, salt,
+        iterations: iterations,
+      )) {
+        kdfProgress.value = event.progress;
+        if (event.key != null) derivedKeyBytes = event.key;
+      }
     }
   }
 

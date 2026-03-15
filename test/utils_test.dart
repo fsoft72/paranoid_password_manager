@@ -333,6 +333,60 @@ void main() {
     });
   });
 
+  group('hkdfExpand', () {
+    test('produces KEY_MATERIAL_LENGTH bytes from 32-byte PRK', () {
+      final salt = generateSalt();
+      final prk = deriveKeyMaterial('password', salt, iterations: 1000, outputLength: 32);
+      final expanded = hkdfExpand(prk, utf8.encode(HKDF_INFO), KEY_MATERIAL_LENGTH);
+      expect(expanded.length, equals(KEY_MATERIAL_LENGTH));
+    });
+
+    test('is deterministic for same inputs', () {
+      final salt = generateSalt();
+      final prk = deriveKeyMaterial('password', salt, iterations: 1000, outputLength: 32);
+      final r1 = hkdfExpand(prk, utf8.encode(HKDF_INFO), KEY_MATERIAL_LENGTH);
+      final r2 = hkdfExpand(prk, utf8.encode(HKDF_INFO), KEY_MATERIAL_LENGTH);
+      expect(r1, equals(r2));
+    });
+
+    test('different info produces different output', () {
+      final salt = generateSalt();
+      final prk = deriveKeyMaterial('password', salt, iterations: 1000, outputLength: 32);
+      final r1 = hkdfExpand(prk, utf8.encode('info_a'), KEY_MATERIAL_LENGTH);
+      final r2 = hkdfExpand(prk, utf8.encode('info_b'), KEY_MATERIAL_LENGTH);
+      expect(r1, isNot(equals(r2)));
+    });
+
+    test('different PRK produces different output', () {
+      final prk1 = deriveKeyMaterial('pass1', generateSalt(), iterations: 1000, outputLength: 32);
+      final prk2 = deriveKeyMaterial('pass2', generateSalt(), iterations: 1000, outputLength: 32);
+      final r1 = hkdfExpand(prk1, utf8.encode(HKDF_INFO), KEY_MATERIAL_LENGTH);
+      final r2 = hkdfExpand(prk2, utf8.encode(HKDF_INFO), KEY_MATERIAL_LENGTH);
+      expect(r1, isNot(equals(r2)));
+    });
+
+    test('v2 KDF key material works with triple encryption', () {
+      final salt = generateSalt();
+      final prk = deriveKeyMaterial('password', salt, iterations: 1000, outputLength: 32);
+      final km = hkdfExpand(prk, utf8.encode(HKDF_INFO), KEY_MATERIAL_LENGTH);
+
+      final source = utf8.encode('triple encryption with HKDF key');
+      final encrypted = encBytes3(source, km);
+      final decrypted = decBytes3(encrypted, km);
+      expect(decrypted, equals(source));
+    });
+
+    test('v2 KDF produces different key material than direct PBKDF2', () {
+      final salt = generateSalt();
+      // Legacy: 96 bytes directly from PBKDF2
+      final legacyKm = deriveKeyMaterial('password', salt, iterations: 1000, outputLength: KEY_MATERIAL_LENGTH);
+      // V2: 32 bytes from PBKDF2 + HKDF-Expand
+      final prk = deriveKeyMaterial('password', salt, iterations: 1000, outputLength: 32);
+      final v2Km = hkdfExpand(prk, utf8.encode(HKDF_INFO), KEY_MATERIAL_LENGTH);
+      expect(v2Km, isNot(equals(legacyKm)));
+    });
+  });
+
   group('legacy functions', () {
     test('legacy string encrypt/decrypt round-trip', () {
       // ignore: deprecated_member_use

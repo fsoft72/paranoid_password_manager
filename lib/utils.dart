@@ -33,6 +33,18 @@ const GCM_NONCE_LENGTH = 12;
 /// Magic bytes identifying GCM-encrypted data: ASCII "GCM\0".
 const GCM_MAGIC = [0x47, 0x43, 0x4D, 0x00];
 
+/// KDF scheme identifier for the v2 key derivation: PBKDF2 (32 bytes) + HKDF-Expand.
+///
+/// Stored in `vault.meta` so the app knows which derivation path to use.
+/// Vaults without this field use the legacy scheme (96-byte direct PBKDF2).
+const KDF_PBKDF2_HKDF = 'pbkdf2_hkdf';
+
+/// HKDF-Expand context string for v2 key derivation.
+///
+/// This value is baked into every v2-derived key — changing it would
+/// invalidate all vaults saved with the v2 scheme.
+const HKDF_INFO = 'paranoid_v2_key_material';
+
 /// Generates a unique ID string using UUID v4.
 String generateID() {
   var uuid = const Uuid();
@@ -233,6 +245,31 @@ Stream<KdfProgressEvent> deriveKeyMaterialWithProgress(
       yield (progress: message, key: null);
     }
   }
+}
+
+/// HKDF-Expand (RFC 5869 §2.3) using HMAC-SHA256.
+///
+/// Expands a pseudorandom key [prk] into [length] bytes of key material
+/// using the given [info] context bytes. The [prk] should be at least
+/// 32 bytes (e.g. a single PBKDF2-HMAC-SHA256 block).
+///
+/// Used in the v2 KDF scheme to efficiently derive 96 bytes of triple-key
+/// material from a single 32-byte PBKDF2 output, cutting KDF time by 3x.
+Uint8List hkdfExpand(Uint8List prk, List<int> info, int length) {
+  const hashLen = _SHA256_SIZE;
+  final n = (length + hashLen - 1) ~/ hashLen;
+  if (n > 255) throw ArgumentError('HKDF-Expand: requested length too large');
+
+  final okm = BytesBuilder();
+  var t = <int>[];
+
+  for (var i = 1; i <= n; i++) {
+    final hmac = Hmac(sha256, prk);
+    t = hmac.convert([...t, ...info, i]).bytes;
+    okm.add(t);
+  }
+
+  return Uint8List.fromList(okm.toBytes().sublist(0, length));
 }
 
 /// Wraps a 32-byte [Uint8List] as an [encrypt.Key].

@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-03-15 — 3x faster vault unlock: PBKDF2 + HKDF-Expand key derivation
+
+### Performance Fix
+- Vault unlock took ~6 seconds because PBKDF2 derived 96 bytes (3 independent
+  32-byte blocks), each running the full 210,000 iteration count — effectively
+  630,000 HMAC-SHA256 iterations total.
+- New v2 KDF scheme: derive only 32 bytes via PBKDF2 (1 block, 210,000 iterations),
+  then expand to 96 bytes using HKDF-Expand (RFC 5869 §2.3) with HMAC-SHA256.
+  HKDF-Expand is 3 HMAC calls — negligible cost.
+- Security is unchanged: same PBKDF2 iteration count, same triple-AES-256-GCM
+  encryption with 3 independent 32-byte keys.
+- `vault.meta` gains a `"kdf": "pbkdf2_hkdf"` field. Vaults without this field
+  are auto-migrated on first unlock (one-time cost).
+- Fixed pre-existing bug: KDF migration now also re-encrypts `tombstones.enc`
+  (previously only `vault.enc` was re-encrypted, leaving tombstones with a stale key).
+
+### Files Changed
+- `lib/utils.dart` — added `hkdfExpand()`, `KDF_PBKDF2_HKDF`, `HKDF_INFO` constants
+- `lib/config/store.dart` — `deriveAndCacheKey()` gains `useHkdf` parameter;
+  when true (default), derives 32-byte PBKDF2 + HKDF-Expand instead of 96-byte PBKDF2
+- `lib/models/vault.dart` — `checkMasterPassword()` reads `kdf` field from vault.meta;
+  `_migrateIterations()` replaced by `_migrateKdf()` (handles both KDF scheme and
+  iteration migration, plus tombstones re-encryption); `saveMeta()` writes `kdf` field
+
 ## 2026-02-24 — ISSUE-06: Switch from AES-SIC to AES-256-GCM
 
 ### Security Fix

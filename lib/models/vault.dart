@@ -180,10 +180,17 @@ class Vault {
       final salt = Uint8List.fromList(base64.decode(map['salt']));
       // Read stored iteration count; default 600000 for vaults saved before this field existed.
       final storedIterations = map['iterations'] as int? ?? 600000;
+      // Read KDF scheme; vaults without this field use the legacy 96-byte PBKDF2.
+      final kdfScheme = map['kdf'] as String?;
+      final useHkdf = kdfScheme == KDF_PBKDF2_HKDF;
 
       // Skip PBKDF2 when derived key was already restored from biometric storage.
       if (appStore.derivedKeyBytes == null) {
-        await appStore.deriveAndCacheKey(appStore.getPassword(), salt, iterations: storedIterations);
+        await appStore.deriveAndCacheKey(
+          appStore.getPassword(), salt,
+          iterations: storedIterations,
+          useHkdf: useHkdf,
+        );
       }
 
       final verified = _verifyEncCheckGcm(map['enc']);
@@ -194,22 +201,25 @@ class Vault {
         return false;
       }
 
-      // Silently migrate to the current recommended iteration count on next open,
+      // Silently migrate KDF scheme and/or iteration count on next open,
       // but only if the master password is available (not a biometric-only session).
-      if (storedIterations != PBKDF2_ITERATIONS && appStore.getPassword().isNotEmpty) {
-        await _migrateIterations();
+      final needsKdfMigration = !useHkdf;
+      final needsIterMigration = storedIterations != PBKDF2_ITERATIONS;
+      if ((needsKdfMigration || needsIterMigration) && appStore.getPassword().isNotEmpty) {
+        await _migrateKdf();
         // Update biometric storage with the freshly derived key.
         await appStore.updateBiometricKey();
       }
       return true;
     } else if (format >= 2 && map['salt'] != null) {
-      // Format 2-3: SIC — verify then migrate to format 4
+      // Format 2-3: SIC — verify with legacy KDF, then migrate to format 4 + v2 KDF.
       final salt = Uint8List.fromList(base64.decode(map['salt']));
-      await appStore.deriveAndCacheKey(appStore.getPassword(), salt);
+      await appStore.deriveAndCacheKey(appStore.getPassword(), salt, useHkdf: false);
       final dtInt = map['dt'];
       final enc = _mkEncCheckLegacy(dtInt);
       if (enc != map['enc']) return false;
-      await _migrateToFormat4();
+      // Full migration: re-derive with v2 KDF + re-encrypt vault data as GCM.
+      await _migrateKdf();
       return true;
     } else {
       // Legacy format 1: MD5 — verify then migrate
@@ -268,54 +278,46 @@ class Vault {
     zprint('=== Vault migrated from format 1 to format 4 (PBKDF2 + GCM)');
   }
 
-  /// Migrates a format-2/3 vault to format-4 (AES-256-GCM).
+  /// Migrates the vault to the v2 KDF scheme (PBKDF2 + HKDF-Expand) and/or
+  /// the current [PBKDF2_ITERATIONS] recommendation.
   ///
-  /// Re-reads vault.enc, decrypts with the old format (auto-detected by dec3),
-  /// re-encrypts with GCM, and saves updated metadata with GCM enc check.
-  Future<void> _migrateToFormat4() async {
+  /// Re-derives a new key with a fresh salt, [PBKDF2_ITERATIONS], and
+  /// HKDF-Expand, then re-encrypts vault.enc and tombstones.enc with the
+  /// new key. Called automatically when an existing vault is opened with an
+  /// outdated KDF scheme or iteration count.
+  Future<void> _migrateKdf() async {
     final directory = appStore.appDirectory.value;
-    final encFile = File('${directory.path}/Paranoid/vault.enc');
-    if (!await encFile.exists()) return;
-
-    final encJSON = await encFile.readAsString();
-    final keyBytes = appStore.getDerivedKeyBytes();
-    final plainJSON = dec3(encJSON, keyBytes);
-    final newEncJSON = enc3(plainJSON, keyBytes);
-
-    final tmpFile = File('${directory.path}/Paranoid/vault.enc.tmp');
-    await tmpFile.writeAsString(newEncJSON);
-    await tmpFile.rename('${directory.path}/Paranoid/vault.enc');
-
-    await saveMeta();
-    zprint('=== Vault migrated to format 4 (AES-256-GCM)');
-  }
-
-  /// Migrates the vault to the current [PBKDF2_ITERATIONS] recommendation.
-  ///
-  /// Re-derives a new key with a fresh salt and [PBKDF2_ITERATIONS], re-encrypts
-  /// vault.enc with the new key, and saves updated metadata.  Called automatically
-  /// when an existing vault is opened with an outdated iteration count.
-  Future<void> _migrateIterations() async {
-    final directory = appStore.appDirectory.value;
-    final encFile = File('${directory.path}/Paranoid/vault.enc');
-
     final oldKeyBytes = appStore.getDerivedKeyBytes();
     final newSalt = generateSalt();
 
-    // Re-derive key with new iteration count and fresh salt.
-    await appStore.deriveAndCacheKey(appStore.getPassword(), newSalt);
+    // Re-derive key with v2 KDF scheme (PBKDF2 + HKDF) and current iterations.
+    await appStore.deriveAndCacheKey(appStore.getPassword(), newSalt, useHkdf: true);
+    final newKeyBytes = appStore.getDerivedKeyBytes();
 
+    // Re-encrypt vault.enc with new key.
+    final encFile = File('${directory.path}/Paranoid/vault.enc');
     if (await encFile.exists()) {
       final encJSON = await encFile.readAsString();
       final plainJSON = dec3(encJSON, oldKeyBytes);
-      final newEncJSON = enc3(plainJSON, appStore.getDerivedKeyBytes());
+      final newEncJSON = enc3(plainJSON, newKeyBytes);
       final tmpFile = File('${directory.path}/Paranoid/vault.enc.tmp');
       await tmpFile.writeAsString(newEncJSON);
       await tmpFile.rename('${directory.path}/Paranoid/vault.enc');
     }
 
+    // Re-encrypt tombstones.enc with new key (was missed by the old migration).
+    final tombFile = File('${directory.path}/Paranoid/tombstones.enc');
+    if (await tombFile.exists()) {
+      final encTomb = await tombFile.readAsString();
+      final plainTomb = dec3(encTomb, oldKeyBytes);
+      final newEncTomb = enc3(plainTomb, newKeyBytes);
+      final tmpTomb = File('${directory.path}/Paranoid/tombstones.enc.tmp');
+      await tmpTomb.writeAsString(newEncTomb);
+      await tmpTomb.rename('${directory.path}/Paranoid/tombstones.enc');
+    }
+
     await saveMeta();
-    zprint('=== Vault: Migrated PBKDF2 iterations to $PBKDF2_ITERATIONS');
+    zprint('=== Vault: Migrated to PBKDF2+HKDF KDF with $PBKDF2_ITERATIONS iterations');
   }
 
   /// Creates an encryption check token using AES-256-GCM.
@@ -384,6 +386,7 @@ class Vault {
       "format": SAVE_FORMAT,
       "salt": base64.encode(salt),
       "iterations": PBKDF2_ITERATIONS,
+      "kdf": KDF_PBKDF2_HKDF,
     });
 
     await createVaultDir();
