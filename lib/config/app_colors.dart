@@ -1,5 +1,3 @@
-// ignore_for_file: constant_identifier_names
-
 import 'package:flutter/material.dart';
 
 /// Centralized color constants for the Paranoid Password Manager dark-blue theme.

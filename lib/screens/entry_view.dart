@@ -123,7 +123,7 @@ class EntryViewScreen extends StatelessWidget {
         }
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
+          decoration: const BoxDecoration(
             color: AppColors.FIELD_ROW_BG,
             border: Border(
               bottom: BorderSide(color: AppColors.FIELD_ROW_BORDER, width: 0.5),
@@ -162,7 +162,7 @@ class EntryViewScreen extends StatelessWidget {
 
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           color: AppColors.FIELD_ROW_BG,
           border: Border(
             bottom: BorderSide(color: AppColors.FIELD_ROW_BORDER, width: 0.5),
