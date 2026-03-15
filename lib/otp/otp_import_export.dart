@@ -19,7 +19,7 @@ import 'otp_entry.dart';
 Future<int> import2fasJson() async {
   final XFile? result = await openFile(
     acceptedTypeGroups: [
-      const XTypeGroup(label: 'JSON files', extensions: ['json']),
+      const XTypeGroup(label: '2FAS / JSON files', extensions: ['json', '2fas']),
     ],
   );
 
