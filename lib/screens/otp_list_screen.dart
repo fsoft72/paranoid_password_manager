@@ -375,7 +375,6 @@ class _OtpListScreenState extends State<OtpListScreen> {
           child: const Icon(Icons.add, size: 32, color: Colors.white),
         ),
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: _bottom(),
     );
   }
