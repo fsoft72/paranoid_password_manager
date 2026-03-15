@@ -32,10 +32,12 @@ Future<int> import2fasJson() async {
     int imported = 0;
     for (final entry in entries) {
       if (!_isDuplicate(entry)) {
-        appStore.otpVault.addEntry(entry);
+        appStore.otpVault.addEntry(entry, persist: false);
         imported++;
       }
     }
+
+    if (imported > 0) await appStore.otpVault.save();
 
     zprint('=== OTP import: $imported new entries from ${entries.length} total');
     return imported;

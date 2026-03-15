@@ -19,8 +19,11 @@ class OtpVault {
   /// The reactive list of OTP entries.
   RxList<OtpEntry> get entries => _entries;
 
-  /// Adds or updates an OTP entry, then saves.
-  void addEntry(OtpEntry entry) {
+  /// Adds or updates an OTP entry.
+  ///
+  /// Set [persist] to false when batch-importing to avoid concurrent saves;
+  /// call [save] once after the batch instead.
+  void addEntry(OtpEntry entry, {bool persist = true}) {
     entry.lastModified = DateTime.now().millisecondsSinceEpoch;
 
     final idx = _entries.indexWhere((e) => e.id == entry.id);
@@ -30,7 +33,7 @@ class OtpVault {
       _entries.add(entry);
     }
 
-    save();
+    if (persist) save();
   }
 
   /// Deletes an OTP entry by ID and adds a tombstone, then saves.
