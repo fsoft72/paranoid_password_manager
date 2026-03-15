@@ -316,6 +316,17 @@ class Vault {
       await tmpTomb.rename('${directory.path}/Paranoid/tombstones.enc');
     }
 
+    // Re-encrypt otp.enc with new key if it exists.
+    final otpFile = File('${directory.path}/Paranoid/otp.enc');
+    if (await otpFile.exists()) {
+      final encOtp = await otpFile.readAsString();
+      final plainOtp = dec3(encOtp, oldKeyBytes);
+      final newEncOtp = enc3(plainOtp, newKeyBytes);
+      final tmpOtp = File('${directory.path}/Paranoid/otp.enc.tmp');
+      await tmpOtp.writeAsString(newEncOtp);
+      await tmpOtp.rename('${directory.path}/Paranoid/otp.enc');
+    }
+
     await saveMeta();
     zprint('=== Vault: Migrated to PBKDF2+HKDF KDF with $PBKDF2_ITERATIONS iterations');
   }
@@ -558,6 +569,9 @@ class Vault {
     await _templateManager.save(force);
     await entriesSave(force);
     await tombstonesSave();
+    if (appStore.otpVault.entries.isNotEmpty) {
+      await appStore.otpVault.save();
+    }
     await saveMeta();
 
     // Bump the sync manifest version on every save
@@ -658,6 +672,15 @@ class Vault {
       encoder.create(zipFile.path);
       await encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/vault.json.tmp')), 'vault.json');
       await encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/templates.json')), 'templates.json');
+
+      // Include OTP entries in the backup if they exist
+      if (appStore.otpVault.entries.isNotEmpty) {
+        final otpFile = File('${directory.path}/Paranoid/otp.json.tmp');
+        await otpFile.writeAsString(appStore.otpVault.toJson());
+        await encoder.addFile(otpFile, 'otp.json');
+        await otpFile.delete();
+      }
+
       encoder.close();
 
       await file.delete();
@@ -795,6 +818,15 @@ class Vault {
       String vaultJSON = utf8.decode(vaultFile.content);
       entriesFromJSON(vaultJSON);
 
+      // Restore OTP entries if present in the backup
+      try {
+        final otpFile = zip.firstWhere((file) => file.name == 'otp.json');
+        final otpJSON = utf8.decode(otpFile.content);
+        appStore.otpVault.fromJson(otpJSON);
+      } catch (_) {
+        // otp.json not present in older backups — ignore
+      }
+
       // save the vault
       saveVault(force: true);
 
@@ -867,6 +899,7 @@ class Vault {
       await _templateManager.load();
       await entriesLoad();
       await tombstonesLoad();
+      await appStore.otpVault.load();
       _syncManifest = await SyncManifest.load();
     }
   }

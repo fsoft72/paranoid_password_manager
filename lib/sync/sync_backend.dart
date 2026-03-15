@@ -14,12 +14,17 @@ class SyncPayload {
   /// The sync manifest.
   final SyncManifest manifest;
 
+  /// The triple-encrypted OTP entries (contents of otp.enc).
+  /// Null for backward compatibility with older clients that don't have OTP.
+  final String? encryptedOtp;
+
   /// Creates a new SyncPayload.
   const SyncPayload({
     required this.encryptedVault,
     required this.templatesJson,
     required this.tombstonesJson,
     required this.manifest,
+    this.encryptedOtp,
   });
 }
 

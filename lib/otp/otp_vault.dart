@@ -1,0 +1,118 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:get/get.dart';
+import 'package:liwe3/utils/debug.dart';
+
+import '../config/store.dart';
+import '../models/tombstone.dart';
+import 'otp_entry.dart';
+
+/// Manages the OTP token vault: an encrypted list of [OtpEntry] items.
+///
+/// Persisted to `otp.enc` using the same triple AES-256-GCM scheme as the
+/// main vault. Tombstone support reuses the existing tombstones system with
+/// type `'otp'`.
+class OtpVault {
+  final RxList<OtpEntry> _entries = <OtpEntry>[].obs;
+
+  /// The reactive list of OTP entries.
+  RxList<OtpEntry> get entries => _entries;
+
+  /// Adds or updates an OTP entry, then saves.
+  void addEntry(OtpEntry entry) {
+    entry.lastModified = DateTime.now().millisecondsSinceEpoch;
+
+    final idx = _entries.indexWhere((e) => e.id == entry.id);
+    if (idx >= 0) {
+      _entries[idx] = entry;
+    } else {
+      _entries.add(entry);
+    }
+
+    save();
+  }
+
+  /// Deletes an OTP entry by ID and adds a tombstone, then saves.
+  void delEntry(OtpEntry entry) {
+    _entries.removeWhere((e) => e.id == entry.id);
+
+    final vault = appStore.getVault();
+    vault.tombstones.add(Tombstone(
+      id: entry.id,
+      type: 'otp',
+      deletedAt: DateTime.now().millisecondsSinceEpoch,
+    ));
+
+    save();
+  }
+
+  /// Returns entries matching [query] in service name or username.
+  List<OtpEntry> search(String query) {
+    if (query.trim().isEmpty) return List.from(_entries);
+    return _entries.where((e) => e.match(query)).toList();
+  }
+
+  /// Clears in-memory OTP entries (called on session lock).
+  void clear() {
+    _entries.clear();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Persistence
+  // ---------------------------------------------------------------------------
+
+  /// Serializes all entries to a JSON string.
+  String toJson() {
+    return jsonEncode({
+      'otpEntries': _entries.map((e) => e.toJson()).toList(),
+    });
+  }
+
+  /// Replaces in-memory entries from a JSON string.
+  void fromJson(String json) {
+    final map = jsonDecode(json) as Map<String, dynamic>;
+    final list = map['otpEntries'] as List<dynamic>? ?? [];
+
+    _entries.clear();
+    for (final item in list) {
+      _entries.add(OtpEntry.fromJson(item as Map<String, dynamic>));
+    }
+  }
+
+  /// Saves OTP entries to `otp.enc` using triple AES-256-GCM.
+  Future<void> save() async {
+    final directory = appStore.appDirectory.value;
+    final vault = appStore.getVault();
+    final plainJson = toJson();
+    final encrypted = vault.enc3(plainJson, appStore.getDerivedKeyBytes());
+
+    await vault.createVaultDir();
+    final tmpFile = File('${directory.path}/Paranoid/otp.enc.tmp');
+    await tmpFile.writeAsString(encrypted);
+    await tmpFile.rename('${directory.path}/Paranoid/otp.enc');
+
+    zprint('=== OtpVault: saved ${_entries.length} entries');
+  }
+
+  /// Loads OTP entries from `otp.enc`.
+  ///
+  /// Returns silently if the file does not exist (backward compat with
+  /// vaults that predate OTP support).
+  Future<void> load() async {
+    final directory = appStore.appDirectory.value;
+    final encFile = File('${directory.path}/Paranoid/otp.enc');
+
+    if (!await encFile.exists()) return;
+
+    try {
+      final encrypted = await encFile.readAsString();
+      final vault = appStore.getVault();
+      final plainJson = vault.dec3(encrypted, appStore.getDerivedKeyBytes());
+      fromJson(plainJson);
+      zprint('=== OtpVault: loaded ${_entries.length} entries');
+    } catch (e) {
+      zprint('=== OtpVault: failed to load otp.enc: $e');
+    }
+  }
+}

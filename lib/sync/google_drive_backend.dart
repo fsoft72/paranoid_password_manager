@@ -22,6 +22,7 @@ const _MANIFEST_FILE = 'sync_manifest.json';
 const _VAULT_FILE = 'vault.enc';
 const _TEMPLATES_FILE = 'templates.json';
 const _TOMBSTONES_FILE = 'tombstones.json';
+const _OTP_FILE = 'otp.enc';
 
 /// Secure storage key for persisted desktop OAuth credentials.
 const _CREDENTIALS_STORAGE_KEY = 'google_drive_credentials';
@@ -148,6 +149,7 @@ class GoogleDriveBackend implements SyncBackend {
     final vaultId = await _findFile(_VAULT_FILE);
     final templatesId = await _findFile(_TEMPLATES_FILE);
     final tombstonesId = await _findFile(_TOMBSTONES_FILE);
+    final otpId = await _findFile(_OTP_FILE);
 
     if (vaultId == null || templatesId == null) {
       throw Exception('Incomplete remote data (missing vault or templates)');
@@ -157,12 +159,14 @@ class GoogleDriveBackend implements SyncBackend {
     final encryptedVault = await _downloadFileContent(vaultId);
     final templatesJson = await _downloadFileContent(templatesId);
     final tombstonesJson = tombstonesId != null ? await _downloadFileContent(tombstonesId) : '{"tombstones":[]}';
+    final encryptedOtp = otpId != null ? await _downloadFileContent(otpId) : null;
 
     return SyncPayload(
       encryptedVault: encryptedVault,
       templatesJson: templatesJson,
       tombstonesJson: tombstonesJson,
       manifest: manifest,
+      encryptedOtp: encryptedOtp,
     );
   }
 
@@ -174,6 +178,9 @@ class GoogleDriveBackend implements SyncBackend {
     await _uploadFile(_VAULT_FILE, payload.encryptedVault);
     await _uploadFile(_TEMPLATES_FILE, payload.templatesJson);
     await _uploadFile(_TOMBSTONES_FILE, payload.tombstonesJson);
+    if (payload.encryptedOtp != null) {
+      await _uploadFile(_OTP_FILE, payload.encryptedOtp!);
+    }
     await _uploadFile(_MANIFEST_FILE, payload.manifest.toJsonString());
 
     zprint('=== GoogleDriveBackend: Upload complete');

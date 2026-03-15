@@ -12,6 +12,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 import '../models/vault.dart';
+import '../otp/otp_vault.dart';
 import '../screens/master_password_screen.dart';
 import '../sync/sync_engine.dart';
 import '../sync/google_drive_backend.dart';
@@ -111,6 +112,9 @@ class AppStore extends GetxController {
     _failedLoginAttempts = 0;
     _loginLockedUntil = null;
   }
+
+  /// The global OTP vault instance.
+  final OtpVault otpVault = OtpVault();
 
   /// The global sync engine instance.
   final SyncEngine syncEngine = SyncEngine();
@@ -470,6 +474,8 @@ class AppStore extends GetxController {
       vaultSalt!.fillRange(0, vaultSalt!.length, 0);
       vaultSalt = null;
     }
+    // Clear OTP vault in-memory data.
+    otpVault.clear();
     // Defensively clear the password string in case it was never purged
     // (e.g., biometric unlock paths that skip LoadingScreen.fetchData).
     clearPassword();

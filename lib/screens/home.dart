@@ -14,6 +14,7 @@ import '../models/vault_entry.dart';
 import '../screens/entry_view.dart';
 import 'config_screen.dart';
 import 'export_data_screen.dart';
+import 'otp_list_screen.dart';
 import 'template_choose.dart';
 import 'template_manager.dart';
 import '../icons.dart';
@@ -148,6 +149,17 @@ class HomeScreen extends StatelessWidget {
               tooltip: 'Browse',
               onPressed: () {
                 Get.to(() => const TemplateManagerScreen());
+              },
+            ),
+            IconButton(
+              icon: Icon(
+                Icons.security_rounded,
+                color: colorScheme.primary.withAlpha(150),
+                size: 26,
+              ),
+              tooltip: '2FA Tokens',
+              onPressed: () {
+                Get.to(() => const OtpListScreen());
               },
             ),
             // Yellow sync button — only visible when a sync update is available

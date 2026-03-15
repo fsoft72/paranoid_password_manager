@@ -10,6 +10,7 @@ import '../models/form_template.dart';
 import '../models/tombstone.dart';
 import '../models/vault.dart';
 import '../models/vault_entry.dart';
+import '../otp/otp_entry.dart';
 import '../utils.dart';
 import '../utils/snackbar_helper.dart';
 import 'sync_backend.dart';
@@ -167,10 +168,29 @@ class SyncEngine {
       // 7. Merge tombstones (union, deduplicated)
       final mergedTombstones = _mergeTombstones(localTombstones, remoteTombstones);
 
+      // 7b. Merge OTP entries (if remote has OTP data)
+      List<OtpEntry>? mergedOtpEntries;
+      if (remotePayload.encryptedOtp != null && remotePayload.encryptedOtp!.isNotEmpty) {
+        try {
+          final remoteOtpJson = vault.dec3(remotePayload.encryptedOtp!, syncKeyMaterial);
+          final remoteOtpEntries = _parseOtpEntries(remoteOtpJson);
+          final localOtpEntries = List<OtpEntry>.from(appStore.otpVault.entries);
+          mergedOtpEntries = _mergeOtpEntries(localOtpEntries, remoteOtpEntries, localTombstones, remoteTombstones);
+        } catch (e) {
+          zprint('=== SyncEngine: OTP merge failed (non-fatal): $e');
+        }
+      }
+
       // 8. Apply merged data to local vault
       _applyMergedEntries(vault, mergedEntries);
       _applyMergedTemplates(vault, mergedTemplates);
       _applyMergedTombstones(vault, mergedTombstones);
+
+      // Apply merged OTP entries if available
+      if (mergedOtpEntries != null) {
+        appStore.otpVault.entries.clear();
+        appStore.otpVault.entries.addAll(mergedOtpEntries);
+      }
 
       // 9. Save locally (this bumps the manifest)
       await vault.saveVault(force: true);
@@ -308,6 +328,65 @@ class SyncEngine {
   // Helpers
   // ---------------------------------------------------------------------------
 
+  /// Merges two lists of OTP entries using entry-level timestamps and tombstones.
+  List<OtpEntry> _mergeOtpEntries(
+    List<OtpEntry> local,
+    List<OtpEntry> remote,
+    List<Tombstone> localTombstones,
+    List<Tombstone> remoteTombstones,
+  ) {
+    final allTombstones = _mergeTombstones(localTombstones, remoteTombstones);
+    final otpTombstones = allTombstones.where((t) => t.type == 'otp').toList();
+
+    final localMap = {for (final e in local) e.id: e};
+    final remoteMap = {for (final e in remote) e.id: e};
+    final allIds = {...localMap.keys, ...remoteMap.keys};
+
+    final merged = <OtpEntry>[];
+
+    for (final id in allIds) {
+      final tombstone = otpTombstones.cast<Tombstone?>().firstWhere(
+            (t) => t!.id == id,
+            orElse: () => null,
+          );
+
+      final localEntry = localMap[id];
+      final remoteEntry = remoteMap[id];
+
+      if (tombstone != null) {
+        final bestEntry = _newestOtpEntry(localEntry, remoteEntry);
+        if (bestEntry != null && bestEntry.lastModified > tombstone.deletedAt) {
+          merged.add(bestEntry);
+        }
+        continue;
+      }
+
+      if (localEntry != null && remoteEntry != null) {
+        merged.add(localEntry.lastModified >= remoteEntry.lastModified ? localEntry : remoteEntry);
+      } else if (localEntry != null) {
+        merged.add(localEntry);
+      } else if (remoteEntry != null) {
+        merged.add(remoteEntry);
+      }
+    }
+
+    return merged;
+  }
+
+  /// Returns the OTP entry with the higher lastModified, or null if both are null.
+  OtpEntry? _newestOtpEntry(OtpEntry? a, OtpEntry? b) {
+    if (a == null) return b;
+    if (b == null) return a;
+    return a.lastModified >= b.lastModified ? a : b;
+  }
+
+  /// Parses OTP entries from a JSON string.
+  List<OtpEntry> _parseOtpEntries(String json) {
+    final map = jsonDecode(json) as Map<String, dynamic>;
+    final list = map['otpEntries'] as List<dynamic>? ?? [];
+    return list.map((e) => OtpEntry.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
   /// Returns the entry with the higher lastModified, or null if both are null.
   VaultEntry? _newestEntry(VaultEntry? a, VaultEntry? b) {
     if (a == null) return b;
@@ -384,11 +463,19 @@ class SyncEngine {
     final templatesJson = jsonEncode({'templates': vault.templateManager.toJson()});
     final tombstonesJson = vault.tombstonesToJson();
 
+    // Encrypt OTP data if entries exist
+    String? encOtp;
+    if (appStore.otpVault.entries.isNotEmpty) {
+      final otpJson = appStore.otpVault.toJson();
+      encOtp = vault.enc3(otpJson, syncKeyMaterial);
+    }
+
     final payload = SyncPayload(
       encryptedVault: encVault,
       templatesJson: templatesJson,
       tombstonesJson: tombstonesJson,
       manifest: vault.syncManifest,
+      encryptedOtp: encOtp,
     );
 
     await _backend!.uploadData(payload);

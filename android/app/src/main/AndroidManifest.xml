@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="it.os3.paranoid"
 >
+    <uses-permission android:name="android.permission.CAMERA"/>
     <application
         android:label="Paranoid Password Manager"
         android:name="${applicationName}"

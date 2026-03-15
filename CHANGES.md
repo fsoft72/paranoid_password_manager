@@ -1,5 +1,67 @@
 # Changes
 
+## 2026-03-15 — 2FA/OTP Token Management
+
+### Added
+- **OTP token vault** — full TOTP token management alongside passwords
+- **Data layer** (`lib/otp/`):
+  - `otp_entry.dart` — OtpEntry model with id, serviceName, username, secret,
+    algorithm (SHA1/SHA256/SHA512), digits, period, icon, iconColor, order, lastModified
+  - `totp.dart` — TOTP code generation wrapper using RFC 6238 (`otp` package)
+  - `otp_parser.dart` — `otpauth://totp/...` URI parser and builder
+  - `otp_vault.dart` — encrypted persistence to `otp.enc` using triple AES-256-GCM
+  - `otp_import_export.dart` — 2FAS JSON format import/export with duplicate detection
+- **UI screens**:
+  - `otp_list_screen.dart` — main 2FA screen with live TOTP codes, 1-second timer,
+    search, swipe-to-delete, long-press menu (edit/copy/delete), tap-to-copy with
+    30s auto-clear
+  - `otp_edit_screen.dart` — create/edit token with live preview card, icon picker,
+    algorithm/digits/period dropdowns, otpauth:// URI auto-parse in secret field
+  - `otp_scan_screen.dart` — QR scanner (mobile only) using `mobile_scanner`,
+    "Enter manually" fallback button
+- **Countdown widget** (`totp_countdown.dart`) — circular progress with seconds text,
+  turns red when ≤5s remaining
+- **2FA button** in HomeScreen bottom toolbar (security icon, between Browse and Sync)
+
+### Integration
+- **AppStore** — added `otpVault` field, cleared in `lockSession()`
+- **Vault lifecycle** — OTP vault loaded in `loadVault()`, saved in `saveVault()`
+- **KDF migration** — `_migrateKdf()` now re-encrypts `otp.enc` alongside vault/tombstones
+- **Sync** — `SyncPayload` gains optional `encryptedOtp` field;
+  `SyncEngine.performSync()` merges OTP entries with tombstone-aware logic;
+  `GoogleDriveBackend` uploads/downloads `otp.enc`; backward-compatible (missing
+  `otp.enc` on remote is not an error)
+- **ZIP backup** — OTP entries included as `otp.json` in export, restored on import
+  (older backups without `otp.json` import gracefully)
+
+### Platform
+- Android: added `CAMERA` permission in AndroidManifest.xml
+- iOS: added `NSCameraUsageDescription` in Info.plist
+
+### Dependencies
+- Added `otp: ^3.1.4` (RFC 6238 TOTP generation)
+- Added `mobile_scanner: ^6.0.0` (QR code scanning)
+
+### Files Changed
+- `pubspec.yaml` — new dependencies
+- `lib/otp/otp_entry.dart` — new
+- `lib/otp/totp.dart` — new
+- `lib/otp/otp_parser.dart` — new
+- `lib/otp/otp_vault.dart` — new
+- `lib/otp/otp_import_export.dart` — new
+- `lib/components/totp_countdown.dart` — new
+- `lib/screens/otp_list_screen.dart` — new
+- `lib/screens/otp_edit_screen.dart` — new
+- `lib/screens/otp_scan_screen.dart` — new
+- `lib/config/store.dart` — added `otpVault`, clear in `lockSession()`
+- `lib/models/vault.dart` — OTP load/save in lifecycle, KDF migration, ZIP backup
+- `lib/screens/home.dart` — 2FA button in bottom toolbar
+- `lib/sync/sync_backend.dart` — `encryptedOtp` in `SyncPayload`
+- `lib/sync/sync_engine.dart` — OTP merge logic, OTP in push
+- `lib/sync/google_drive_backend.dart` — `otp.enc` upload/download
+- `android/app/src/main/AndroidManifest.xml` — CAMERA permission
+- `ios/Runner/Info.plist` — NSCameraUsageDescription
+
 ## 2026-03-15 — 3x faster vault unlock: PBKDF2 + HKDF-Expand key derivation
 
 ### Performance Fix
