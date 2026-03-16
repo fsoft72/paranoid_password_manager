@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:liwe3/components/dialog.dart';
 import 'package:liwe3/utils/debug.dart';
@@ -43,57 +42,12 @@ class Vault {
 
   Vault();
 
-  /// Checks if a sync is pending and blocks the mutation with a dialog.
-  /// Returns true if the mutation should be blocked.
-  bool _syncGuard() {
-    if (!appStore.syncEnabled.value) return false;
-    if (!appStore.syncAvailable.value) return false;
-
-    Get.dialog(
-      AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.sync, color: Colors.amber),
-            SizedBox(width: 8),
-            Text('Sync Required'),
-          ],
-        ),
-        content: const Text(
-          'A newer version is available on the server. '
-          'Please sync before making changes.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back(),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton.icon(
-            onPressed: () {
-              Get.back();
-              appStore.syncEngine.performSync();
-            },
-            icon: const Icon(Icons.sync),
-            label: const Text('Sync Now'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.amber,
-              foregroundColor: Colors.black,
-            ),
-          ),
-        ],
-      ),
-    );
-
-    return true;
-  }
-
   FormTemplate addNewTemplate(String name, String? id) {
     return _templateManager.addNewTemplate(name, id);
   }
 
   // add a new SecureRecord object to the _secureRecords list
   void addEntry(VaultEntry entry) async {
-    if (_syncGuard()) return;
-
     entry.lastModified = DateTime.now().millisecondsSinceEpoch;
 
     if (entry.id == '') {
@@ -109,8 +63,6 @@ class Vault {
   }
 
   Future<bool> delEntry(VaultEntry entry) async {
-    if (_syncGuard()) return false;
-
     _entries.removeWhere((element) => element.id == entry.id);
     _tombstones.add(Tombstone(
       id: entry.id,
@@ -564,7 +516,12 @@ class Vault {
     return true;
   }
 
-  Future<void> saveVault({bool force = false}) async {
+  /// Saves the entire vault to disk.
+  ///
+  /// When [notifySync] is true (default), notifies the sync scheduler that
+  /// local data has changed, triggering a debounced auto-push. Pass false
+  /// when the save is triggered by the sync engine itself to avoid recursion.
+  Future<void> saveVault({bool force = false, bool notifySync = true}) async {
     createVaultDir();
     await _templateManager.save(force);
     await entriesSave(force);
@@ -579,6 +536,11 @@ class Vault {
     await _syncManifest.save();
 
     appStore.vaultExists.value = true;
+
+    // Notify the sync scheduler so it can debounce an auto-push
+    if (notifySync && appStore.syncEnabled.value) {
+      appStore.syncScheduler.notifyLocalChange();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -909,12 +871,10 @@ class Vault {
   }
 
   FormTemplate duplicateTemplate(FormTemplate template) {
-    if (_syncGuard()) return template;
     return _templateManager.duplicateTemplate(template);
   }
 
   void templateRemove(FormTemplate template) {
-    if (_syncGuard()) return;
     addTemplateTombstone(template.id);
     return _templateManager.removeTemplate(template);
   }

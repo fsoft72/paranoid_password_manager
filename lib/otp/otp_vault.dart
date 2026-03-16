@@ -106,7 +106,11 @@ class OtpVault {
   }
 
   /// Saves OTP entries to `otp.enc` using triple AES-256-GCM.
-  Future<void> save() async {
+  ///
+  /// When [notifySync] is true (default), notifies the sync scheduler so
+  /// OTP changes trigger an auto-push. Pass false when called from the
+  /// sync engine to avoid recursive sync triggers.
+  Future<void> save({bool notifySync = true}) async {
     final directory = appStore.appDirectory.value;
     final vault = appStore.getVault();
     final plainJson = toJson();
@@ -120,6 +124,11 @@ class OtpVault {
     await tmpFile.rename('${directory.path}/Paranoid/otp.enc');
 
     zprint('=== OtpVault: saved ${_entries.length} entries');
+
+    // Notify the sync scheduler so OTP changes trigger auto-push
+    if (notifySync && appStore.syncEnabled.value) {
+      appStore.syncScheduler.notifyLocalChange();
+    }
   }
 
   /// Loads OTP entries from `otp.enc`.

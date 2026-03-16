@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:liwe3/utils/debug.dart';
 
 import '../config/store.dart';
@@ -12,8 +11,16 @@ import '../models/vault.dart';
 import '../models/vault_entry.dart';
 import '../otp/otp_entry.dart';
 import '../utils.dart';
-import '../utils/snackbar_helper.dart';
 import 'sync_backend.dart';
+
+/// Result of a remote manifest check.
+enum SyncCheckResult {
+  upToDate,
+  remoteNewer,
+  localNewer,
+  firstSync,
+  error,
+}
 
 /// Orchestrates the sync flow: check for updates, perform merge, upload/download.
 ///
@@ -38,41 +45,37 @@ class SyncEngine {
   // ---------------------------------------------------------------------------
 
   /// Checks if a newer version exists on the remote.
-  /// Sets [appStore.syncAvailable] reactively. Does NOT perform the actual sync.
-  Future<void> checkForUpdates() async {
-    if (_backend == null) return;
-    if (!appStore.syncEnabled.value) return;
+  ///
+  /// Returns a [SyncCheckResult] indicating the relationship between
+  /// local and remote data. Does NOT perform the actual sync.
+  Future<SyncCheckResult> checkForUpdates() async {
+    if (_backend == null) return SyncCheckResult.error;
+    if (!appStore.syncEnabled.value) return SyncCheckResult.upToDate;
 
     try {
-      appStore.syncInProgress.value = true;
       final remoteManifest = await _backend!.fetchRemoteManifest();
 
       if (remoteManifest == null) {
-        // No remote data yet. First sync scenario — user can push local data.
-        appStore.syncAvailable.value = true;
         zprint('=== SyncEngine: No remote data found, first sync available');
-        return;
+        return SyncCheckResult.firstSync;
       }
 
       final vault = appStore.getVault();
       final localManifest = vault.syncManifest;
 
       if (localManifest.isOlderThan(remoteManifest)) {
-        appStore.syncAvailable.value = true;
         zprint('=== SyncEngine: Remote is newer (remote v${remoteManifest.version} > local v${localManifest.version})');
+        return SyncCheckResult.remoteNewer;
       } else if (remoteManifest.isOlderThan(localManifest)) {
-        // Local is newer, we should push
-        appStore.syncAvailable.value = true;
         zprint('=== SyncEngine: Local is newer, push available');
+        return SyncCheckResult.localNewer;
       } else {
-        appStore.syncAvailable.value = false;
         zprint('=== SyncEngine: Already up to date (v${localManifest.version})');
+        return SyncCheckResult.upToDate;
       }
     } catch (e) {
       zprint('=== SyncEngine checkForUpdates error: $e');
-      // Don't set syncAvailable on error — silently fail the background check.
-    } finally {
-      appStore.syncInProgress.value = false;
+      return SyncCheckResult.error;
     }
   }
 
@@ -81,132 +84,116 @@ class SyncEngine {
   // ---------------------------------------------------------------------------
 
   /// Performs the full sync: download remote, merge, re-encrypt, upload merged result.
-  /// Returns true on success, false on failure.
+  ///
+  /// Returns true on success, false on failure. Exceptions propagate to the
+  /// caller (SyncScheduler) for centralized error handling.
   Future<bool> performSync() async {
-    if (_backend == null) {
-      _showError('No sync backend configured');
-      return false;
+    if (_backend == null) return false;
+
+    final vault = appStore.getVault();
+
+    // Derive key material for sync encryption.
+    // Use a deterministic salt from the sync key so both devices produce the same key material.
+    final syncPasswordHash = appStore.getSyncPasswordHash();
+    Uint8List syncKeyMaterial;
+    if (syncPasswordHash.isNotEmpty) {
+      final syncSalt = Uint8List.fromList(utf8.encode(syncPasswordHash.substring(0, SALT_LENGTH)));
+      syncKeyMaterial = await deriveKeyMaterialAsync(syncPasswordHash, syncSalt);
+    } else {
+      syncKeyMaterial = appStore.getDerivedKeyBytes();
     }
 
+    // 1. Try to fetch remote data
+    SyncPayload? remotePayload;
     try {
-      appStore.syncInProgress.value = true;
-      final vault = appStore.getVault();
-
-      // Derive key material for sync encryption.
-      // Use a deterministic salt from the sync key so both devices produce the same key material.
-      final syncPasswordHash = appStore.getSyncPasswordHash();
-      Uint8List syncKeyMaterial;
-      if (syncPasswordHash.isNotEmpty) {
-        final syncSalt = Uint8List.fromList(utf8.encode(syncPasswordHash.substring(0, SALT_LENGTH)));
-        syncKeyMaterial = await deriveKeyMaterialAsync(syncPasswordHash, syncSalt);
+      remotePayload = await _backend!.fetchRemoteData();
+    } on Exception catch (e) {
+      final msg = e.toString();
+      // Only treat "No remote data" / "Incomplete remote data" as first-sync.
+      // Any other error (network, auth, etc.) should surface to the caller.
+      if (msg.contains('No remote data') || msg.contains('Incomplete remote data')) {
+        zprint('=== SyncEngine: No remote data, will push local data. Error: $e');
       } else {
-        syncKeyMaterial = appStore.getDerivedKeyBytes();
-      }
-
-      // 1. Try to fetch remote data
-      SyncPayload? remotePayload;
-      try {
-        remotePayload = await _backend!.fetchRemoteData();
-      } on Exception catch (e) {
-        final msg = e.toString();
-        // Only treat "No remote data" / "Incomplete remote data" as first-sync.
-        // Any other error (network, auth, etc.) should surface to the user.
-        if (msg.contains('No remote data') || msg.contains('Incomplete remote data')) {
-          zprint('=== SyncEngine: No remote data, will push local data. Error: $e');
-        } else {
-          zprint('=== SyncEngine: fetchRemoteData failed: $e');
-          _showError('Failed to fetch remote data: $msg');
-          return false;
-        }
-      }
-
-      if (remotePayload == null) {
-        // First sync: push local data
-        await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
-        appStore.syncAvailable.value = false;
-        _showSuccess('First sync completed — data uploaded');
-        return true;
-      }
-
-      // 2. Decrypt remote vault entries (using sync encryption key)
-      List<VaultEntry> remoteEntries;
-      try {
-        final remoteEntriesJson = vault.dec3(remotePayload.encryptedVault, syncKeyMaterial);
-        remoteEntries = _parseEntries(remoteEntriesJson);
-      } catch (e) {
-        zprint('=== SyncEngine: decrypt/parse remote vault failed: type=${e.runtimeType}');
-        _showError('Failed to decrypt remote vault. Wrong sync password?');
+        zprint('=== SyncEngine: fetchRemoteData failed: $e');
         return false;
       }
-
-      // 3. Parse remote templates
-      List<FormTemplate> remoteTemplates;
-      try {
-        remoteTemplates = _parseTemplates(remotePayload.templatesJson);
-      } catch (e) {
-        _showError('Failed to parse remote templates');
-        return false;
-      }
-
-      // 4. Parse remote tombstones
-      List<Tombstone> remoteTombstones;
-      try {
-        remoteTombstones = _parseTombstones(remotePayload.tombstonesJson);
-      } catch (e) {
-        remoteTombstones = [];
-      }
-
-      // 5. Merge entries
-      final localEntries = List<VaultEntry>.from(vault.entries);
-      final localTombstones = List<Tombstone>.from(vault.tombstones);
-      final mergedEntries = _mergeEntries(localEntries, remoteEntries, localTombstones, remoteTombstones);
-
-      // 6. Merge templates
-      final localTemplates = List<FormTemplate>.from(vault.templates);
-      final mergedTemplates = _mergeTemplates(localTemplates, remoteTemplates, localTombstones, remoteTombstones);
-
-      // 7. Merge tombstones (union, deduplicated)
-      final mergedTombstones = _mergeTombstones(localTombstones, remoteTombstones);
-
-      // 7b. Merge OTP entries (if remote has OTP data)
-      List<OtpEntry>? mergedOtpEntries;
-      if (remotePayload.encryptedOtp != null && remotePayload.encryptedOtp!.isNotEmpty) {
-        try {
-          final remoteOtpJson = vault.dec3(remotePayload.encryptedOtp!, syncKeyMaterial);
-          final remoteOtpEntries = _parseOtpEntries(remoteOtpJson);
-          final localOtpEntries = List<OtpEntry>.from(appStore.otpVault.entries);
-          mergedOtpEntries = _mergeOtpEntries(localOtpEntries, remoteOtpEntries, localTombstones, remoteTombstones);
-        } catch (e) {
-          zprint('=== SyncEngine: OTP merge failed (non-fatal): $e');
-        }
-      }
-
-      // 8. Apply merged data to local vault
-      _applyMergedEntries(vault, mergedEntries);
-      _applyMergedTemplates(vault, mergedTemplates);
-      _applyMergedTombstones(vault, mergedTombstones);
-
-      // Apply merged OTP entries if available
-      if (mergedOtpEntries != null) {
-        appStore.otpVault.replaceAll(mergedOtpEntries);
-      }
-
-      // 9. Save locally (this bumps the manifest)
-      await vault.saveVault(force: true);
-
-      // 10. Push merged data to remote
-      await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
-
-      appStore.syncAvailable.value = false;
-      _showSuccess('Sync completed successfully');
-      return true;
-    } catch (e) {
-      zprint('=== SyncEngine performSync error: $e');
-      _showError('Sync failed: ${e.toString()}');
-      return false;
-    } finally {
-      appStore.syncInProgress.value = false;
     }
+
+    if (remotePayload == null) {
+      // First sync: push local data
+      await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
+      return true;
+    }
+
+    // 2. Decrypt remote vault entries (using sync encryption key)
+    List<VaultEntry> remoteEntries;
+    try {
+      final remoteEntriesJson = vault.dec3(remotePayload.encryptedVault, syncKeyMaterial);
+      remoteEntries = _parseEntries(remoteEntriesJson);
+    } catch (e) {
+      zprint('=== SyncEngine: decrypt/parse remote vault failed: type=${e.runtimeType}');
+      return false;
+    }
+
+    // 3. Parse remote templates
+    List<FormTemplate> remoteTemplates;
+    try {
+      remoteTemplates = _parseTemplates(remotePayload.templatesJson);
+    } catch (e) {
+      return false;
+    }
+
+    // 4. Parse remote tombstones
+    List<Tombstone> remoteTombstones;
+    try {
+      remoteTombstones = _parseTombstones(remotePayload.tombstonesJson);
+    } catch (e) {
+      remoteTombstones = [];
+    }
+
+    // 5. Merge entries
+    final localEntries = List<VaultEntry>.from(vault.entries);
+    final localTombstones = List<Tombstone>.from(vault.tombstones);
+    final mergedEntries = _mergeEntries(localEntries, remoteEntries, localTombstones, remoteTombstones);
+
+    // 6. Merge templates
+    final localTemplates = List<FormTemplate>.from(vault.templates);
+    final mergedTemplates = _mergeTemplates(localTemplates, remoteTemplates, localTombstones, remoteTombstones);
+
+    // 7. Merge tombstones (union, deduplicated)
+    final mergedTombstones = _mergeTombstones(localTombstones, remoteTombstones);
+
+    // 7b. Merge OTP entries (if remote has OTP data)
+    List<OtpEntry>? mergedOtpEntries;
+    if (remotePayload.encryptedOtp != null && remotePayload.encryptedOtp!.isNotEmpty) {
+      try {
+        final remoteOtpJson = vault.dec3(remotePayload.encryptedOtp!, syncKeyMaterial);
+        final remoteOtpEntries = _parseOtpEntries(remoteOtpJson);
+        final localOtpEntries = List<OtpEntry>.from(appStore.otpVault.entries);
+        mergedOtpEntries = _mergeOtpEntries(localOtpEntries, remoteOtpEntries, localTombstones, remoteTombstones);
+      } catch (e) {
+        zprint('=== SyncEngine: OTP merge failed (non-fatal): $e');
+      }
+    }
+
+    // 8. Apply merged data to local vault
+    _applyMergedEntries(vault, mergedEntries);
+    _applyMergedTemplates(vault, mergedTemplates);
+    _applyMergedTombstones(vault, mergedTombstones);
+
+    // Apply merged OTP entries if available
+    if (mergedOtpEntries != null) {
+      appStore.otpVault.replaceAll(mergedOtpEntries);
+    }
+
+    // 9. Save locally (this bumps the manifest) — skip scheduler notification
+    // to avoid recursive sync triggers.
+    await vault.saveVault(force: true, notifySync: false);
+
+    // 10. Push merged data to remote
+    await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
+
+    return true;
   }
 
   // ---------------------------------------------------------------------------
@@ -430,22 +417,4 @@ class SyncEngine {
     await _backend!.uploadData(payload);
   }
 
-  /// Shows a success snackbar.
-  void _showSuccess(String message) {
-    showSafeSnackbar(
-      title: 'Sync',
-      message: message,
-      backgroundColor: Colors.green.withValues(alpha: 0.7),
-    );
-  }
-
-  /// Shows an error snackbar.
-  void _showError(String message) {
-    showSafeSnackbar(
-      title: 'Sync Error',
-      message: message,
-      backgroundColor: Colors.red.withValues(alpha: 0.7),
-      duration: const Duration(seconds: 4),
-    );
-  }
 }

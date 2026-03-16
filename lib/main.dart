@@ -29,12 +29,15 @@ class MyApp extends StatelessWidget with WidgetsBindingObserver {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
       appStore.stopTimer();
+      // Trigger immediate sync check on app resume
+      appStore.syncScheduler.onAppResumed();
     } else if (state == AppLifecycleState.detached) {
       // App is being terminated — wipe key material immediately (ISSUE-10).
       appStore.stopTimer();
       appStore.lockSession();
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
-      // App moved to background — start the inactivity timer.
+      // App moved to background — stop sync scheduler + start the inactivity timer.
+      appStore.syncScheduler.stop();
       appStore.startTimer();
     }
   }

@@ -169,9 +169,9 @@ class ConfigurationController extends GetxController {
     }
   }
 
-  /// Triggers a manual sync.
-  Future<void> syncNow() async {
-    await appStore.syncEngine.performSync();
+  /// Triggers a manual sync via the scheduler.
+  void syncNow() {
+    appStore.syncScheduler.forceSyncNow();
   }
 
   /// Saves the sync remote path setting.
@@ -751,7 +751,7 @@ class ConfigurationScreen extends StatelessWidget {
                           // Sync Now button
                           ElevatedButton.icon(
                             onPressed: controller.googleSignedIn.value ? () => controller.syncNow() : null,
-                            icon: Obx(() => appStore.syncInProgress.value
+                            icon: Obx(() => appStore.syncStatus.value == SyncStatus.syncing
                                 ? const SizedBox(
                                     width: 16,
                                     height: 16,

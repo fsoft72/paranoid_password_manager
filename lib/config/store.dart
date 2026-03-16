@@ -15,9 +15,21 @@ import '../models/vault.dart';
 import '../otp/otp_vault.dart';
 import '../screens/master_password_screen.dart';
 import '../sync/sync_engine.dart';
+import '../sync/sync_scheduler.dart';
 import '../sync/google_drive_backend.dart';
 import 'env.dart';
 import '../utils.dart';
+
+/// Represents the current state of the background sync process.
+enum SyncStatus {
+  idle,
+  checking,
+  syncing,
+  synced,
+  error,
+  offline,
+  pendingPush,
+}
 
 const SETTING_SAVE_JSON = "saveJSON";
 const SETTING_ENABLE_BIOMETRIC = "enableBiometric";
@@ -57,8 +69,8 @@ class AppStore extends GetxController {
 
   // Sync state
   RxBool syncEnabled = false.obs;
-  RxBool syncAvailable = false.obs;
-  RxBool syncInProgress = false.obs;
+  Rx<SyncStatus> syncStatus = SyncStatus.idle.obs;
+  RxString syncStatusMessage = ''.obs;
   RxString syncBackendType = ''.obs;
   RxString syncRemotePath = ''.obs;
   RxString deviceId = ''.obs;
@@ -119,6 +131,9 @@ class AppStore extends GetxController {
   /// The global sync engine instance.
   final SyncEngine syncEngine = SyncEngine();
 
+  /// The global sync scheduler for automatic background sync.
+  late final SyncScheduler syncScheduler;
+
   final secureStorage = const FlutterSecureStorage();
   final LocalAuthentication auth = LocalAuthentication();
 
@@ -127,6 +142,7 @@ class AppStore extends GetxController {
   }
 
   Future<bool> init() async {
+    syncScheduler = SyncScheduler();
     appDirectory.value = await getApplicationDocumentsDirectory();
     try {
       supportsBiometric.value = await auth.canCheckBiometrics;
@@ -224,7 +240,7 @@ class AppStore extends GetxController {
       await _initSyncBackend();
     } else {
       syncEngine.setBackend(GoogleDriveBackend()); // Reset
-      syncAvailable.value = false;
+      syncStatus.value = SyncStatus.idle;
     }
   }
 
@@ -465,6 +481,8 @@ class AppStore extends GetxController {
   /// key bytes on the heap longer than necessary.
   void lockSession() {
     zprint("=== lockSession: wiping key material");
+    syncScheduler.stop();
+    syncStatus.value = SyncStatus.idle;
     // Zero the key bytes before releasing the reference (ISSUE-10).
     if (derivedKeyBytes != null) {
       derivedKeyBytes!.fillRange(0, derivedKeyBytes!.length, 0);

@@ -5,6 +5,7 @@ import 'package:upgrader/upgrader.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../components/sync_status_banner.dart';
 import '../config/app_colors.dart';
 import '../config/store.dart';
 import '../config/version.dart';
@@ -163,18 +164,6 @@ class HomeScreen extends StatelessWidget {
                   Get.to(() => const OtpListScreen());
                 },
               ),
-              // Yellow sync button — only visible when a sync update is available
-              Obx(() => appStore.syncAvailable.value
-                  ? _SyncButton(
-                      onPressed: () async {
-                        final result = await appStore.syncEngine.performSync();
-                        if (result) {
-                          // Refresh the UI after sync
-                          vault.entries.refresh();
-                        }
-                      },
-                    )
-                  : const SizedBox.shrink()),
               IconButton(
                 icon: Icon(
                   Icons.settings_rounded,
@@ -366,7 +355,13 @@ class HomeScreen extends StatelessWidget {
           value: 3,
           onTap: showAbout,
           child: const Text('About'),
-        )
+        ),
+        if (appStore.syncEnabled.value)
+          PopupMenuItem(
+            value: 4,
+            onTap: () => appStore.syncScheduler.forceSyncNow(),
+            child: const Text('Sync Now'),
+          ),
       ],
       icon: const Icon(Icons.more_vert),
       onSelected: (value) {
@@ -439,7 +434,10 @@ class HomeScreen extends StatelessWidget {
               stops: [0.0, 0.3],
             ),
           ),
-          child: Obx(
+          child: Column(
+            children: [
+              const SyncStatusBanner(),
+              Expanded(child: Obx(
             () {
               final grouped = groupedEntries;
               final letters = grouped.keys.toList()..sort();
@@ -555,6 +553,8 @@ class HomeScreen extends StatelessWidget {
                 },
               );
             },
+          )),
+            ],
           ),
         ),
         floatingActionButton: Container(
@@ -584,59 +584,3 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-/// Animated yellow sync button that pulses to draw attention.
-class _SyncButton extends StatefulWidget {
-  final VoidCallback onPressed;
-
-  const _SyncButton({required this.onPressed});
-
-  @override
-  State<_SyncButton> createState() => _SyncButtonState();
-}
-
-class _SyncButtonState extends State<_SyncButton> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 1200),
-      vsync: this,
-    )..repeat(reverse: true);
-    _animation = Tween<double>(begin: 0.6, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Obx(() => appStore.syncInProgress.value
-        ? const SizedBox(
-            width: 28,
-            height: 28,
-            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.amber),
-          )
-        : AnimatedBuilder(
-            animation: _animation,
-            builder: (context, child) {
-              return IconButton(
-                icon: Icon(
-                  Icons.sync,
-                  color: Colors.amber.withValues(alpha: _animation.value),
-                  size: 28,
-                ),
-                tooltip: 'Sync available',
-                onPressed: widget.onPressed,
-              );
-            },
-          ));
-  }
-}

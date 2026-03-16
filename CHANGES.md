@@ -1,5 +1,56 @@
 # Changes
 
+## 2026-03-16 — Seamless background Google Drive sync
+
+### Added
+- **SyncScheduler** (`lib/sync/sync_scheduler.dart`) — central coordinator for automatic
+  background sync with debounced auto-push (5s after last local change), periodic polling
+  (60s), app-resume immediate check, concurrency guard, and exponential backoff on failures
+- **SyncStatus enum** — replaces boolean `syncAvailable`/`syncInProgress` with a richer
+  state machine: `idle`, `checking`, `syncing`, `synced`, `error`, `offline`, `pendingPush`
+- **SyncStatusBanner** (`lib/components/sync_status_banner.dart`) — thin, non-blocking,
+  animated banner showing sync state at the top of HomeScreen and OtpListScreen
+- **SyncCheckResult enum** on SyncEngine — `checkForUpdates()` now returns a typed result
+  (`upToDate`, `remoteNewer`, `localNewer`, `firstSync`, `error`) instead of setting global state
+- "Sync Now" item in HomeScreen overflow menu for manual trigger
+
+### Changed
+- **Vault mutations are no longer blocked**: removed `_syncGuard()` dialog from `addEntry()`,
+  `delEntry()`, `duplicateTemplate()`, `templateRemove()` — remote changes are auto-pulled
+  and merged in the background via entry-level last-write-wins
+- **SyncEngine.performSync()**: no longer manages `syncInProgress` state or shows snackbar
+  notifications — all UI feedback handled by SyncScheduler + SyncStatusBanner
+- **SyncEngine.checkForUpdates()**: returns `SyncCheckResult` instead of setting reactive booleans
+- **Vault.saveVault()**: gains `notifySync` parameter; notifies SyncScheduler after save
+  (skipped when called from sync engine to avoid recursion)
+- **OtpVault.save()**: gains `notifySync` parameter; notifies SyncScheduler so OTP changes
+  trigger auto-push
+- **App lifecycle** (main.dart): `resumed` calls `syncScheduler.onAppResumed()` for immediate
+  check; `paused` calls `syncScheduler.stop()` to save battery
+- **LoadingScreen**: replaced `syncEngine.checkForUpdates()` with `syncScheduler.start()`
+- **AppStore.lockSession()**: stops the sync scheduler and resets status to idle
+- **ConfigScreen**: "Sync Now" button calls `syncScheduler.forceSyncNow()` instead of
+  `syncEngine.performSync()` directly; spinner reacts to `SyncStatus.syncing`
+
+### Removed
+- `syncAvailable` and `syncInProgress` reactive booleans from AppStore
+- `_SyncButton` pulsing yellow widget from HomeScreen bottom bar
+- `_syncGuard()` blocking dialog from Vault
+- `_showSuccess()` and `_showError()` snackbar methods from SyncEngine
+
+### Files Changed
+- `lib/config/store.dart` — SyncStatus enum, syncScheduler field, replaced sync booleans
+- `lib/sync/sync_scheduler.dart` — new
+- `lib/sync/sync_engine.dart` — SyncCheckResult enum, refactored checkForUpdates/performSync
+- `lib/models/vault.dart` — removed _syncGuard, notifySync param on saveVault
+- `lib/otp/otp_vault.dart` — notifySync param on save
+- `lib/components/sync_status_banner.dart` — new
+- `lib/screens/home.dart` — SyncStatusBanner, removed _SyncButton, Sync Now menu item
+- `lib/screens/otp_list_screen.dart` — SyncStatusBanner
+- `lib/screens/loading_screen.dart` — syncScheduler.start()
+- `lib/screens/config_screen.dart` — syncScheduler.forceSyncNow(), SyncStatus.syncing check
+- `lib/main.dart` — lifecycle hooks for syncScheduler
+
 ## 2026-03-15 — Code quality and performance cleanup
 
 ### Fixed

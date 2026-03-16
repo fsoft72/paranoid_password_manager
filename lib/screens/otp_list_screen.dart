@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/components/dialog.dart';
 
+import '../components/sync_status_banner.dart';
 import '../components/totp_countdown.dart';
 import '../config/app_colors.dart';
 import '../config/env.dart';
@@ -257,7 +258,10 @@ class _OtpListScreenState extends State<OtpListScreen> {
             stops: [0.0, 0.3],
           ),
         ),
-        child: Obx(() {
+        child: Column(
+          children: [
+            const SyncStatusBanner(),
+            Expanded(child: Obx(() {
           // Touch _epochSecond so the whole list rebuilds every second
           _epochSecond.value;
 
@@ -376,7 +380,9 @@ class _OtpListScreenState extends State<OtpListScreen> {
               );
             },
           );
-        }),
+        })),
+          ],
+        ),
       ),
       floatingActionButton: Container(
         decoration: BoxDecoration(
