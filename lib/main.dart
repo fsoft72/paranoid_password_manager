@@ -6,6 +6,7 @@ import 'config/app_colors.dart';
 import 'screens/create_master_password.dart';
 import 'models/vault.dart';
 import 'config/store.dart';
+import 'screens/loading_screen.dart';
 import 'screens/master_password_screen.dart';
 
 void main() async {
@@ -114,7 +115,14 @@ class MyApp extends StatelessWidget with WidgetsBindingObserver {
                 backgroundColor: AppColors.SURFACE,
               ),
             ),
-            home: appStore.vaultExists.value ? const MasterPasswordScreen() : const CreateMasterPassword(),
+            // Route straight past the MasterPasswordScreen when fast unlock
+            // already restored the derived key during appStore.init(),
+            // turning cold launches into a silent open.
+            home: !appStore.vaultExists.value
+                ? const CreateMasterPassword()
+                : (appStore.derivedKeyBytes != null
+                    ? const LoadingScreen()
+                    : const MasterPasswordScreen()),
             debugShowCheckedModeBanner: false,
           );
         }

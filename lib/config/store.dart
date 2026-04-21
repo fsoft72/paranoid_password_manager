@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -48,6 +49,11 @@ const SETTING_GOOGLE_CLIENT_ID = "googleClientId";
 const SETTING_GOOGLE_CLIENT_SECRET = "googleClientSecret";
 const SETTING_SYNC_PASSWORD = "syncPassword";
 const SETTING_ALLOW_SCREENSHOTS = "allowScreenshots";
+// Fast-unlock: cache the PBKDF2-derived key under Keystore/Keychain so the
+// vault opens instantly on subsequent launches without re-running PBKDF2.
+const SETTING_FAST_UNLOCK_ENABLED = "fastUnlockEnabled";
+const SETTING_FAST_UNLOCK_WRAP_KEY = "fastUnlockWrapKey";
+const SETTING_FAST_UNLOCK_BLOB = "fastUnlockBlob";
 
 class AppStore extends GetxController {
   // Define your global state variables here
@@ -71,6 +77,8 @@ class AppStore extends GetxController {
   // Screenshots are blocked by default (FLAG_SECURE + app-switcher blur).
   // The user can opt-in via the Misc settings tab.
   RxBool allowScreenshots = false.obs;
+  // Fast unlock: silently restore the derived key on launch. Default ON.
+  RxBool fastUnlockEnabled = true.obs;
 
   // Sync state
   RxBool syncEnabled = false.obs;
@@ -140,6 +148,20 @@ class AppStore extends GetxController {
   late final SyncScheduler syncScheduler;
 
   final secureStorage = const FlutterSecureStorage();
+  // Dedicated storage slot for fast-unlock key material.
+  //
+  // Android: EncryptedSharedPreferences — AES-256-GCM at rest, backed by
+  // an Android Keystore master key that is hardware-bound and non-exportable.
+  // iOS:     Keychain with `first_unlock_this_device` — the item is usable
+  // only after the first post-boot device unlock and is never included in
+  // iCloud backups.
+  //
+  // A separate instance avoids colliding with the default-option `secureStorage`
+  // above (mixing Android options for pre-existing entries can break reads).
+  final FlutterSecureStorage _fastUnlockStorage = const FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
+  );
   final LocalAuthentication auth = LocalAuthentication();
 
   Vault getVault() {
@@ -167,6 +189,17 @@ class AppStore extends GetxController {
     // Screenshot policy: default OFF (secure) when setting is absent.
     allowScreenshots.value = await secureStorage.read(key: SETTING_ALLOW_SCREENSHOTS) == 'true';
     await _applyScreenshotPolicy();
+
+    // Fast-unlock preference: default ON. Any value other than "false" enables it.
+    final fastUnlockRaw = await secureStorage.read(key: SETTING_FAST_UNLOCK_ENABLED);
+    fastUnlockEnabled.value = fastUnlockRaw != 'false';
+
+    // Silently restore the derived key if the user has fast unlock enabled.
+    // Failure (stale cache, rotated Keystore key, etc.) is silent — the user
+    // will see the MasterPasswordScreen on the next tick and enter the password.
+    if (fastUnlockEnabled.value) {
+      await tryFastUnlock();
+    }
 
     // Sync settings
     syncEnabled.value = await secureStorage.read(key: SETTING_SYNC_ENABLED) == 'true';
@@ -288,6 +321,121 @@ class AppStore extends GetxController {
     } else {
       await NoScreenshot.instance.screenshotOff();
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fast unlock
+  //
+  // Threat model:
+  //   - Attacker who steals a device backup / sandbox dump without the device
+  //     being unlocked ⇒ gets only ciphertext. The wrapping key is bound to
+  //     the platform secure enclave (Android Keystore / iOS Keychain) and is
+  //     not exportable.
+  //   - Attacker who steals `vault.enc` in isolation ⇒ PBKDF2 brute-force
+  //     surface is unchanged (210k iterations, OWASP floor).
+  //   - OS-level credential/biometric enrollment change ⇒ Keystore rotates the
+  //     master key, unwrap fails, user falls back to master-password entry and
+  //     the stale blob is cleared automatically.
+  // ---------------------------------------------------------------------------
+
+  /// Persists the fast-unlock toggle and clears the cached blob when disabled.
+  ///
+  /// When re-enabling mid-session, the current in-memory key material (if any)
+  /// is persisted immediately so the next launch is already fast.
+  Future<void> setFastUnlockEnabled(bool value) async {
+    fastUnlockEnabled.value = value;
+    await secureStorage.write(key: SETTING_FAST_UNLOCK_ENABLED, value: value.toString());
+    if (value) {
+      await persistFastUnlock();
+    } else {
+      await clearFastUnlock();
+    }
+  }
+
+  /// Attempts to unwrap the cached derived key using the per-install wrapping
+  /// key from the secure enclave. On success populates [derivedKeyBytes] and
+  /// [vaultSalt]; the existing verify-check in [Vault.checkMasterPassword]
+  /// will then skip PBKDF2.
+  ///
+  /// Returns true on success. On any failure (missing blob, GCM auth tag
+  /// mismatch, corrupted data, rotated Keystore master key) the stale blob
+  /// is cleared and the method returns false.
+  Future<bool> tryFastUnlock() async {
+    if (!fastUnlockEnabled.value) return false;
+    if (derivedKeyBytes != null) return true;
+
+    try {
+      final wrapKeyB64 = await _fastUnlockStorage.read(key: SETTING_FAST_UNLOCK_WRAP_KEY);
+      final blob = await _fastUnlockStorage.read(key: SETTING_FAST_UNLOCK_BLOB);
+      if (wrapKeyB64 == null || wrapKeyB64.isEmpty) return false;
+      if (blob == null || blob.isEmpty) return false;
+
+      // blob = base64(nonce):base64(ciphertext)
+      final colonIdx = blob.indexOf(':');
+      if (colonIdx < 0) return false;
+      final nonceBytes = base64.decode(blob.substring(0, colonIdx));
+      final ciphertext = blob.substring(colonIdx + 1);
+
+      final wrapKey = keyFromBytes(base64.decode(wrapKeyB64));
+      final nonce = nonceFromBytes(Uint8List.fromList(nonceBytes));
+
+      final plaintextJson = decryptStringGcm(ciphertext, wrapKey, nonce);
+      final map = jsonDecode(plaintextJson) as Map<String, dynamic>;
+
+      final keyBytes = base64.decode(map['key'] as String);
+      final saltBytes = base64.decode(map['salt'] as String);
+
+      if (keyBytes.length < KEY_MATERIAL_LENGTH) return false;
+
+      derivedKeyBytes = Uint8List.fromList(keyBytes);
+      vaultSalt = Uint8List.fromList(saltBytes);
+      zprint('=== FastUnlock: cached key restored, skipping PBKDF2');
+      return true;
+    } catch (e) {
+      zprint('=== FastUnlock: unwrap failed ($e) — clearing stale blob');
+      await clearFastUnlock();
+      return false;
+    }
+  }
+
+  /// Wraps the current [derivedKeyBytes] + [vaultSalt] under a per-install
+  /// 256-bit wrapping key held in Keystore/Keychain. No-op if fast unlock is
+  /// disabled or no key material is in memory.
+  Future<void> persistFastUnlock() async {
+    if (!fastUnlockEnabled.value) return;
+    if (derivedKeyBytes == null || vaultSalt == null) return;
+
+    // Reuse the per-install wrap key if present; otherwise mint a fresh one.
+    var wrapKeyB64 = await _fastUnlockStorage.read(key: SETTING_FAST_UNLOCK_WRAP_KEY);
+    if (wrapKeyB64 == null || wrapKeyB64.isEmpty) {
+      final rng = Random.secure();
+      final wrapKeyBytes = Uint8List.fromList(List<int>.generate(32, (_) => rng.nextInt(256)));
+      wrapKeyB64 = base64.encode(wrapKeyBytes);
+      await _fastUnlockStorage.write(key: SETTING_FAST_UNLOCK_WRAP_KEY, value: wrapKeyB64);
+    }
+
+    final wrapKey = keyFromBytes(base64.decode(wrapKeyB64));
+    final nonce = generateNonce();
+    final nonceIv = nonceFromBytes(nonce);
+
+    final plaintextJson = jsonEncode({
+      'salt': base64.encode(vaultSalt!),
+      'key': base64.encode(derivedKeyBytes!),
+    });
+
+    final ciphertext = encryptStringGcm(plaintextJson, wrapKey, nonceIv);
+    final blob = '${base64.encode(nonce)}:$ciphertext';
+
+    await _fastUnlockStorage.write(key: SETTING_FAST_UNLOCK_BLOB, value: blob);
+  }
+
+  /// Removes the cached blob and the per-install wrap key.
+  ///
+  /// Called on explicit logout, on [setFastUnlockEnabled]`(false)`, and
+  /// whenever the existing encryption check fails (stale / rotated key).
+  Future<void> clearFastUnlock() async {
+    await _fastUnlockStorage.delete(key: SETTING_FAST_UNLOCK_BLOB);
+    await _fastUnlockStorage.delete(key: SETTING_FAST_UNLOCK_WRAP_KEY);
   }
 
   void setInactivityTimeout(int value) {

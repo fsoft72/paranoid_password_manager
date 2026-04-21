@@ -147,9 +147,13 @@ class Vault {
 
       final verified = _verifyEncCheckGcm(map['enc']);
       if (!verified) {
-        // The stored derived key may be stale (e.g. after a password change).
-        // Clear biometric storage so the user is prompted for the password next time.
+        // The stored derived key may be stale (e.g. after a password change
+        // pushed from another device). Flush every cached copy so the next
+        // attempt re-runs PBKDF2 against the password the user types in.
+        appStore.derivedKeyBytes = null;
+        appStore.vaultSalt = null;
         if (appStore.enableBiometric.value) appStore.deleteMasterPassword();
+        await appStore.clearFastUnlock();
         return false;
       }
 

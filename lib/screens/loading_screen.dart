@@ -66,6 +66,11 @@ class LoadingScreen extends StatelessWidget {
     final res = await vault.checkMasterPassword();
 
     if (res == true) {
+      // Persist the (now-validated) derived key under Keystore/Keychain so the
+      // next launch can open the vault silently without re-running PBKDF2.
+      // No-op when fast unlock is disabled or the blob is already up to date.
+      await appStore.persistFastUnlock();
+
       // ISSUE-09: Discard the master password from memory immediately after key
       // derivation. All subsequent crypto operations use derivedKeyBytes only.
       appStore.clearPassword();

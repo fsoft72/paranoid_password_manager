@@ -360,6 +360,37 @@ class ConfigurationScreen extends StatelessWidget {
         const BiometricEnable(silent: false),
         const SizedBox(height: 20.0),
         const Text(
+          'Fast Unlock',
+          style: TextStyle(fontSize: 16.0, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 4.0),
+        Text(
+          'Opens the vault instantly on launch by caching the derived key in '
+          'the device secure enclave (Android Keystore / iOS Keychain). '
+          'Disable for maximum paranoia — the master password will be required '
+          'on every open.',
+          style: TextStyle(fontSize: 13.0, color: Colors.grey[500]),
+        ),
+        const SizedBox(height: 8.0),
+        Row(
+          children: [
+            Obx(
+              () => Switch(
+                value: appStore.fastUnlockEnabled.value,
+                onChanged: (value) {
+                  appStore.setFastUnlockEnabled(value);
+                },
+              ),
+            ),
+            const SizedBox(width: 12.0),
+            const Text(
+              'Enable fast unlock',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20.0),
+        const Text(
           'Inactivity Timeout',
           style: TextStyle(fontSize: 16.0, fontWeight: FontWeight.w600),
         ),

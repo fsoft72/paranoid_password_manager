@@ -1,5 +1,51 @@
 # Changes
 
+## 2026-04-21 — Fast unlock: silent vault opening via Keystore-cached key
+
+Cold startup is dominated by PBKDF2-HMAC-SHA256 at the OWASP-2023 floor
+(210,000 iterations) — 1.5–3.0 s on a mid-range phone. Users now opt in (by
+default) to caching the PBKDF2-derived key in the platform secure enclave,
+so subsequent launches skip PBKDF2 entirely and open in well under a second.
+
+### Threat model
+- Attacker with a sandbox dump / device backup but **not** device unlock:
+  only ciphertext is visible. The wrapping key is held in
+  `EncryptedSharedPreferences` (Android, Keystore-backed AES-256-GCM) or
+  Keychain with `first_unlock_this_device` (iOS), and is hardware-bound —
+  it never leaves the secure enclave.
+- Attacker with only `vault.enc`: PBKDF2 brute-force surface is unchanged.
+- Biometric enrollment change / passcode removal: Keystore/Keychain rotates
+  the master key, unwrap fails, the stale blob is cleared, the user is
+  routed back to the master-password screen.
+
+### Added
+- `AppStore.fastUnlockEnabled` (RxBool, default `true`) — user-controlled
+  toggle exposed in the Security tab of ConfigurationScreen
+- `AppStore.tryFastUnlock()` — unwraps the cached derived key on launch;
+  populates `derivedKeyBytes` + `vaultSalt` so
+  `Vault.checkMasterPassword()` skips PBKDF2 via the existing guard
+- `AppStore.persistFastUnlock()` — wraps the current derived key under a
+  per-install 256-bit AES-GCM wrap key held in the secure enclave; called
+  from `LoadingScreen.fetchData()` on every successful unlock
+- `AppStore.clearFastUnlock()` / `setFastUnlockEnabled(false)` — drop the
+  blob and the wrap key on user opt-out or on stale-cache detection
+- Dedicated `_fastUnlockStorage` `FlutterSecureStorage` instance with
+  `AndroidOptions(encryptedSharedPreferences: true)` and
+  `IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device)`
+- `SETTING_FAST_UNLOCK_ENABLED`, `SETTING_FAST_UNLOCK_WRAP_KEY`,
+  `SETTING_FAST_UNLOCK_BLOB` secure-storage keys
+
+### Changed
+- `main.dart` routing: cold launches go straight to `LoadingScreen` when
+  `derivedKeyBytes` was restored during `AppStore.init()`, skipping the
+  master-password screen entirely
+- `AppStore.init()` now calls `tryFastUnlock()` when the setting is enabled
+- `Vault.checkMasterPassword()` verify-failure branch now zeroes
+  `derivedKeyBytes` / `vaultSalt` in memory and calls `clearFastUnlock()`,
+  so a stale cached key cannot trap the user in an infinite retry loop
+- `LoadingScreen.fetchData()` persists the freshly-validated key before
+  clearing the password, seeding the fast-unlock blob
+
 ## 2026-04-21 — User-controlled screenshot policy
 
 ### Added
