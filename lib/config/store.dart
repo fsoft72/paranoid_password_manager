@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/utils/debug.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:no_screenshot/no_screenshot.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 import '../models/vault.dart';
@@ -46,6 +47,7 @@ const SETTING_DEVICE_ID = "deviceId";
 const SETTING_GOOGLE_CLIENT_ID = "googleClientId";
 const SETTING_GOOGLE_CLIENT_SECRET = "googleClientSecret";
 const SETTING_SYNC_PASSWORD = "syncPassword";
+const SETTING_ALLOW_SCREENSHOTS = "allowScreenshots";
 
 class AppStore extends GetxController {
   // Define your global state variables here
@@ -66,6 +68,9 @@ class AppStore extends GetxController {
   RxBool saveJSON = false.obs;
   RxBool enableBiometric = false.obs;
   RxInt inactivityTimeout = 0.obs;
+  // Screenshots are blocked by default (FLAG_SECURE + app-switcher blur).
+  // The user can opt-in via the Misc settings tab.
+  RxBool allowScreenshots = false.obs;
 
   // Sync state
   RxBool syncEnabled = false.obs;
@@ -158,6 +163,10 @@ class AppStore extends GetxController {
     enableBiometric.value = await secureStorage.read(key: SETTING_ENABLE_BIOMETRIC) == 'true';
     isMasterPasswordSaved.value = await checkIsMasterPasswordSaved();
     inactivityTimeout.value = int.parse(await secureStorage.read(key: SETTING_INACTIVITY_TIMEOUT) ?? "0");
+
+    // Screenshot policy: default OFF (secure) when setting is absent.
+    allowScreenshots.value = await secureStorage.read(key: SETTING_ALLOW_SCREENSHOTS) == 'true';
+    await _applyScreenshotPolicy();
 
     // Sync settings
     syncEnabled.value = await secureStorage.read(key: SETTING_SYNC_ENABLED) == 'true';
@@ -262,6 +271,23 @@ class AppStore extends GetxController {
     saveJSON.value = value;
 
     secureStorage.write(key: SETTING_SAVE_JSON, value: value.toString());
+  }
+
+  /// Persists the screenshot policy and immediately applies it to the
+  /// platform (FLAG_SECURE on Android, app-switcher blur on iOS).
+  Future<void> setAllowScreenshots(bool value) async {
+    allowScreenshots.value = value;
+    await secureStorage.write(key: SETTING_ALLOW_SCREENSHOTS, value: value.toString());
+    await _applyScreenshotPolicy();
+  }
+
+  /// Applies [allowScreenshots] to the native platform.
+  Future<void> _applyScreenshotPolicy() async {
+    if (allowScreenshots.value) {
+      await NoScreenshot.instance.screenshotOn();
+    } else {
+      await NoScreenshot.instance.screenshotOff();
+    }
   }
 
   void setInactivityTimeout(int value) {

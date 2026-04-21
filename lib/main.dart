@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/utils/debug.dart';
-import 'package:no_screenshot/no_screenshot.dart';
 import 'config/app_colors.dart';
 import 'screens/create_master_password.dart';
 import 'models/vault.dart';
@@ -12,9 +11,9 @@ import 'screens/master_password_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load(fileName: '.env');
-  // ISSUE-17: enable FLAG_SECURE (Android) and app-switcher blur (iOS) globally
-  // so that no vault content ever appears in screenshots or the task switcher.
-  await NoScreenshot.instance.screenshotOff();
+  // ISSUE-17: FLAG_SECURE (Android) and app-switcher blur (iOS) are applied
+  // from appStore.init() based on the user-controlled "Allow screenshots"
+  // setting (default: OFF).
   runApp(MyApp());
 }
 

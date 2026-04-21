@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-04-21 — User-controlled screenshot policy
+
+### Added
+- `SETTING_ALLOW_SCREENSHOTS` secure-storage key and `AppStore.allowScreenshots`
+  RxBool (default: `false`) — exposes the screenshot policy to the UI
+- `AppStore.setAllowScreenshots(bool)` — persists the toggle and immediately
+  applies FLAG_SECURE / app-switcher blur via `NoScreenshot.instance`
+- `_applyScreenshotPolicy()` called at the end of `AppStore.init()` so the
+  native flag matches the stored preference on every app start
+- "Allow screenshots" switch in the Misc tab of ConfigurationScreen, with
+  a descriptive hint and a red warning banner shown only when enabled
+
+### Changed
+- `main()` no longer calls `NoScreenshot.instance.screenshotOff()` at startup;
+  the setting is now driven entirely by `AppStore.init()` based on the
+  user's saved preference (defaults to OFF on first launch, matching the
+  prior secure-by-default behaviour)
+
+### Removed
+- Hard-coded `no_screenshot` import from `lib/main.dart`
+
 ## 2026-03-16 — Seamless background Google Drive sync
 
 ### Added

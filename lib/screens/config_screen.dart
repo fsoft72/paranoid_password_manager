@@ -945,7 +945,7 @@ class ConfigurationScreen extends StatelessWidget {
   // Misc Tab
   // ---------------------------------------------------------------------------
 
-  /// Builds the Misc settings card (JSON export toggle).
+  /// Builds the Misc settings card (JSON export toggle + screenshot policy).
   Widget _miscSettings() {
     return _configCard(
       title: 'Misc Settings',
@@ -990,6 +990,56 @@ class ConfigurationScreen extends StatelessWidget {
               ),
             ],
           ),
+        ),
+        const SizedBox(height: 20.0),
+        Row(
+          children: [
+            Obx(
+              () => Switch(
+                value: appStore.allowScreenshots.value,
+                onChanged: (value) {
+                  appStore.setAllowScreenshots(value);
+                },
+              ),
+            ),
+            const SizedBox(width: 12.0),
+            const Flexible(
+              child: Text(
+                "Allow screenshots",
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4.0),
+        Text(
+          'When disabled, vault content cannot be captured in screenshots or shown in the task switcher.',
+          style: TextStyle(fontSize: 13.0, color: Colors.grey[500]),
+        ),
+        const SizedBox(height: 8.0),
+        Obx(
+          () => appStore.allowScreenshots.value
+              ? Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withAlpha(20),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.red.withAlpha(50)),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.warning_amber_rounded, color: Colors.red, size: 20),
+                      SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Screenshots are allowed — your vault may be exposed!',
+                          style: TextStyle(color: Colors.red),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : const SizedBox.shrink(),
         ),
       ],
     );
