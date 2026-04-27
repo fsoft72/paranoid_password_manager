@@ -1,4 +1,5 @@
 import '../utils.dart';
+import 'package:get/get.dart';
 
 /// Supported TOTP hash algorithms.
 enum OtpAlgorithm {
@@ -36,6 +37,9 @@ class OtpEntry {
   int order;
   int lastModified;
 
+  /// Workspace IDs this entry belongs to. Empty list = unassigned.
+  final RxList<String> workspaceIds = <String>[].obs;
+
   OtpEntry({
     required this.serviceName,
     this.username = '',
@@ -68,6 +72,7 @@ class OtpEntry {
       'iconColor': iconColor,
       'order': order,
       'lastModified': lastModified,
+      'workspaceIds': workspaceIds.toList(),
     };
   }
 
@@ -86,6 +91,10 @@ class OtpEntry {
       lastModified: json['lastModified'] as int? ?? 0,
     );
     entry.id = json['id'] as String? ?? generateID();
+    final wsList = json['workspaceIds'];
+    if (wsList is List) {
+      entry.workspaceIds.assignAll(wsList.cast<String>());
+    }
     return entry;
   }
 
