@@ -99,7 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
 
   Widget _bottom() {
-    final colorScheme = Theme.of(Get.context!).colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
       decoration: BoxDecoration(
@@ -180,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void showAbout() {
     showDialog(
-      context: Get.context!,
+      context: context,
       builder: (context) => Dialog(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 400),
@@ -370,7 +370,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final controller = TextEditingController();
     try {
       return await showDialog<String>(
-        context: Get.context!,
+        context: context,
         builder: (context) => AlertDialog(
           title: Text(title),
           content: Column(

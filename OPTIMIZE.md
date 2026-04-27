@@ -74,7 +74,7 @@
 - [ ] **Migrate navigation to `go_router`** — all navigation uses imperative `Get.to/off/offAll`; no route table, deep links, or route guards exist. `go_router` would enable autofill app-links, process-kill restoration, and `otpauth://` URI handling.
   - File(s): `lib/main.dart`, all `lib/screens/*.dart`
 
-- [ ] **Replace `Get.context!` force-unwraps** — using `Get.context!` outside a build phase crashes the app; replace with `Get.overlayContext` or proper `BuildContext` passing.
+- [x] **Replace `Get.context!` force-unwraps** — using `Get.context!` outside a build phase crashes the app; replace with `Get.overlayContext` or proper `BuildContext` passing.
   - File(s): `lib/screens/home.dart` (lines 67, 119, 200, 389, 411)
 
 - [ ] **Extract duplicate workspace checkbox section** — the workspace assignment UI is copy-pasted verbatim between `entry_edit.dart` and `otp_edit_screen.dart`; extract to a `WorkspaceCheckboxList` widget.
