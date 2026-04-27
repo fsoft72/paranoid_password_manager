@@ -94,7 +94,7 @@
 - [x] **Replace `SyncEngine._mergeByTimestamp` linear tombstone scan** — `firstWhere` over the tombstones list is called per entry during merge, making it O(n × t); build a `Map<String, Tombstone>` keyed by `'$type:$id'` once per merge call.
   - File(s): `lib/sync/sync_engine.dart` (lines 274–277)
 
-- [ ] **Unify `withAlpha` / `withValues(alpha:)` color calls** — `config_screen.dart` uses `withValues(alpha:)` while `otp_list_screen.dart` uses `withAlpha`; pick one API and apply consistently.
+- [x] **Unify `withAlpha` / `withValues(alpha:)` color calls** — `config_screen.dart` uses `withValues(alpha:)` while `otp_list_screen.dart` uses `withAlpha`; pick one API and apply consistently.
   - File(s): `lib/config/store.dart`, `lib/screens/otp_list_screen.dart`, `lib/screens/config_screen.dart`
 
 - [ ] **Suppress `saveJSON` plaintext file on toggle-off** — when the debug "save plain JSON" toggle is disabled, the previously written `vault.json` stays on disk indefinitely; auto-delete it when the toggle goes off.

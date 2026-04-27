@@ -76,7 +76,7 @@ class ConfigurationController extends GetxController {
         showSafeSnackbar(
           title: 'Error',
           message: 'Client ID and Client Secret are required on desktop (set in .env or enter below)',
-          backgroundColor: Colors.red.withValues(alpha: 0.7),
+          backgroundColor: Colors.red.withAlpha(178),
         );
         return;
       }
@@ -98,7 +98,7 @@ class ConfigurationController extends GetxController {
         showSafeSnackbar(
           title: 'Error',
           message: 'Google Sign-In failed: $errorDetail',
-          backgroundColor: Colors.red.withValues(alpha: 0.7),
+          backgroundColor: Colors.red.withAlpha(178),
         );
         return;
       }
@@ -120,7 +120,7 @@ class ConfigurationController extends GetxController {
     showSafeSnackbar(
       title: 'Success',
       message: 'Connected to Google Drive',
-      backgroundColor: Colors.green.withValues(alpha: 0.7),
+      backgroundColor: Colors.green.withAlpha(178),
     );
   }
 
@@ -141,7 +141,7 @@ class ConfigurationController extends GetxController {
     showSafeSnackbar(
       title: 'Info',
       message: 'Disconnected from Google Drive',
-      backgroundColor: Colors.blue.withValues(alpha: 0.7),
+      backgroundColor: Colors.blue.withAlpha(178),
     );
   }
 
@@ -154,7 +154,7 @@ class ConfigurationController extends GetxController {
         showSafeSnackbar(
           title: 'Error',
           message: 'No backend configured',
-          backgroundColor: Colors.red.withValues(alpha: 0.7),
+          backgroundColor: Colors.red.withAlpha(178),
         );
         return;
       }
@@ -163,7 +163,7 @@ class ConfigurationController extends GetxController {
       showSafeSnackbar(
         title: ok ? 'Success' : 'Error',
         message: ok ? 'Connection successful!' : 'Connection failed',
-        backgroundColor: (ok ? Colors.green : Colors.red).withValues(alpha: 0.7),
+        backgroundColor: (ok ? Colors.green : Colors.red).withAlpha(178),
       );
     } finally {
       testingConnection.value = false;
@@ -201,7 +201,7 @@ class ConfigurationController extends GetxController {
       showSafeSnackbar(
         title: 'Error',
         message: 'Sync password cannot be empty',
-        backgroundColor: Colors.red.withValues(alpha: 0.7),
+        backgroundColor: Colors.red.withAlpha(178),
       );
       return;
     }
@@ -214,7 +214,7 @@ class ConfigurationController extends GetxController {
     showSafeSnackbar(
       title: 'Success',
       message: 'Sync password saved',
-      backgroundColor: Colors.green.withValues(alpha: 0.7),
+      backgroundColor: Colors.green.withAlpha(178),
     );
   }
 
@@ -227,7 +227,7 @@ class ConfigurationController extends GetxController {
     showSafeSnackbar(
       title: 'Info',
       message: 'Sync password removed',
-      backgroundColor: Colors.blue.withValues(alpha: 0.7),
+      backgroundColor: Colors.blue.withAlpha(178),
     );
   }
 
@@ -246,13 +246,13 @@ class ConfigurationController extends GetxController {
       showSafeSnackbar(
         title: 'Success',
         message: 'Password saved successfully',
-        backgroundColor: Colors.green.withValues(alpha: 0.7),
+        backgroundColor: Colors.green.withAlpha(178),
       );
     } else {
       showSafeSnackbar(
         title: 'Error',
         message: 'Passwords do not match',
-        backgroundColor: Colors.red.withValues(alpha: 0.7),
+        backgroundColor: Colors.red.withAlpha(178),
       );
     }
   }
@@ -919,7 +919,7 @@ class ConfigurationScreen extends StatelessWidget {
                         showSafeSnackbar(
                           title: 'Info',
                           message: 'FTP sync not yet implemented',
-                          backgroundColor: Colors.orange.withValues(alpha: 0.7),
+                          backgroundColor: Colors.orange.withAlpha(178),
                         );
                       },
                       style: ElevatedButton.styleFrom(
