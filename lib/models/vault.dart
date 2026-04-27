@@ -661,6 +661,14 @@ class Vault {
         await otpFile.delete();
       }
 
+      // Include workspaces in the backup if any exist
+      if (appStore.workspaceVault.workspaces.isNotEmpty) {
+        final wsFile = File('${directory.path}/Paranoid/workspaces.json.tmp');
+        await wsFile.writeAsString(appStore.workspaceVault.toJson());
+        await encoder.addFile(wsFile, 'workspaces.json');
+        await wsFile.delete();
+      }
+
       encoder.close();
 
       await file.delete();
@@ -805,6 +813,15 @@ class Vault {
         appStore.otpVault.fromJson(otpJSON);
       } catch (_) {
         // otp.json not present in older backups — ignore
+      }
+
+      // Restore workspaces if present in the backup (optional section)
+      try {
+        final wsFile = zip.firstWhere((file) => file.name == 'workspaces.json');
+        final wsJSON = utf8.decode(wsFile.content);
+        appStore.workspaceVault.fromJson(wsJSON);
+      } catch (_) {
+        // workspaces.json not present in older backups — ignore
       }
 
       // save the vault
