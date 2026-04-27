@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -59,7 +60,7 @@ class Vault {
       _entries.add(entry);
     }
 
-    saveVault();
+    requestSaveVault();
   }
 
   Future<bool> delEntry(VaultEntry entry) async {
@@ -70,7 +71,7 @@ class Vault {
       deletedAt: DateTime.now().millisecondsSinceEpoch,
     ));
 
-    saveVault();
+    requestSaveVault();
 
     return true;
   }
@@ -531,12 +532,26 @@ class Vault {
     return true;
   }
 
+  Timer? _saveDebounce;
+
+  /// Coalesces frequent save requests into a single debounced [saveVault] call
+  /// 500 ms after the last request. Use for fire-and-forget saves on rapid
+  /// edit bursts; use [saveVault] directly when you need to await completion.
+  void requestSaveVault({bool force = false, bool notifySync = true}) {
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 500), () {
+      saveVault(force: force, notifySync: notifySync);
+    });
+  }
+
   /// Saves the entire vault to disk.
   ///
   /// When [notifySync] is true (default), notifies the sync scheduler that
   /// local data has changed, triggering a debounced auto-push. Pass false
   /// when the save is triggered by the sync engine itself to avoid recursion.
   Future<void> saveVault({bool force = false, bool notifySync = true}) async {
+    _saveDebounce?.cancel();
+    _saveDebounce = null;
     createVaultDir();
     await _templateManager.save(force);
     await entriesSave(force);

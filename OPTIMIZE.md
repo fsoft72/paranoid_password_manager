@@ -59,7 +59,7 @@
 - [x] **Fix `HomeScreen` O(n²) `ListView.builder` itemBuilder** — each item iterates `for (final letter in letters)` and indexes into the grouped map; pre-flatten entries into a `[(sectionHeader | entry)]` list once per rebuild and index in O(1).
   - File(s): `lib/screens/home.dart` (lines 499–607)
 
-- [ ] **Debounce search and coalesce vault saves** — search fires on every keystroke with no debounce; `saveVault` writes and encrypts 6 files on every single entry change with no coalescing. Add a 300 ms search debounce and a save queue.
+- [x] **Debounce search and coalesce vault saves** — search fires on every keystroke with no debounce; `saveVault` writes and encrypts 6 files on every single entry change with no coalescing. Add a 300 ms search debounce and a save queue.
   - File(s): `lib/screens/home.dart` (lines 64–66), `lib/models/vault.dart` (lines 539–561)
 
 - [ ] **Unify clipboard auto-clear logic** — clipboard wipe is implemented twice with diverging code: `entry_view.dart` uses a cancellable `Timer`; `otp_list_screen.dart` uses a non-cancellable `Future.delayed`. Consolidate into a single cancellable helper.

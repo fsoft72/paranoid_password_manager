@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:liwe3/components/dialog.dart';
 import 'package:upgrader/upgrader.dart';
 import 'package:flutter/material.dart';
@@ -31,6 +33,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late final TextEditingController _searchController;
+  Timer? _searchDebounce;
 
   @override
   void initState() {
@@ -41,13 +44,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
     super.dispose();
   }
 
   void _onSearchChanged() {
-    appStore.searchQuery.value = _searchController.text;
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      appStore.searchQuery.value = _searchController.text;
+    });
   }
 
   Vault get vault => appStore.getVault();

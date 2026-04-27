@@ -12,7 +12,7 @@ class EntryEditController extends GetxController {
 
   void setIcon(String? iconName, [String? colorHex]) {
     vaultEntry.setIcon(iconName, colorHex);
-    appStore.getVault().saveVault();
+    appStore.getVault().requestSaveVault();
     update();
   }
 
