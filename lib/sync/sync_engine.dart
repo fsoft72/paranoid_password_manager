@@ -9,6 +9,8 @@ import '../models/form_template.dart';
 import '../models/tombstone.dart';
 import '../models/vault.dart';
 import '../models/vault_entry.dart';
+import '../models/workspace.dart';
+import '../models/workspace_vault.dart';
 import '../otp/otp_entry.dart';
 import '../utils.dart';
 import 'sync_backend.dart';
@@ -176,6 +178,27 @@ class SyncEngine {
       }
     }
 
+    // 7c. Merge workspaces (if remote has workspace data).
+    List<Workspace>? mergedWorkspaces;
+    if (remotePayload.encryptedWorkspaces != null && remotePayload.encryptedWorkspaces!.isNotEmpty) {
+      try {
+        final remoteWsJson = vault.dec3(remotePayload.encryptedWorkspaces!, syncKeyMaterial);
+        final remoteWorkspaces = _parseWorkspaces(remoteWsJson);
+        final localWorkspaces = List<Workspace>.from(appStore.workspaceVault.workspaces);
+        mergedWorkspaces = _mergeByTimestamp<Workspace>(
+          local: localWorkspaces,
+          remote: remoteWorkspaces,
+          idOf: (w) => w.id,
+          timestampOf: (w) => w.lastModified,
+          tombstoneType: TOMBSTONE_TYPE_WORKSPACE,
+          localTombstones: localTombstones,
+          remoteTombstones: remoteTombstones,
+        );
+      } catch (e) {
+        zprint('=== SyncEngine: workspace merge failed (non-fatal): $e');
+      }
+    }
+
     // 8. Apply merged data to local vault
     _applyMergedEntries(vault, mergedEntries);
     _applyMergedTemplates(vault, mergedTemplates);
@@ -184,6 +207,32 @@ class SyncEngine {
     // Apply merged OTP entries if available
     if (mergedOtpEntries != null) {
       appStore.otpVault.replaceAll(mergedOtpEntries);
+    }
+
+    if (mergedWorkspaces != null) {
+      appStore.workspaceVault.replaceAll(mergedWorkspaces);
+    }
+
+    // 8b. Tombstone replay for workspaces: strip orphaned IDs from entries.
+    final workspaceTombstones = mergedTombstones
+        .where((t) => t.type == TOMBSTONE_TYPE_WORKSPACE)
+        .map((t) => t.id)
+        .toSet();
+    if (workspaceTombstones.isNotEmpty) {
+      for (final id in workspaceTombstones) {
+        WorkspaceVault.stripWorkspaceFromEntries(
+          vault.entries.map((e) => e.workspaceIds),
+          id,
+        );
+        WorkspaceVault.stripWorkspaceFromEntries(
+          appStore.otpVault.entries.map((e) => e.workspaceIds),
+          id,
+        );
+      }
+      // Reset selection if the active workspace was deleted on another device.
+      if (workspaceTombstones.contains(appStore.currentWorkspaceId.value)) {
+        await appStore.setCurrentWorkspaceId('');
+      }
     }
 
     // 9. Save locally (this bumps the manifest) — skip scheduler notification
@@ -330,6 +379,13 @@ class SyncEngine {
     return list.map((e) => OtpEntry.fromJson(e as Map<String, dynamic>)).toList();
   }
 
+  /// Parses workspaces from a JSON string using [WorkspaceVault]'s format.
+  List<Workspace> _parseWorkspaces(String json) {
+    final map = jsonDecode(json) as Map<String, dynamic>;
+    final list = map['workspaces'] as List<dynamic>? ?? [];
+    return list.map((e) => Workspace.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
   /// Returns whichever item has the higher timestamp, or null if both are null.
   T? _newest<T>(T? a, T? b, int Function(T) timestampOf) {
     if (a == null) return b;
@@ -406,12 +462,20 @@ class SyncEngine {
       encOtp = vault.enc3(otpJson, syncKeyMaterial);
     }
 
+    // Encrypt workspaces if any exist
+    String? encWorkspaces;
+    if (appStore.workspaceVault.workspaces.isNotEmpty) {
+      final wsJson = appStore.workspaceVault.toJson();
+      encWorkspaces = vault.enc3(wsJson, syncKeyMaterial);
+    }
+
     final payload = SyncPayload(
       encryptedVault: encVault,
       templatesJson: templatesJson,
       tombstonesJson: tombstonesJson,
       manifest: vault.syncManifest,
       encryptedOtp: encOtp,
+      encryptedWorkspaces: encWorkspaces,
     );
 
     await _backend!.uploadData(payload);

@@ -23,6 +23,7 @@ const _VAULT_FILE = 'vault.enc';
 const _TEMPLATES_FILE = 'templates.json';
 const _TOMBSTONES_FILE = 'tombstones.json';
 const _OTP_FILE = 'otp.enc';
+const _WORKSPACES_FILE = 'workspaces.enc';
 
 /// Secure storage key for persisted desktop OAuth credentials.
 const _CREDENTIALS_STORAGE_KEY = 'google_drive_credentials';
@@ -147,12 +148,14 @@ class GoogleDriveBackend implements SyncBackend {
       _findFile(_TEMPLATES_FILE),
       _findFile(_TOMBSTONES_FILE),
       _findFile(_OTP_FILE),
+      _findFile(_WORKSPACES_FILE),
     ]);
     final manifestId = fileIds[0];
     final vaultId = fileIds[1];
     final templatesId = fileIds[2];
     final tombstonesId = fileIds[3];
     final otpId = fileIds[4];
+    final workspacesId = fileIds[5];
 
     if (manifestId == null) {
       throw Exception('No remote data found');
@@ -167,12 +170,14 @@ class GoogleDriveBackend implements SyncBackend {
       _downloadFileContent(templatesId),
       tombstonesId != null ? _downloadFileContent(tombstonesId) : Future.value('{"tombstones":[]}'),
       otpId != null ? _downloadFileContent(otpId) : Future.value(''),
+      workspacesId != null ? _downloadFileContent(workspacesId) : Future.value(''),
     ]);
     final manifest = SyncManifest.fromJsonString(downloads[0]);
     final encryptedVault = downloads[1];
     final templatesJson = downloads[2];
     final tombstonesJson = downloads[3];
     final encryptedOtp = downloads[4].isNotEmpty ? downloads[4] : null;
+    final encryptedWorkspaces = downloads[5].isNotEmpty ? downloads[5] : null;
 
     return SyncPayload(
       encryptedVault: encryptedVault,
@@ -180,6 +185,7 @@ class GoogleDriveBackend implements SyncBackend {
       tombstonesJson: tombstonesJson,
       manifest: manifest,
       encryptedOtp: encryptedOtp,
+      encryptedWorkspaces: encryptedWorkspaces,
     );
   }
 
@@ -194,6 +200,8 @@ class GoogleDriveBackend implements SyncBackend {
       _uploadFile(_TEMPLATES_FILE, payload.templatesJson),
       _uploadFile(_TOMBSTONES_FILE, payload.tombstonesJson),
       if (payload.encryptedOtp != null) _uploadFile(_OTP_FILE, payload.encryptedOtp!),
+      if (payload.encryptedWorkspaces != null)
+        _uploadFile(_WORKSPACES_FILE, payload.encryptedWorkspaces!),
     ]);
     await _uploadFile(_MANIFEST_FILE, payload.manifest.toJsonString());
 

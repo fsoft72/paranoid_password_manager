@@ -18,6 +18,10 @@ class SyncPayload {
   /// Null for backward compatibility with older clients that don't have OTP.
   final String? encryptedOtp;
 
+  /// The triple-encrypted workspaces (contents of workspaces.enc).
+  /// Null for backward compatibility with clients without workspaces.
+  final String? encryptedWorkspaces;
+
   /// Creates a new SyncPayload.
   const SyncPayload({
     required this.encryptedVault,
@@ -25,6 +29,7 @@ class SyncPayload {
     required this.tombstonesJson,
     required this.manifest,
     this.encryptedOtp,
+    this.encryptedWorkspaces,
   });
 }
 
