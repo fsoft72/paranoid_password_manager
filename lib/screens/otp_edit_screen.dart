@@ -35,6 +35,7 @@ class _OtpEditScreenState extends State<OtpEditScreen> {
   late int _period;
   String? _icon;
   String? _iconColor;
+  late List<String> _workspaceIds;
   bool _secretVisible = false;
   Timer? _timer;
 
@@ -52,6 +53,14 @@ class _OtpEditScreenState extends State<OtpEditScreen> {
     _period = e?.period ?? 30;
     _icon = e?.icon;
     _iconColor = e?.iconColor;
+
+    if (e != null) {
+      _workspaceIds = List<String>.from(e.workspaceIds);
+    } else {
+      _workspaceIds = [];
+      final wsId = appStore.currentWorkspaceId.value;
+      if (wsId.isNotEmpty) _workspaceIds.add(wsId);
+    }
 
     // Tick every second so the live preview countdown updates in real time.
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -108,6 +117,7 @@ class _OtpEditScreenState extends State<OtpEditScreen> {
     entry.period = _period;
     entry.icon = _icon;
     entry.iconColor = _iconColor;
+    entry.workspaceIds.assignAll(_workspaceIds);
 
     appStore.otpVault.addEntry(entry);
     Get.back();
@@ -336,6 +346,9 @@ class _OtpEditScreenState extends State<OtpEditScreen> {
                   ),
                   const SizedBox(height: 32),
 
+                  _buildWorkspaceSection(context),
+                  const SizedBox(height: 16),
+
                   // Save button
                   ElevatedButton.icon(
                     onPressed: _save,
@@ -413,6 +426,52 @@ class _OtpEditScreenState extends State<OtpEditScreen> {
             onChanged: onChanged,
           ),
         ),
+      ],
+    );
+  }
+
+  /// Renders the "Workspaces" section for OTP entries.
+  ///
+  /// One CheckboxListTile per existing workspace; toggling adds/removes the
+  /// workspace ID on the in-progress edit. Hidden when no workspaces exist.
+  Widget _buildWorkspaceSection(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final workspaces = appStore.workspaceVault.workspaces;
+    if (workspaces.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8.0),
+          child: Text(
+            'Workspaces',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: colorScheme.primary.withAlpha(200),
+            ),
+          ),
+        ),
+        ...workspaces.map((w) {
+          final isChecked = _workspaceIds.contains(w.id);
+          return CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            dense: true,
+            title: Obx(() => Text(w.name.value)),
+            value: isChecked,
+            onChanged: (v) {
+              setState(() {
+                if (v == true) {
+                  if (!_workspaceIds.contains(w.id)) _workspaceIds.add(w.id);
+                } else {
+                  _workspaceIds.remove(w.id);
+                }
+              });
+            },
+          );
+        }),
       ],
     );
   }
