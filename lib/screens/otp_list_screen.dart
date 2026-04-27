@@ -296,9 +296,6 @@ class _OtpListScreenState extends State<OtpListScreen> {
           children: [
             const SyncStatusBanner(),
             Expanded(child: Obx(() {
-          // Touch _epochSecond so the whole list rebuilds every second
-          _epochSecond.value;
-
           final entries = _filteredEntries;
 
           if (entries.isEmpty) {
@@ -328,91 +325,12 @@ class _OtpListScreenState extends State<OtpListScreen> {
             itemCount: entries.length,
             itemBuilder: (context, index) {
               final entry = entries[index];
-              final code = generateTotp(entry);
-              final remaining = secondsRemaining(entry.period);
-
-              return Dismissible(
-                key: Key(entry.id),
-                direction: DismissDirection.endToStart,
-                confirmDismiss: (_) async {
-                  _deleteEntry(entry);
-                  return false;
-                },
-                background: Container(
-                  alignment: Alignment.centerRight,
-                  padding: const EdgeInsets.only(right: 20),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Colors.red.withAlpha(0), Colors.red.withAlpha(200)],
-                    ),
-                  ),
-                  child: const Icon(Icons.delete, color: Colors.white),
-                ),
-                child: InkWell(
-                  onTap: () => _copyCode(entry),
-                  onLongPress: () => _showEntryMenu(entry),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(color: colorScheme.primary.withAlpha(15), width: 0.5),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        // Icon
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: colorFromHex(entry.iconColor) ?? colorScheme.primary.withAlpha(60),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Center(
-                            child: entry.icon != null && entry.icon!.isNotEmpty
-                                ? AppIcons.getColoredIcon(entry.icon, 'FFFFFF', 24)
-                                : const Icon(Icons.security, size: 24, color: Colors.white),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        // Service name + username
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                entry.serviceName,
-                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-                              ),
-                              if (entry.username.isNotEmpty)
-                                Text(
-                                  entry.username,
-                                  style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-                                ),
-                            ],
-                          ),
-                        ),
-                        // TOTP code
-                        Text(
-                          code,
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'monospace',
-                            letterSpacing: 2,
-                            color: remaining <= 5 ? Colors.red : Colors.white,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        // Countdown
-                        TotpCountdown(
-                          secondsRemaining: remaining,
-                          period: entry.period,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              return _OtpRow(
+                entry: entry,
+                epochSecond: _epochSecond,
+                onTap: () => _copyCode(entry),
+                onLongPress: () => _showEntryMenu(entry),
+                onDelete: () => _deleteEntry(entry),
               );
             },
           );
@@ -442,7 +360,6 @@ class _OtpListScreenState extends State<OtpListScreen> {
     );
   }
 
-  /// Shows a popup menu for an entry (long-press).
   void _showEntryMenu(OtpEntry entry) {
     showModalBottomSheet(
       context: context,
@@ -479,6 +396,116 @@ class _OtpListScreenState extends State<OtpListScreen> {
               },
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OtpRow extends StatelessWidget {
+  final OtpEntry entry;
+  final RxInt epochSecond;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final VoidCallback onDelete;
+
+  const _OtpRow({
+    required this.entry,
+    required this.epochSecond,
+    required this.onTap,
+    required this.onLongPress,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Dismissible(
+      key: Key(entry.id),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) async {
+        onDelete();
+        return false;
+      },
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Colors.red.withAlpha(0), Colors.red.withAlpha(200)],
+          ),
+        ),
+        child: const Icon(Icons.delete, color: Colors.white),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: colorScheme.primary.withAlpha(15), width: 0.5),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: colorFromHex(entry.iconColor) ?? colorScheme.primary.withAlpha(60),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Center(
+                  child: entry.icon != null && entry.icon!.isNotEmpty
+                      ? AppIcons.getColoredIcon(entry.icon, 'FFFFFF', 24)
+                      : const Icon(Icons.security, size: 24, color: Colors.white),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      entry.serviceName,
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                    ),
+                    if (entry.username.isNotEmpty)
+                      Text(
+                        entry.username,
+                        style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+                      ),
+                  ],
+                ),
+              ),
+              Obx(() {
+                epochSecond.value;
+                final code = generateTotp(entry);
+                final remaining = secondsRemaining(entry.period);
+                return Row(
+                  children: [
+                    Text(
+                      code,
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: 'monospace',
+                        letterSpacing: 2,
+                        color: remaining <= 5 ? Colors.red : Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    TotpCountdown(
+                      secondsRemaining: remaining,
+                      period: entry.period,
+                    ),
+                  ],
+                );
+              }),
+            ],
+          ),
         ),
       ),
     );
