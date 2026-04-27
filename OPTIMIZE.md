@@ -65,7 +65,7 @@
 - [x] **Unify clipboard auto-clear logic** — clipboard wipe is implemented twice with diverging code: `entry_view.dart` uses a cancellable `Timer`; `otp_list_screen.dart` uses a non-cancellable `Future.delayed`. Consolidate into a single cancellable helper.
   - File(s): `lib/screens/entry_view.dart` (lines 25–50), `lib/screens/otp_list_screen.dart` (lines 71–84)
 
-- [ ] **Fix `templates` getter creating new `RxList` on every call** — `_templates.values.toList().obs` in `TemplateManager.templates` returns a fresh non-broadcast `RxList` on every access, breaking reactivity and leaking workers.
+- [x] **Fix `templates` getter creating new `RxList` on every call** — `_templates.values.toList().obs` in `TemplateManager.templates` returns a fresh non-broadcast `RxList` on every access, breaking reactivity and leaking workers.
   - File(s): `lib/models/template_manager.dart` (line 21)
 
 - [ ] **Extract `_writeEncryptedFile` / `_readEncryptedFile` helpers** — the triple-encrypt-to-tmp-then-rename pattern is copy-pasted across `Vault`, `OtpVault`, and `WorkspaceVault` save/load methods; consolidate into a shared utility.

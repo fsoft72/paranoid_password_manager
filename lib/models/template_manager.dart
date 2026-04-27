@@ -12,13 +12,21 @@ import '../utils.dart';
 ///
 /// It is also responsible for saving and loading the templates from the disk in encrypted form and for decrypting them.
 class TemplateManager {
-  final RxMap<String, FormTemplate> _templates = <String, FormTemplate>{}.obs;
+  final Map<String, FormTemplate> _templates = <String, FormTemplate>{};
+  final RxList<FormTemplate> _templatesList = <FormTemplate>[].obs;
   bool isDirty = false;
 
   TemplateManager();
 
-  // return the list of all the FormTempbjects
-  RxList<FormTemplate> get templates => _templates.values.toList().obs;
+  /// Stable reactive list of templates. Mutations go through the manager,
+  /// which keeps this list in sync with the underlying map.
+  RxList<FormTemplate> get templates => _templatesList;
+
+  void _syncList() {
+    _templatesList
+      ..clear()
+      ..addAll(_templates.values);
+  }
 
   FormTemplate addNewTemplate(String name, String? id) {
     final FormTemplate template = FormTemplate();
@@ -41,8 +49,7 @@ class TemplateManager {
     template.lastModified = DateTime.now().millisecondsSinceEpoch;
     _templates[template.id] = template;
 
-    // force update of the list
-    templates.refresh();
+    _syncList();
     isDirty = true;
     return template;
   }
@@ -59,8 +66,7 @@ class TemplateManager {
     }
 
     _templates[newTemplate.id] = newTemplate;
-    // force update of the list
-    templates.refresh();
+    _syncList();
     isDirty = true;
 
     return newTemplate;
@@ -69,8 +75,7 @@ class TemplateManager {
   // remove a FormTemplate from the _templates map
   void removeTemplate(FormTemplate template) {
     _templates.remove(template.id);
-    // force update of the list
-    templates.refresh();
+    _syncList();
     isDirty = true;
   }
 
@@ -81,7 +86,7 @@ class TemplateManager {
     for (final tpl in merged) {
       _templates[tpl.id] = tpl;
     }
-    templates.refresh();
+    _syncList();
     isDirty = true;
   }
 
@@ -115,6 +120,7 @@ class TemplateManager {
       _templates[template.id] = template;
     }
 
+    _syncList();
     isDirty = true;
   }
 
