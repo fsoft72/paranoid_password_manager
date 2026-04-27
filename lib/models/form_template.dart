@@ -60,10 +60,13 @@ class FormTemplate {
     return _fields.firstWhere((element) => element.id == id);
   }
 
-  // return the FieldDescription object with the given name
+  // return the FieldDescription object with the given name, or null if not found
   FieldDescription? getByName(String name) {
     name = name.toLowerCase();
-    return _fields.firstWhere((element) => element.name == name);
+    for (final field in _fields) {
+      if (field.name == name) return field;
+    }
+    return null;
   }
 
   // return the FieldDescription object with the given index

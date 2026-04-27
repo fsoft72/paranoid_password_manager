@@ -357,11 +357,21 @@ class GoogleDriveBackend implements SyncBackend {
     }
   }
 
+  /// Escapes a string for safe inclusion in a Drive API query value.
+  ///
+  /// Drive's query language uses single quotes to delimit string literals,
+  /// so any literal `\` or `'` inside the value must be backslash-escaped to
+  /// avoid breaking the query (or worse, altering its semantics).
+  String _escapeQueryValue(String value) {
+    return value.replaceAll(r'\', r'\\').replaceAll("'", r"\'");
+  }
+
   /// Finds or creates the app folder in Google Drive.
   Future<void> _ensureFolder() async {
     if (_folderId != null) return;
 
-    final query = "name = '$_remoteFolderName' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+    final escapedName = _escapeQueryValue(_remoteFolderName);
+    final query = "name = '$escapedName' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
     final result = await _driveApi!.files.list(q: query, spaces: 'drive');
 
     if (result.files != null && result.files!.isNotEmpty) {
@@ -380,7 +390,9 @@ class GoogleDriveBackend implements SyncBackend {
 
   /// Finds a file by name in the app folder. Returns its ID or null.
   Future<String?> _findFile(String fileName) async {
-    final query = "name = '$fileName' and '$_folderId' in parents and trashed = false";
+    final escapedName = _escapeQueryValue(fileName);
+    final escapedFolderId = _escapeQueryValue(_folderId!);
+    final query = "name = '$escapedName' and '$escapedFolderId' in parents and trashed = false";
     final result = await _driveApi!.files.list(q: query, spaces: 'drive');
 
     if (result.files != null && result.files!.isNotEmpty) {

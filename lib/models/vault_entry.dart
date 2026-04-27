@@ -27,8 +27,14 @@ class VaultEntry {
   }
 
   /// Returns the [FormTemplate] for this entry, resolving from [appStore] lazily.
+  ///
+  /// If the referenced template no longer exists (e.g. it was deleted on
+  /// another device and synced down), returns an empty placeholder so the
+  /// entry can still render its title/values without crashing the app.
   FormTemplate get form {
-    _form ??= appStore.getVault().getTemplate(idTemplate)!;
+    if (_form != null) return _form!;
+    _form = appStore.getVault().getTemplate(idTemplate) ??
+        FormTemplate(templateName: 'Missing template');
     return _form!;
   }
 

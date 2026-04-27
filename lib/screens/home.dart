@@ -539,7 +539,7 @@ class HomeScreen extends StatelessWidget {
                       final entry = itemsInSection[itemIndex];
 
                       return Dismissible(
-                        key: Key(entry.title),
+                        key: Key(entry.id),
                         direction: DismissDirection.endToStart,
                         confirmDismiss: (direction) async {
                           bool confirm = (await confirmDialog(
