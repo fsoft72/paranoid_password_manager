@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../components/gradient_background.dart';
 import '../components/sync_status_banner.dart';
+import '../components/vault_search_bar.dart';
 import '../config/app_colors.dart';
 import '../config/store.dart';
 import '../config/version.dart';
@@ -83,57 +84,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<FormTemplate> get templates => vault.templates;
 
-  Widget _searchBar() {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 600),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: colorScheme.primary.withAlpha(20),
-              blurRadius: 12,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Obx(() => TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Search passwords...',
-                hintStyle: TextStyle(
-                  color: Colors.grey[600],
-                  fontSize: 15,
-                ),
-                prefixIcon: Icon(Icons.search, color: colorScheme.primary.withAlpha(180)),
-                suffixIcon: searchQuery.value.isNotEmpty
-                    ? IconButton(
-                        icon: Icon(Icons.clear, size: 20, color: Colors.grey[500]),
-                        onPressed: () {
-                          _searchController.clear();
-                          searchQuery.value = '';
-                        },
-                      )
-                    : null,
-                filled: true,
-                fillColor: AppColors.INPUT_FILL_BLUE,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: colorScheme.primary.withAlpha(100), width: 1.5),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              ),
-            )),
-      ),
-    );
-  }
+  Widget _searchBar() => VaultSearchBar(
+        controller: _searchController,
+        query: searchQuery,
+        hintText: 'Search passwords...',
+      );
 
   Widget _bottom() {
     final colorScheme = Theme.of(Get.context!).colorScheme;

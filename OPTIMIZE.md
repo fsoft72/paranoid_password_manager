@@ -50,7 +50,7 @@
 - [x] **Extract `GradientBackground` widget** — an identical 8-line `Container(decoration: BoxDecoration(gradient: LinearGradient(...)))` block is copy-pasted into ~14 screens; extract once to a shared widget and remove ~400 LOC of duplication.
   - File(s): `lib/screens/home.dart`, `lib/screens/entry_view.dart`, `lib/screens/entry_edit.dart`, `lib/screens/otp_list_screen.dart`, `lib/screens/otp_edit_screen.dart`, and 9 others
 
-- [ ] **Extract `VaultSearchBar` widget** — search bar widget is duplicated nearly identically between `HomeScreen` and `OtpListScreen`; extract to a reusable `VaultSearchBar` component.
+- [x] **Extract `VaultSearchBar` widget** — search bar widget is duplicated nearly identically between `HomeScreen` and `OtpListScreen`; extract to a reusable `VaultSearchBar` component.
   - File(s): `lib/screens/home.dart` (lines 62–116), `lib/screens/otp_list_screen.dart` (lines 108–155)
 
 - [ ] **Cache `AppIcons.getIconCategories()` result** — the category map is rebuilt from scratch on every icon dialog open; the source is static and should be computed once (lazy static or top-level `late final`).

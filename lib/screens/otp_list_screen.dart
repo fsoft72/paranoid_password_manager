@@ -8,6 +8,7 @@ import 'package:liwe3/components/dialog.dart';
 import '../components/gradient_background.dart';
 import '../components/sync_status_banner.dart';
 import '../components/totp_countdown.dart';
+import '../components/vault_search_bar.dart';
 import '../config/app_colors.dart';
 import '../config/env.dart';
 import '../config/store.dart';
@@ -106,54 +107,11 @@ class _OtpListScreenState extends State<OtpListScreen> {
     }
   }
 
-  Widget _searchBar() {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 600),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: colorScheme.primary.withAlpha(20),
-              blurRadius: 12,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Obx(() => TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Search tokens...',
-                hintStyle: TextStyle(color: Colors.grey[600], fontSize: 15),
-                prefixIcon: Icon(Icons.search, color: colorScheme.primary.withAlpha(180)),
-                suffixIcon: _searchQuery.value.isNotEmpty
-                    ? IconButton(
-                        icon: Icon(Icons.clear, size: 20, color: Colors.grey[500]),
-                        onPressed: () {
-                          _searchController.clear();
-                          _searchQuery.value = '';
-                        },
-                      )
-                    : null,
-                filled: true,
-                fillColor: AppColors.INPUT_FILL_BLUE,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: colorScheme.primary.withAlpha(100), width: 1.5),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              ),
-            )),
-      ),
-    );
-  }
+  Widget _searchBar() => VaultSearchBar(
+        controller: _searchController,
+        query: _searchQuery,
+        hintText: 'Search tokens...',
+      );
 
   Widget _menu() {
     return PopupMenuButton(
