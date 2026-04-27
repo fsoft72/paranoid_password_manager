@@ -88,7 +88,7 @@
 - [x] **Remove unused dependencies** — `rsa_encrypt` appears in `pubspec.yaml` but has no imports in any Dart file; `flutter_fgbg` and `web` also appear unused. Remove to reduce build size and attack surface.
   - File(s): `pubspec.yaml`
 
-- [ ] **Bump `flutter_lints` to ^4.0.0** — the project uses `flutter_lints: ^2.0.0`; Flutter 3.16+ ships v4. Upgrading surfaces new lint warnings that flag several of the issues above at compile time.
+- [x] **Bump `flutter_lints` to ^4.0.0** — the project uses `flutter_lints: ^2.0.0`; Flutter 3.16+ ships v4. Upgrading surfaces new lint warnings that flag several of the issues above at compile time.
   - File(s): `pubspec.yaml`
 
 - [ ] **Replace `SyncEngine._mergeByTimestamp` linear tombstone scan** — `firstWhere` over the tombstones list is called per entry during merge, making it O(n × t); build a `Map<String, Tombstone>` keyed by `'$type:$id'` once per merge call.
