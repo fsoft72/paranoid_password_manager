@@ -19,21 +19,24 @@ class AppIcons {
     'productivity': 'Productivity',
   };
 
-  static Map<String, List<String>> getIconCategories() {
-    Map<String, List<String>> categories = {};
+  static Map<String, List<String>>? _cachedCategories;
 
-    // Initialize categories with empty lists
+  static Map<String, List<String>> getIconCategories() {
+    if (_cachedCategories != null) return _cachedCategories!;
+
+    final Map<String, List<String>> categories = {};
+
     for (var entry in iconCategoriesNames.entries) {
       categories[entry.value] = [];
     }
 
-    // Populate categories from iconMap
     for (var entry in iconMap.entries) {
       String categoryKey = entry.value.category;
       String categoryName = iconCategoriesNames[categoryKey] ?? categoryKey;
       categories[categoryName]?.add(entry.key);
     }
 
+    _cachedCategories = categories;
     return categories;
   }
 
