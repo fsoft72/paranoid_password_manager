@@ -9,6 +9,7 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 import 'package:liwe3/utils/debug.dart';
 
 import '../components/biometric_enable.dart';
+import '../components/gradient_background.dart';
 import '../config/env.dart' show IS_DESKTOP, ENV_GOOGLE_CLIENT_ID, ENV_GOOGLE_CLIENT_SECRET;
 import '../sync/google_drive_backend.dart';
 import '../utils.dart' show hashSyncPassword;
@@ -499,15 +500,7 @@ class ConfigurationScreen extends StatelessWidget {
 
   /// Builds the Security tab content with settings and master password cards.
   Widget _securityTab(ConfigurationController controller, ColorScheme colorScheme) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
-          stops: [0.0, 0.3],
-        ),
-      ),
+    return GradientBackground(
       child: ListView(
         padding: const EdgeInsets.all(16.0),
         children: [
@@ -950,15 +943,7 @@ class ConfigurationScreen extends StatelessWidget {
 
   /// Builds the Sync tab content with Sync Password, Google Drive and FTP cards.
   Widget _syncTab(ConfigurationController controller, ColorScheme colorScheme) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
-          stops: [0.0, 0.3],
-        ),
-      ),
+    return GradientBackground(
       child: ListView(
         padding: const EdgeInsets.all(16.0),
         children: [
@@ -1078,15 +1063,7 @@ class ConfigurationScreen extends StatelessWidget {
 
   /// Builds the Misc tab content.
   Widget _miscTab() {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
-          stops: [0.0, 0.3],
-        ),
-      ),
+    return GradientBackground(
       child: ListView(
         padding: const EdgeInsets.all(16.0),
         children: [

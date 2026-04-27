@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/components/dialog.dart';
 
+import '../components/gradient_background.dart';
 import '../components/sync_status_banner.dart';
 import '../components/totp_countdown.dart';
 import '../config/app_colors.dart';
@@ -283,15 +284,7 @@ class _OtpListScreenState extends State<OtpListScreen> {
         surfaceTintColor: Colors.transparent,
         automaticallyImplyLeading: false,
       ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
-            stops: [0.0, 0.3],
-          ),
-        ),
+      body: GradientBackground(
         child: Column(
           children: [
             const SyncStatusBanner(),

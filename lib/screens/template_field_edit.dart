@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/components/gradient_background.dart';
 import 'package:paranoid_password_manager/components/text_edit.dart';
 import 'package:paranoid_password_manager/config/app_colors.dart';
 
@@ -52,15 +53,7 @@ class TemplateFieldEditScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
-            stops: [0.0, 0.3],
-          ),
-        ),
+      body: GradientBackground(
         child: Padding(
           padding: const EdgeInsets.all(16.0),
           child: Column(

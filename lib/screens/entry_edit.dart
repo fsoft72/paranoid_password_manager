@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart'; // Added for file selection
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/components/tag_input.dart';
+import '../components/gradient_background.dart';
 import '../components/icon_dialog.dart';
 import '../config/app_colors.dart';
 import '../icons.dart';
@@ -92,15 +93,7 @@ class EntryEditScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
-            stops: [0.0, 0.3],
-          ),
-        ),
+      body: GradientBackground(
         child: Column(
           children: [
             Expanded(

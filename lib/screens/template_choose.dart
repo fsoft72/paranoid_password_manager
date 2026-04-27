@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../components/gradient_background.dart';
 import '../config/app_colors.dart';
 import '../config/store.dart';
 import '../icons.dart';
@@ -43,15 +44,7 @@ class TemplateChooseScreen extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
         title: const Text('Select Template'),
       ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
-            stops: [0.0, 0.3],
-          ),
-        ),
+      body: GradientBackground(
         child: ListView(
           children: [
             if (preferredTemplates.isNotEmpty) ...[

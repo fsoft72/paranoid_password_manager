@@ -3,6 +3,7 @@ import 'package:upgrader/upgrader.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../components/gradient_background.dart';
 import '../components/sync_status_banner.dart';
 import '../config/app_colors.dart';
 import '../config/store.dart';
@@ -485,18 +486,7 @@ class _HomeScreenState extends State<HomeScreen> {
           elevation: 0,
           surfaceTintColor: Colors.transparent,
         ),
-        body: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                AppColors.NAVY_DARK,
-                AppColors.DEEP_DARK,
-              ],
-              stops: [0.0, 0.3],
-            ),
-          ),
+        body: GradientBackground(
           child: Column(
             children: [
               const SyncStatusBanner(),

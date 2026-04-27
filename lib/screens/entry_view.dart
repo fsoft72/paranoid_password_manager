@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/components/dialog.dart';
 import 'package:liwe3/utils/debug.dart';
+import 'package:paranoid_password_manager/components/gradient_background.dart';
 import 'package:paranoid_password_manager/config/app_colors.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 import 'package:paranoid_password_manager/config/template_field_types.dart';
@@ -267,15 +268,7 @@ class EntryViewScreen extends StatelessWidget {
           _menu(),
         ],
       ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
-            stops: [0.0, 0.3],
-          ),
-        ),
+      body: GradientBackground(
         child: Column(
           children: [
             // Header with icon and subtitle

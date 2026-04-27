@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/app_colors.dart';
 import 'package:paranoid_password_manager/config/env.dart';
+import '../components/gradient_background.dart';
 import '../components/text_edit.dart';
 import '../components/icon_dialog.dart';
 import '../config/store.dart';
@@ -264,15 +265,7 @@ class TemplateEditScreen extends StatelessWidget {
             ),
           ],
         ),
-        body: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
-              stops: [0.0, 0.3],
-            ),
-          ),
+        body: GradientBackground(
           child: Column(
             children: [
               _iconSelector(context),

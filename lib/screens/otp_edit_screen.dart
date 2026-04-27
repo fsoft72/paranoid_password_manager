@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../components/gradient_background.dart';
 import '../components/icon_dialog.dart';
 import '../config/app_colors.dart';
 import '../config/store.dart';
@@ -208,15 +209,7 @@ class _OtpEditScreenState extends State<OtpEditScreen> {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
       ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
-            stops: [0.0, 0.3],
-          ),
-        ),
+      body: GradientBackground(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Center(

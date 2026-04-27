@@ -1,6 +1,7 @@
 // ignore_for_file: no_leading_underscores_for_local_identifiers
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/components/gradient_background.dart';
 import 'package:paranoid_password_manager/config/app_colors.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 
@@ -54,15 +55,7 @@ class ExportDataScreen extends StatelessWidget {
           surfaceTintColor: Colors.transparent,
           title: const Text('Export Data'),
         ),
-        body: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
-              stops: [0.0, 0.3],
-            ),
-          ),
+        body: GradientBackground(
           child: Padding(
             padding: const EdgeInsets.all(16.0),
             child: Column(

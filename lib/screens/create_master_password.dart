@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:paranoid_password_manager/components/biometric_enable.dart';
+import 'package:paranoid_password_manager/components/gradient_background.dart';
 import 'package:paranoid_password_manager/config/app_colors.dart';
 import '../config/env.dart';
 import '../config/store.dart';
@@ -74,15 +75,8 @@ class CreateMasterPassword extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.DEEP_DARK,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.NAVY_DARK, AppColors.DEEP_DARK],
-            stops: [0.0, 0.4],
-          ),
-        ),
+      body: GradientBackground(
+        stops: const [0.0, 0.4],
         child: SafeArea(
           child: SingleChildScrollView(
             child: Padding(
