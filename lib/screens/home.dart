@@ -19,6 +19,7 @@ import 'export_data_screen.dart';
 import 'otp_list_screen.dart';
 import 'template_choose.dart';
 import 'template_manager.dart';
+import 'workspace_selection.dart';
 import '../icons.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -26,19 +27,17 @@ class HomeScreen extends StatelessWidget {
 
   Vault get vault => appStore.getVault();
   RxString get searchQuery => appStore.searchQuery;
-  // RxList<VaultEntry> get entries {
   List<VaultEntry> get entries {
-    // Create a VaultEntry list
-    List<VaultEntry> entr = [];
+    List<VaultEntry> entr = searchQuery.value == ''
+        ? [...vault.entries]
+        : [...vault.search(searchQuery.value)];
 
-    if (searchQuery.value == '') {
-      entr = [...vault.entries];
-    } else {
-      entr = [...vault.search(searchQuery.value)];
+    final wsId = appStore.currentWorkspaceId.value;
+    if (wsId.isNotEmpty) {
+      entr = entr.where((e) => e.workspaceIds.contains(wsId)).toList();
     }
 
     entr.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-
     return entr;
   }
 
@@ -427,8 +426,34 @@ class HomeScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: AppColors.DEEP_DARK,
         appBar: AppBar(
-          title: _searchBar(),
+          title: Obx(() {
+            final wsId = appStore.currentWorkspaceId.value;
+            if (wsId.isEmpty) return _searchBar();
+            final ws = appStore.workspaceVault.byId(wsId);
+            if (ws == null) return _searchBar();
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 4.0),
+                  child: Text(
+                    ws.name.value,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                  ),
+                ),
+                _searchBar(),
+              ],
+            );
+          }),
           actions: [
+            Obx(() {
+              final active = appStore.currentWorkspaceId.value.isNotEmpty;
+              return IconButton(
+                icon: Icon(active ? Icons.folder : Icons.folder_outlined),
+                tooltip: 'Workspaces',
+                onPressed: () => Get.to(() => const WorkspaceSelectionScreen()),
+              );
+            }),
             _menu(),
           ],
           centerTitle: true,
@@ -455,6 +480,20 @@ class HomeScreen extends StatelessWidget {
             () {
               final grouped = groupedEntries;
               final letters = grouped.keys.toList()..sort();
+
+              if (letters.isEmpty &&
+                  appStore.currentWorkspaceId.value.isNotEmpty &&
+                  searchQuery.value.isEmpty) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Text(
+                      'No entries in this workspace yet.',
+                      style: TextStyle(color: Colors.grey[500]),
+                    ),
+                  ),
+                );
+              }
 
               return ListView.builder(
                 itemCount: letters.fold<int>(
