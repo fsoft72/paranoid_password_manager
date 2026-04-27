@@ -13,7 +13,9 @@ import 'package:local_auth/local_auth.dart';
 import 'package:no_screenshot/no_screenshot.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
+import '../models/tombstone.dart';
 import '../models/vault.dart';
+import '../models/workspace_vault.dart';
 import '../otp/otp_vault.dart';
 import '../screens/master_password_screen.dart';
 import '../sync/sync_engine.dart';
@@ -54,6 +56,7 @@ const SETTING_ALLOW_SCREENSHOTS = "allowScreenshots";
 const SETTING_FAST_UNLOCK_ENABLED = "fastUnlockEnabled";
 const SETTING_FAST_UNLOCK_WRAP_KEY = "fastUnlockWrapKey";
 const SETTING_FAST_UNLOCK_BLOB = "fastUnlockBlob";
+const SETTING_CURRENT_WORKSPACE_ID = "currentWorkspaceId";
 
 class AppStore extends GetxController {
   // Define your global state variables here
@@ -141,6 +144,15 @@ class AppStore extends GetxController {
   /// The global OTP vault instance.
   final OtpVault otpVault = OtpVault();
 
+  /// The global workspace vault instance.
+  final WorkspaceVault workspaceVault = WorkspaceVault();
+
+  /// Reactive ID of the currently-selected workspace.
+  ///
+  /// Empty string means "All" (no filter). Persisted locally per-device
+  /// via [secureStorage]; not synced.
+  RxString currentWorkspaceId = ''.obs;
+
   /// The global sync engine instance.
   final SyncEngine syncEngine = SyncEngine();
 
@@ -224,6 +236,9 @@ class AppStore extends GetxController {
     if (syncEnabled.value && syncBackendType.value.isNotEmpty) {
       await _initSyncBackend();
     }
+
+    currentWorkspaceId.value =
+        await secureStorage.read(key: SETTING_CURRENT_WORKSPACE_ID) ?? '';
 
     return true;
   }
@@ -471,6 +486,64 @@ class AppStore extends GetxController {
     secureStorage.write(key: SETTING_INACTIVITY_TIMEOUT, value: value.toString());
   }
 
+  /// Persists the current workspace selection.
+  ///
+  /// Pass empty string for "All" (no filter). The startup guard in
+  /// [reconcileCurrentWorkspace] resets a stale ID after sync deletions.
+  Future<void> setCurrentWorkspaceId(String id) async {
+    currentWorkspaceId.value = id;
+    await secureStorage.write(key: SETTING_CURRENT_WORKSPACE_ID, value: id);
+  }
+
+  /// Resets [currentWorkspaceId] to '' if it points to a workspace that no
+  /// longer exists. Call after [WorkspaceVault.load] and after sync.
+  Future<void> reconcileCurrentWorkspace() async {
+    if (currentWorkspaceId.value.isEmpty) return;
+    if (workspaceVault.byId(currentWorkspaceId.value) == null) {
+      await setCurrentWorkspaceId('');
+    }
+  }
+
+  /// Deletes a workspace and removes its ID from every entry across vaults.
+  ///
+  /// Order:
+  /// 1. Remove the workspace from [workspaceVault].
+  /// 2. Add a `workspace` tombstone to the shared tombstones list.
+  /// 3. Strip the ID from every [VaultEntry] and [OtpEntry].
+  /// 4. Save the password vault (cascades vault.enc, otp.enc, tombstones.enc,
+  ///    and workspaces.enc — see Vault.saveVault changes in a later task).
+  /// 5. Reset [currentWorkspaceId] to '' if it was the deleted workspace.
+  ///
+  /// If a partial save fails, the tombstone is the source of truth on the
+  /// next load/sync — orphan IDs are stripped on the next reload.
+  Future<void> deleteWorkspace(String id) async {
+    final vault = getVault();
+
+    workspaceVault.removeInMemory(id);
+
+    vault.tombstones.add(Tombstone(
+      id: id,
+      type: TOMBSTONE_TYPE_WORKSPACE,
+      deletedAt: DateTime.now().millisecondsSinceEpoch,
+    ));
+
+    WorkspaceVault.stripWorkspaceFromEntries(
+      vault.entries.map((e) => e.workspaceIds),
+      id,
+    );
+    WorkspaceVault.stripWorkspaceFromEntries(
+      otpVault.entries.map((e) => e.workspaceIds),
+      id,
+    );
+
+    if (currentWorkspaceId.value == id) {
+      await setCurrentWorkspaceId('');
+    }
+
+    await vault.saveVault(force: true);
+    await workspaceVault.save();
+  }
+
   void setEnableBiometric(bool value) async {
     enableBiometric.value = value;
 
@@ -695,6 +768,8 @@ class AppStore extends GetxController {
     }
     // Clear OTP vault in-memory data.
     otpVault.clear();
+    workspaceVault.clear();
+    currentWorkspaceId.value = '';
     // Defensively clear the password string in case it was never purged
     // (e.g., biometric unlock paths that skip LoadingScreen.fetchData).
     clearPassword();
