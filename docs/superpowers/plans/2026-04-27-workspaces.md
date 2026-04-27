@@ -173,8 +173,7 @@ class Workspace {
         lastModified = DateTime.now().millisecondsSinceEpoch;
 
   /// Internal constructor for deserialization (preserves id and timestamp).
-  Workspace._raw({required this.id, required RxString name, required this.lastModified})
-      : name = name;
+  Workspace._raw({required this.id, required this.name, required this.lastModified});
 
   /// Serializes this workspace to a JSON-compatible map.
   Map<String, dynamic> toJson() {
