@@ -1,32 +1,52 @@
-// ignore_for_file: must_be_immutable
-
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 
-class TextEdit extends StatelessWidget {
-  final RxString text = ''.obs;
-  final RxBool showPassword = false.obs;
-  late final TextEditingController textEditingController;
-  late final Function(String)? onChanged;
-  late final bool obscureText;
-  late String placeholder;
+class TextEdit extends StatefulWidget {
+  final String value;
+  final bool obscureText;
+  final Function(String)? onChanged;
+  final String placeholder;
 
-  TextEdit({
-    Key? key,
-    required String value,
+  const TextEdit({
+    super.key,
+    required this.value,
     this.obscureText = false,
     this.onChanged,
     this.placeholder = "",
-  }) : super(key: key) {
-    text.value = value;
-    showPassword.value = !obscureText;
-    textEditingController = TextEditingController(text: text.value);
-    textEditingController.addListener(() {
-      text.value = textEditingController.text;
-      if (onChanged != null) {
-        onChanged!(text.value);
-      }
-    });
+  });
+
+  @override
+  State<TextEdit> createState() => _TextEditState();
+}
+
+class _TextEditState extends State<TextEdit> {
+  late final TextEditingController _controller;
+  late bool _showPassword;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.value);
+    _showPassword = !widget.obscureText;
+    _controller.addListener(_onTextChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant TextEdit oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != _controller.text && widget.value != oldWidget.value) {
+      _controller.text = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onTextChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onTextChanged() {
+    widget.onChanged?.call(_controller.text);
   }
 
   @override
@@ -34,23 +54,17 @@ class TextEdit extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: Obx(
-            () => TextField(
-              controller: textEditingController,
-              obscureText: !showPassword.value,
-              decoration: InputDecoration(hintText: placeholder),
-              style: const TextStyle(
-                fontSize: 14,
-              ),
-            ),
+          child: TextField(
+            controller: _controller,
+            obscureText: !_showPassword,
+            decoration: InputDecoration(hintText: widget.placeholder),
+            style: const TextStyle(fontSize: 14),
           ),
         ),
-        if (obscureText)
+        if (widget.obscureText)
           IconButton(
-            icon: Obx(() => Icon(showPassword.value ? Icons.visibility : Icons.visibility_off)),
-            onPressed: () {
-              showPassword.value = !showPassword.value;
-            },
+            icon: Icon(_showPassword ? Icons.visibility : Icons.visibility_off),
+            onPressed: () => setState(() => _showPassword = !_showPassword),
           ),
       ],
     );
