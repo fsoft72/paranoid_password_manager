@@ -97,7 +97,7 @@
 - [x] **Unify `withAlpha` / `withValues(alpha:)` color calls** — `config_screen.dart` uses `withValues(alpha:)` while `otp_list_screen.dart` uses `withAlpha`; pick one API and apply consistently.
   - File(s): `lib/config/store.dart`, `lib/screens/otp_list_screen.dart`, `lib/screens/config_screen.dart`
 
-- [ ] **Suppress `saveJSON` plaintext file on toggle-off** — when the debug "save plain JSON" toggle is disabled, the previously written `vault.json` stays on disk indefinitely; auto-delete it when the toggle goes off.
+- [x] **Suppress `saveJSON` plaintext file on toggle-off** — when the debug "save plain JSON" toggle is disabled, the previously written `vault.json` stays on disk indefinitely; auto-delete it when the toggle goes off.
   - File(s): `lib/models/vault.dart` (lines 509–513)
 
 - [ ] **Plan removal of legacy MD5 / CBC encryption paths** — `buildKeyLegacy`, `encryptStringLegacy`, and the AES-CBC/SIC fallback in `dec3` are marked `@Deprecated` but have no sunset mechanism; schedule a format-version gate to drop them after a migration grace period.

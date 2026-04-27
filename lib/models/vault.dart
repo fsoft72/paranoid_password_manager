@@ -506,11 +506,16 @@ class Vault {
     final directory = appStore.appDirectory.value;
     String json = entriesToJSON();
 
-    // Save the entries in a plain JSON file if the user wants it
+    // Save the entries in a plain JSON file if the user wants it,
+    // otherwise remove any stale plaintext copy left from a previous run.
+    final plainPath = '${directory.path}/Paranoid/vault.json';
     if (appStore.saveJSON.value == true || DEBUG_MODE) {
-      final file = File('${directory.path}/Paranoid/vault.json.tmp');
+      final file = File('$plainPath.tmp');
       await file.writeAsString(json);
-      await file.rename('${directory.path}/Paranoid/vault.json');
+      await file.rename(plainPath);
+    } else {
+      final stale = File(plainPath);
+      if (await stale.exists()) await stale.delete();
     }
 
     // Save the entries in an encrypted file
