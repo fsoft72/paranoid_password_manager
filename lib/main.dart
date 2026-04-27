@@ -15,12 +15,27 @@ void main() async {
   // ISSUE-17: FLAG_SECURE (Android) and app-switcher blur (iOS) are applied
   // from appStore.init() based on the user-controlled "Allow screenshots"
   // setting (default: OFF).
-  runApp(MyApp());
+  runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget with WidgetsBindingObserver {
-  MyApp({super.key}) {
+class MyApp extends StatefulWidget {
+  const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   @override
