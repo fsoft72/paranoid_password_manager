@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:get/get.dart';
+import 'package:liwe3/utils/debug.dart';
 
+import '../config/store.dart';
 import 'workspace.dart';
 import 'workspace_exceptions.dart';
 
@@ -131,6 +134,58 @@ class WorkspaceVault {
       _workspaces.add(Workspace.fromJson(item as Map<String, dynamic>));
     }
     _sort();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Persistence
+  // ---------------------------------------------------------------------------
+
+  /// Saves workspaces to `workspaces.enc` using triple AES-256-GCM.
+  ///
+  /// When [notifySync] is true (default), notifies the sync scheduler so
+  /// workspace changes trigger an auto-push. Pass false when called from
+  /// the sync engine to avoid recursive sync triggers.
+  Future<void> save({bool notifySync = true}) async {
+    final directory = appStore.appDirectory.value;
+    final vault = appStore.getVault();
+    final plainJson = toJson();
+    final encrypted = vault.enc3(plainJson, appStore.getDerivedKeyBytes());
+
+    final paranoidDir = Directory('${directory.path}/Paranoid');
+    if (!await paranoidDir.exists()) await paranoidDir.create(recursive: true);
+
+    final tmpFile = File('${directory.path}/Paranoid/workspaces.enc.tmp');
+    await tmpFile.writeAsString(encrypted);
+    await tmpFile.rename('${directory.path}/Paranoid/workspaces.enc');
+
+    zprint('=== WorkspaceVault: saved ${_workspaces.length} workspaces');
+
+    if (notifySync && appStore.syncEnabled.value) {
+      appStore.syncScheduler.notifyLocalChange();
+    }
+  }
+
+  /// Loads workspaces from `workspaces.enc`.
+  ///
+  /// Returns silently if the file does not exist (first-run / pre-feature vaults).
+  Future<void> load() async {
+    final directory = appStore.appDirectory.value;
+    final encFile = File('${directory.path}/Paranoid/workspaces.enc');
+
+    if (!await encFile.exists()) {
+      _workspaces.clear();
+      return;
+    }
+
+    try {
+      final encrypted = await encFile.readAsString();
+      final vault = appStore.getVault();
+      final plainJson = vault.dec3(encrypted, appStore.getDerivedKeyBytes());
+      fromJson(plainJson);
+      zprint('=== WorkspaceVault: loaded ${_workspaces.length} workspaces');
+    } catch (e) {
+      zprint('=== WorkspaceVault: failed to load workspaces.enc: $e');
+    }
   }
 
   // ---------------------------------------------------------------------------
