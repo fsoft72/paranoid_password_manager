@@ -30,16 +30,16 @@
 - [ ] **Move full-vault `dec3`/`enc3` to a `compute()` isolate** — triple-AES decrypt/encrypt of the entire vault JSON runs synchronously on the UI thread; on large vaults this causes visible jank and ANR risk.
   - File(s): `lib/models/vault.dart` (lines 414–454, 873–886), `lib/otp/otp_vault.dart` (line 144), `lib/models/workspace_vault.dart` (line 180)
 
-- [ ] **Fix `TextEditingController` created inside `build()`** — `_searchBar` and `promptForPassword` each create a new controller on every rebuild, leaking the previous one and registering duplicate listeners.
+- [x] **Fix `TextEditingController` created inside `build()`** — `_searchBar` and `promptForPassword` each create a new controller on every rebuild, leaking the previous one and registering duplicate listeners.
   - File(s): `lib/screens/home.dart` (lines 63–65, 387–388)
 
-- [ ] **Fix `TextEdit` component — mutable state in a `StatelessWidget`** — `TextEditingController` is created in the constructor of a `StatelessWidget` and never disposed; annotated with `// ignore: must_be_immutable`. Convert to `StatefulWidget`.
+- [x] **Fix `TextEdit` component — mutable state in a `StatelessWidget`** — `TextEditingController` is created in the constructor of a `StatelessWidget` and never disposed; annotated with `// ignore: must_be_immutable`. Convert to `StatefulWidget`.
   - File(s): `lib/components/text_edit.dart` (line 23)
 
-- [ ] **Convert `MyApp` to `StatefulWidget`** — `WidgetsBindingObserver` is added inside the constructor of a `StatelessWidget`, causing multiple registrations on hot-reload and a permanent leak; requires `StatefulWidget` with `initState`/`dispose`.
+- [x] **Convert `MyApp` to `StatefulWidget`** — `WidgetsBindingObserver` is added inside the constructor of a `StatelessWidget`, causing multiple registrations on hot-reload and a permanent leak; requires `StatefulWidget` with `initState`/`dispose`.
   - File(s): `lib/main.dart` (lines 21–24)
 
-- [ ] **Fix OTP list 1-second full-list rebuild** — every second `_epochSecond.value` triggers a rebuild of the entire `OtpListScreen` `Obx`, re-generating TOTP for every entry including off-screen ones. Move the timer observable inside each row widget.
+- [x] **Fix OTP list 1-second full-list rebuild** — every second `_epochSecond.value` triggers a rebuild of the entire `OtpListScreen` `Obx`, re-generating TOTP for every entry including off-screen ones. Move the timer observable inside each row widget.
   - File(s): `lib/screens/otp_list_screen.dart` (lines 49–51, 298–301)
 
 - [ ] **Remove `appStore` coupling from model layer** — `Vault`, `OtpVault`, `WorkspaceVault` all read/write `appStore` fields directly (derived key, directory, flags), making unit tests impossible without a full app boot. Pass dependencies via constructor.
