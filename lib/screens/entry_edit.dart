@@ -25,6 +25,12 @@ class EntryEditScreen extends StatelessWidget {
 
   EntryEditScreen({super.key, required this.vaultEntry}) {
     controller = Get.put(EntryEditController(vaultEntry: vaultEntry));
+    final wsId = appStore.currentWorkspaceId.value;
+    if (wsId.isNotEmpty &&
+        vaultEntry.title.isEmpty &&
+        vaultEntry.workspaceIds.isEmpty) {
+      vaultEntry.workspaceIds.add(wsId);
+    }
   }
 
   void saveData() {
@@ -113,6 +119,7 @@ class EntryEditScreen extends StatelessWidget {
                           return _buildField(context, field, value, isCustom: true);
                         }),
                       ],
+                      _buildWorkspaceSection(context),
                     ],
                   ),
                 ),
@@ -286,5 +293,64 @@ class EntryEditScreen extends StatelessWidget {
         const SizedBox(height: 16),
       ],
     );
+  }
+
+  /// Renders the "Workspaces" section at the bottom of the edit form.
+  ///
+  /// One CheckboxListTile per existing workspace; toggling adds/removes the
+  /// workspace ID on the entry. Hidden entirely when no workspaces exist.
+  Widget _buildWorkspaceSection(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Obx(() {
+      final workspaces = appStore.workspaceVault.workspaces;
+      if (workspaces.isEmpty) return const SizedBox.shrink();
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 24.0, bottom: 8.0),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withAlpha(15),
+                borderRadius: BorderRadius.circular(8),
+                border: Border(
+                  bottom: BorderSide(color: colorScheme.primary.withAlpha(25), width: 0.5),
+                ),
+              ),
+              child: Text(
+                'Workspaces',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.primary.withAlpha(200),
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+          ),
+          ...workspaces.map((w) => Obx(() {
+                final isChecked = vaultEntry.workspaceIds.contains(w.id);
+                return CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  dense: true,
+                  title: Text(w.name.value),
+                  value: isChecked,
+                  onChanged: (v) {
+                    if (v == true) {
+                      if (!vaultEntry.workspaceIds.contains(w.id)) {
+                        vaultEntry.workspaceIds.add(w.id);
+                      }
+                    } else {
+                      vaultEntry.workspaceIds.remove(w.id);
+                    }
+                  },
+                );
+              })),
+        ],
+      );
+    });
   }
 }
