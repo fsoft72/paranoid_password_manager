@@ -357,12 +357,39 @@ class AppStore extends GetxController {
   /// [vaultSalt]; the existing verify-check in [Vault.checkMasterPassword]
   /// will then skip PBKDF2.
   ///
+  /// When biometric login is enabled, the unwrap is gated by a successful
+  /// biometric prompt — otherwise the cache would let anyone who can unlock
+  /// the device (e.g. with the PIN) open the vault, defeating the purpose of
+  /// having biometric login enabled. Failure or cancellation aborts the
+  /// fast-unlock path and the user falls through to [MasterPasswordScreen].
+  ///
   /// Returns true on success. On any failure (missing blob, GCM auth tag
   /// mismatch, corrupted data, rotated Keystore master key) the stale blob
   /// is cleared and the method returns false.
   Future<bool> tryFastUnlock() async {
     if (!fastUnlockEnabled.value) return false;
     if (derivedKeyBytes != null) return true;
+
+    // Biometric gate: if the user enabled biometric login, require a successful
+    // biometric authentication before unwrapping the cached key.
+    if (enableBiometric.value && supportsBiometric.value) {
+      try {
+        final ok = await auth.authenticate(
+          localizedReason: 'Authenticate to unlock your vault',
+          options: const AuthenticationOptions(
+            biometricOnly: true,
+            stickyAuth: true,
+          ),
+        );
+        if (!ok) {
+          zprint('=== FastUnlock: biometric auth declined — falling back to password screen');
+          return false;
+        }
+      } catch (e) {
+        zprint('=== FastUnlock: biometric auth error ($e) — falling back to password screen');
+        return false;
+      }
+    }
 
     try {
       final wrapKeyB64 = await _fastUnlockStorage.read(key: SETTING_FAST_UNLOCK_WRAP_KEY);

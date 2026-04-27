@@ -140,40 +140,54 @@ class HomeScreen extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              IconButton(
-                icon: Icon(
-                  Icons.grid_view_rounded,
-                  color: colorScheme.primary.withAlpha(150),
-                  size: 26,
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    IconButton(
+                      icon: Icon(
+                        Icons.grid_view_rounded,
+                        color: colorScheme.primary.withAlpha(150),
+                        size: 26,
+                      ),
+                      tooltip: 'Browse',
+                      onPressed: () {
+                        Get.to(() => const TemplateManagerScreen());
+                      },
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        Icons.security_rounded,
+                        color: colorScheme.primary.withAlpha(150),
+                        size: 26,
+                      ),
+                      tooltip: '2FA Tokens',
+                      onPressed: () {
+                        Get.to(() => const OtpListScreen());
+                      },
+                    ),
+                  ],
                 ),
-                tooltip: 'Browse',
-                onPressed: () {
-                  Get.to(() => const TemplateManagerScreen());
-                },
               ),
-              IconButton(
-                icon: Icon(
-                  Icons.security_rounded,
-                  color: colorScheme.primary.withAlpha(150),
-                  size: 26,
+              const SizedBox(width: 72),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    IconButton(
+                      icon: Icon(
+                        Icons.settings_rounded,
+                        color: colorScheme.primary.withAlpha(150),
+                        size: 26,
+                      ),
+                      tooltip: 'Settings',
+                      onPressed: () {
+                        Get.to(() => ConfigurationScreen());
+                      },
+                    ),
+                  ],
                 ),
-                tooltip: '2FA Tokens',
-                onPressed: () {
-                  Get.to(() => const OtpListScreen());
-                },
-              ),
-              IconButton(
-                icon: Icon(
-                  Icons.settings_rounded,
-                  color: colorScheme.primary.withAlpha(150),
-                  size: 26,
-                ),
-                tooltip: 'Settings',
-                onPressed: () {
-                  Get.to(() => ConfigurationScreen());
-                },
               ),
             ],
           ),

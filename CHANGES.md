@@ -1,5 +1,30 @@
 # Changes
 
+## 2026-04-27 — Fast unlock: gate cached-key unwrap behind biometric prompt
+
+Fast unlock was bypassing biometric login entirely: when the user had
+biometric enabled, the cached derived key was unwrapped silently on launch
+(the wrap key only requires `first_unlock_this_device`), and the
+`MasterPasswordScreen` — the only place the biometric button is rendered —
+never appeared. Anyone able to unlock the device with the PIN could open
+the vault.
+
+### Changed
+- `AppStore.tryFastUnlock()` now calls `LocalAuthentication.authenticate`
+  with `biometricOnly: true` and `stickyAuth: true` before reading the
+  cached blob, **only when** `enableBiometric` and `supportsBiometric` are
+  both true. On decline / error / cancel it returns `false`, leaving
+  `derivedKeyBytes == null` so `main.dart` routes to the regular
+  `MasterPasswordScreen` (where the password field and biometric button
+  are both available).
+
+### Unchanged
+- Users without biometric login keep the silent fast-unlock path.
+- Wrap-key storage (`EncryptedSharedPreferences` / Keychain
+  `first_unlock_this_device`) is unchanged; the gate is enforced at the
+  application layer because `flutter_secure_storage` does not expose the
+  Keystore `setUserAuthenticationRequired` / iOS `biometryAny` flags.
+
 ## 2026-04-21 — Fast unlock: silent vault opening via Keystore-cached key
 
 Cold startup is dominated by PBKDF2-HMAC-SHA256 at the OWASP-2023 floor
