@@ -283,6 +283,17 @@ class Vault {
       await tmpOtp.rename('${directory.path}/Paranoid/otp.enc');
     }
 
+    // Re-encrypt workspaces.enc with new key if it exists.
+    final workspacesFile = File('${directory.path}/Paranoid/workspaces.enc');
+    if (await workspacesFile.exists()) {
+      final encWs = await workspacesFile.readAsString();
+      final plainWs = dec3(encWs, oldKeyBytes);
+      final newEncWs = enc3(plainWs, newKeyBytes);
+      final tmpWs = File('${directory.path}/Paranoid/workspaces.enc.tmp');
+      await tmpWs.writeAsString(newEncWs);
+      await tmpWs.rename('${directory.path}/Paranoid/workspaces.enc');
+    }
+
     await saveMeta();
     zprint('=== Vault: Migrated to PBKDF2+HKDF KDF with $PBKDF2_ITERATIONS iterations');
   }
@@ -531,7 +542,10 @@ class Vault {
     await entriesSave(force);
     await tombstonesSave();
     if (appStore.otpVault.entries.isNotEmpty) {
-      await appStore.otpVault.save();
+      await appStore.otpVault.save(notifySync: false);
+    }
+    if (appStore.workspaceVault.workspaces.isNotEmpty) {
+      await appStore.workspaceVault.save(notifySync: false);
     }
     await saveMeta();
 
@@ -866,6 +880,8 @@ class Vault {
       await entriesLoad();
       await tombstonesLoad();
       await appStore.otpVault.load();
+      await appStore.workspaceVault.load();
+      await appStore.reconcileCurrentWorkspace();
       _syncManifest = await SyncManifest.load();
     }
   }
