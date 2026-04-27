@@ -100,5 +100,5 @@
 - [x] **Suppress `saveJSON` plaintext file on toggle-off** — when the debug "save plain JSON" toggle is disabled, the previously written `vault.json` stays on disk indefinitely; auto-delete it when the toggle goes off.
   - File(s): `lib/models/vault.dart` (lines 509–513)
 
-- [ ] **Plan removal of legacy MD5 / CBC encryption paths** — `buildKeyLegacy`, `encryptStringLegacy`, and the AES-CBC/SIC fallback in `dec3` are marked `@Deprecated` but have no sunset mechanism; schedule a format-version gate to drop them after a migration grace period.
+- [x] **Plan removal of legacy MD5 / CBC encryption paths** — `buildKeyLegacy`, `encryptStringLegacy`, and the AES-CBC/SIC fallback in `dec3` are marked `@Deprecated` but have no sunset mechanism; schedule a format-version gate to drop them after a migration grace period.
   - File(s): `lib/utils.dart` (lines 294–313, 511–574)

@@ -28,6 +28,22 @@ const SAVE_FORMAT = 4;
 /// Known plaintext constant used by format-4 encryption check (GCM).
 const _ENC_CHECK_PLAINTEXT = 'paranoid_enc_check_v4';
 
+/// Lowest on-disk vault format the current code can still decrypt.
+///
+/// Formats 1–3 are kept for one-shot migration to format 4 (PBKDF2 + GCM).
+/// Sunset plan: when [APP_VERSION] reaches [LEGACY_DECRYPT_SUNSET_VERSION],
+/// raise [MIN_SUPPORTED_VAULT_FORMAT] to 4 and delete:
+///   - `buildKeyLegacy`, `encryptStringLegacy`, `decryptStringLegacy` in utils.dart
+///   - `_dec3Legacy`, `_dec3Legacy2`, `_dec3Sic`, `_migrateToFormat2`,
+///     `_verifyFormat1Password` in this file
+///   - the format-1/2/3 branches inside [Vault.dec3].
+/// Users on older vaults will need to install an intermediate version to
+/// migrate before upgrading past the sunset.
+// ignore: constant_identifier_names
+const MIN_SUPPORTED_VAULT_FORMAT = 1;
+// ignore: constant_identifier_names
+const LEGACY_DECRYPT_SUNSET_VERSION = '3.0.0';
+
 class Vault {
   final RxList<VaultEntry> _entries = <VaultEntry>[].obs;
   final TemplateManager _templateManager = TemplateManager();
@@ -422,13 +438,17 @@ class Vault {
       return _dec3Gcm(source, keyMaterial);
     }
 
+    // Pre-format-4 paths are scheduled for removal at
+    // [LEGACY_DECRYPT_SUNSET_VERSION]; see top of file.
     final colonIdx = source.indexOf(':');
     if (colonIdx > 0) {
       // Format 3: SIC with random IVs
+      zprint('warn: decrypting legacy format-3 vault; migrate to format 4');
       return _dec3Sic(source, colonIdx, keyMaterial);
     }
 
     // Format 2: SIC with key-derived IVs
+    zprint('warn: decrypting legacy format-2 vault; migrate to format 4');
     return _dec3Legacy2(source, keyMaterial);
   }
 
