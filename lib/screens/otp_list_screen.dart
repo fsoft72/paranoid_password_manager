@@ -18,6 +18,7 @@ import '../utils/color_utils.dart';
 import '../utils/snackbar_helper.dart';
 import 'otp_edit_screen.dart';
 import 'otp_scan_screen.dart';
+import 'workspace_selection.dart';
 
 /// Main 2FA / OTP token list screen.
 ///
@@ -59,8 +60,12 @@ class _OtpListScreenState extends State<OtpListScreen> {
 
   List<OtpEntry> get _filteredEntries {
     final entries = appStore.otpVault.search(_searchQuery.value);
-    entries.sort((a, b) => a.order.compareTo(b.order));
-    return entries;
+    final wsId = appStore.currentWorkspaceId.value;
+    final filtered = wsId.isEmpty
+        ? entries
+        : entries.where((e) => e.workspaceIds.contains(wsId)).toList();
+    filtered.sort((a, b) => a.order.compareTo(b.order));
+    return filtered;
   }
 
   void _copyCode(OtpEntry entry) {
@@ -241,8 +246,37 @@ class _OtpListScreenState extends State<OtpListScreen> {
     return Scaffold(
       backgroundColor: AppColors.DEEP_DARK,
       appBar: AppBar(
-        title: _searchBar(),
-        actions: [_menu()],
+        toolbarHeight: 96,
+        title: Obx(() {
+          final wsId = appStore.currentWorkspaceId.value;
+          if (wsId.isEmpty) return _searchBar();
+          final ws = appStore.workspaceVault.byId(wsId);
+          if (ws == null) return _searchBar();
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 4.0),
+                child: Text(
+                  ws.name.value,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                ),
+              ),
+              _searchBar(),
+            ],
+          );
+        }),
+        actions: [
+          Obx(() {
+            final active = appStore.currentWorkspaceId.value.isNotEmpty;
+            return IconButton(
+              icon: Icon(active ? Icons.folder : Icons.folder_outlined),
+              tooltip: 'Workspaces',
+              onPressed: () => Get.to(() => const WorkspaceSelectionScreen()),
+            );
+          }),
+          _menu(),
+        ],
         centerTitle: true,
         backgroundColor: AppColors.NAVY_DARK,
         elevation: 0,
@@ -268,6 +302,8 @@ class _OtpListScreenState extends State<OtpListScreen> {
           final entries = _filteredEntries;
 
           if (entries.isEmpty) {
+            final wsId = appStore.currentWorkspaceId.value;
+            final wsActive = wsId.isNotEmpty && _searchQuery.value.isEmpty;
             return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -275,7 +311,7 @@ class _OtpListScreenState extends State<OtpListScreen> {
                   Icon(Icons.security, size: 64, color: colorScheme.primary.withAlpha(60)),
                   const SizedBox(height: 16),
                   Text(
-                    'No 2FA tokens yet',
+                    wsActive ? 'No 2FA tokens in this workspace yet' : 'No 2FA tokens yet',
                     style: TextStyle(fontSize: 18, color: Colors.grey[500]),
                   ),
                   const SizedBox(height: 8),
