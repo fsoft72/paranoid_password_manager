@@ -56,7 +56,7 @@
 - [x] **Cache `AppIcons.getIconCategories()` result** — the category map is rebuilt from scratch on every icon dialog open; the source is static and should be computed once (lazy static or top-level `late final`).
   - File(s): `lib/icons.dart` (lines 22–38), `lib/components/icon_dialog.dart` (line 37)
 
-- [ ] **Fix `HomeScreen` O(n²) `ListView.builder` itemBuilder** — each item iterates `for (final letter in letters)` and indexes into the grouped map; pre-flatten entries into a `[(sectionHeader | entry)]` list once per rebuild and index in O(1).
+- [x] **Fix `HomeScreen` O(n²) `ListView.builder` itemBuilder** — each item iterates `for (final letter in letters)` and indexes into the grouped map; pre-flatten entries into a `[(sectionHeader | entry)]` list once per rebuild and index in O(1).
   - File(s): `lib/screens/home.dart` (lines 499–607)
 
 - [ ] **Debounce search and coalesce vault saves** — search fires on every keystroke with no debounce; `saveVault` writes and encrypts 6 files on every single entry change with no coalescing. Add a 300 ms search debounce and a save queue.

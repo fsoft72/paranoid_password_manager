@@ -464,114 +464,103 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               }
 
+              // Pre-flatten into a single list of (header | entry) for O(1) lookup.
+              final List<Object> flat = [];
+              for (final letter in letters) {
+                flat.add(letter);
+                flat.addAll(grouped[letter]!);
+              }
+
               return ListView.builder(
-                itemCount: letters.fold<int>(
-                  0,
-                  (sum, letter) => sum + 1 + grouped[letter]!.length,
-                ),
+                itemCount: flat.length,
                 itemBuilder: (context, index) {
-                  int currentIndex = 0;
+                  final item = flat[index];
 
-                  for (final letter in letters) {
-                    // Section header
-                    if (index == currentIndex) {
-                      return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary.withAlpha(15),
-                          border: Border(
-                            bottom: BorderSide(
-                              color: colorScheme.primary.withAlpha(25),
-                              width: 0.5,
-                            ),
+                  if (item is String) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primary.withAlpha(15),
+                        border: Border(
+                          bottom: BorderSide(
+                            color: colorScheme.primary.withAlpha(25),
+                            width: 0.5,
                           ),
                         ),
-                        child: Text(
-                          letter,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.primary.withAlpha(200),
-                            letterSpacing: 1,
-                          ),
+                      ),
+                      child: Text(
+                        item,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.primary.withAlpha(200),
+                          letterSpacing: 1,
                         ),
-                      );
-                    }
-                    currentIndex++;
-
-                    // Items in this section
-                    final itemsInSection = grouped[letter]!;
-                    final itemIndex = index - currentIndex;
-
-                    if (itemIndex < itemsInSection.length) {
-                      final entry = itemsInSection[itemIndex];
-
-                      return Dismissible(
-                        key: Key(entry.id),
-                        direction: DismissDirection.endToStart,
-                        confirmDismiss: (direction) async {
-                          bool confirm = (await confirmDialog(
-                                title: 'Delete entry',
-                                content: 'Are you sure you want to delete ${entry.title}?',
-                                confirm: () {
-                                  vault.delEntry(entry);
-                                  Get.back(result: true);
-                                },
-                              )) ??
-                              false;
-                          return confirm;
-                        },
-                        background: Container(
-                          alignment: Alignment.centerRight,
-                          padding: const EdgeInsets.only(right: 20.0),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [Colors.red.withAlpha(0), Colors.red.withAlpha(200)],
-                            ),
-                          ),
-                          child: const Icon(Icons.delete, color: Colors.white),
-                        ),
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-                          leading: Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: colorFromHex(entry.iconColor) ?? colorScheme.primary.withAlpha(60),
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: (colorFromHex(entry.iconColor) ?? colorScheme.primary)
-                                      .withAlpha(30),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: Center(
-                              child: entry.icon != null && entry.icon!.isNotEmpty
-                                  ? AppIcons.getColoredIcon(entry.icon, 'FFFFFF', 28)
-                                  : const Icon(Icons.lock, size: 28, color: Colors.white),
-                            ),
-                          ),
-                          title: Text(
-                            entry.title,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          onTap: () {
-                            Get.to(() => EntryViewScreen(vaultEntry: entry));
-                          },
-                        ),
-                      );
-                    }
-
-                    currentIndex += itemsInSection.length;
+                      ),
+                    );
                   }
 
-                  return const SizedBox.shrink();
+                  final entry = item as VaultEntry;
+                  return Dismissible(
+                    key: Key(entry.id),
+                    direction: DismissDirection.endToStart,
+                    confirmDismiss: (direction) async {
+                      bool confirm = (await confirmDialog(
+                            title: 'Delete entry',
+                            content: 'Are you sure you want to delete ${entry.title}?',
+                            confirm: () {
+                              vault.delEntry(entry);
+                              Get.back(result: true);
+                            },
+                          )) ??
+                          false;
+                      return confirm;
+                    },
+                    background: Container(
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.only(right: 20.0),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Colors.red.withAlpha(0), Colors.red.withAlpha(200)],
+                        ),
+                      ),
+                      child: const Icon(Icons.delete, color: Colors.white),
+                    ),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+                      leading: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: colorFromHex(entry.iconColor) ?? colorScheme.primary.withAlpha(60),
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: [
+                            BoxShadow(
+                              color: (colorFromHex(entry.iconColor) ?? colorScheme.primary)
+                                  .withAlpha(30),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Center(
+                          child: entry.icon != null && entry.icon!.isNotEmpty
+                              ? AppIcons.getColoredIcon(entry.icon, 'FFFFFF', 28)
+                              : const Icon(Icons.lock, size: 28, color: Colors.white),
+                        ),
+                      ),
+                      title: Text(
+                        entry.title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      onTap: () {
+                        Get.to(() => EntryViewScreen(vaultEntry: entry));
+                      },
+                    ),
+                  );
                 },
               );
             },
