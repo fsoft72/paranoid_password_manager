@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import 'package:liwe3/components/tag_input.dart';
 import '../components/gradient_background.dart';
 import '../components/icon_dialog.dart';
+import '../components/workspace_checkbox_list.dart';
 import '../config/app_colors.dart';
 import '../icons.dart';
 import '../screens/home.dart';
@@ -294,14 +295,19 @@ class EntryEditScreen extends StatelessWidget {
   /// workspace ID on the entry. Hidden entirely when no workspaces exist.
   Widget _buildWorkspaceSection(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Obx(() {
-      final workspaces = appStore.workspaceVault.workspaces;
-      if (workspaces.isEmpty) return const SizedBox.shrink();
-
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
+    return Obx(() => WorkspaceCheckboxList(
+          workspaces: appStore.workspaceVault.workspaces,
+          isChecked: (id) => vaultEntry.workspaceIds.contains(id),
+          onChanged: (id, checked) {
+            if (checked) {
+              if (!vaultEntry.workspaceIds.contains(id)) {
+                vaultEntry.workspaceIds.add(id);
+              }
+            } else {
+              vaultEntry.workspaceIds.remove(id);
+            }
+          },
+          header: Padding(
             padding: const EdgeInsets.only(top: 24.0, bottom: 8.0),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -323,27 +329,6 @@ class EntryEditScreen extends StatelessWidget {
               ),
             ),
           ),
-          ...workspaces.map((w) => Obx(() {
-                final isChecked = vaultEntry.workspaceIds.contains(w.id);
-                return CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  dense: true,
-                  title: Text(w.name.value),
-                  value: isChecked,
-                  onChanged: (v) {
-                    if (v == true) {
-                      if (!vaultEntry.workspaceIds.contains(w.id)) {
-                        vaultEntry.workspaceIds.add(w.id);
-                      }
-                    } else {
-                      vaultEntry.workspaceIds.remove(w.id);
-                    }
-                  },
-                );
-              })),
-        ],
-      );
-    });
+        ));
   }
 }

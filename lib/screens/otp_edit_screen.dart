@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 
 import '../components/gradient_background.dart';
 import '../components/icon_dialog.dart';
+import '../components/workspace_checkbox_list.dart';
 import '../config/app_colors.dart';
 import '../config/store.dart';
 import '../icons.dart';
@@ -429,43 +430,29 @@ class _OtpEditScreenState extends State<OtpEditScreen> {
   /// workspace ID on the in-progress edit. Hidden when no workspaces exist.
   Widget _buildWorkspaceSection(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final workspaces = appStore.workspaceVault.workspaces;
-    if (workspaces.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8.0),
-          child: Text(
-            'Workspaces',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: colorScheme.primary.withAlpha(200),
-            ),
+    return WorkspaceCheckboxList(
+      workspaces: appStore.workspaceVault.workspaces,
+      isChecked: (id) => _workspaceIds.contains(id),
+      onChanged: (id, checked) {
+        setState(() {
+          if (checked) {
+            if (!_workspaceIds.contains(id)) _workspaceIds.add(id);
+          } else {
+            _workspaceIds.remove(id);
+          }
+        });
+      },
+      header: Padding(
+        padding: const EdgeInsets.only(bottom: 8.0),
+        child: Text(
+          'Workspaces',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: colorScheme.primary.withAlpha(200),
           ),
         ),
-        ...workspaces.map((w) {
-          final isChecked = _workspaceIds.contains(w.id);
-          return CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            dense: true,
-            title: Obx(() => Text(w.name.value)),
-            value: isChecked,
-            onChanged: (v) {
-              setState(() {
-                if (v == true) {
-                  if (!_workspaceIds.contains(w.id)) _workspaceIds.add(w.id);
-                } else {
-                  _workspaceIds.remove(w.id);
-                }
-              });
-            },
-          );
-        }),
-      ],
+      ),
     );
   }
 }

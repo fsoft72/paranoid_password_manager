@@ -77,7 +77,7 @@
 - [x] **Replace `Get.context!` force-unwraps** — using `Get.context!` outside a build phase crashes the app; replace with `Get.overlayContext` or proper `BuildContext` passing.
   - File(s): `lib/screens/home.dart` (lines 67, 119, 200, 389, 411)
 
-- [ ] **Extract duplicate workspace checkbox section** — the workspace assignment UI is copy-pasted verbatim between `entry_edit.dart` and `otp_edit_screen.dart`; extract to a `WorkspaceCheckboxList` widget.
+- [x] **Extract duplicate workspace checkbox section** — the workspace assignment UI is copy-pasted verbatim between `entry_edit.dart` and `otp_edit_screen.dart`; extract to a `WorkspaceCheckboxList` widget.
   - File(s): `lib/screens/entry_edit.dart` (lines 302–355), `lib/screens/otp_edit_screen.dart` (lines 437–477)
 
 ## Low / Nice to have
