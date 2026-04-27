@@ -3,7 +3,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/components/dialog.dart';
 import 'package:liwe3/utils/debug.dart';
@@ -17,17 +16,10 @@ import '../utils/color_utils.dart';
 import '../models/field_description.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
+import '../utils/clipboard_clear.dart';
 import '../utils/snackbar_helper.dart';
 import 'entry_edit.dart';
 import 'home.dart';
-
-/// Seconds before the clipboard is automatically wiped after copying a
-/// sensitive field value (e.g. password).
-const _CLIPBOARD_CLEAR_SECONDS = 30;
-
-/// Active auto-clear timer.  Cancelled and restarted each time a sensitive
-/// value is copied so only the most-recent copy window counts down.
-Timer? _clipboardClearTimer;
 
 /// Copies [value] to the clipboard.
 ///
@@ -40,20 +32,12 @@ Future<void> _copyField(
   String value, {
   required bool sensitive,
 }) async {
-  await Clipboard.setData(ClipboardData(text: value));
-
-  if (sensitive) {
-    _clipboardClearTimer?.cancel();
-    _clipboardClearTimer = Timer(
-      const Duration(seconds: _CLIPBOARD_CLEAR_SECONDS),
-      () => Clipboard.setData(const ClipboardData(text: '')),
-    );
-  }
+  await copyToClipboard(value, sensitive: sensitive);
 
   if (!context.mounted) return;
 
   final msg =
-      sensitive ? '$fieldName copied — clears in ${_CLIPBOARD_CLEAR_SECONDS}s' : '$fieldName copied to clipboard';
+      sensitive ? '$fieldName copied — clears in ${CLIPBOARD_CLEAR_SECONDS}s' : '$fieldName copied to clipboard';
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(msg),

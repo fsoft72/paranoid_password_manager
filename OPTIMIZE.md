@@ -62,7 +62,7 @@
 - [x] **Debounce search and coalesce vault saves** — search fires on every keystroke with no debounce; `saveVault` writes and encrypts 6 files on every single entry change with no coalescing. Add a 300 ms search debounce and a save queue.
   - File(s): `lib/screens/home.dart` (lines 64–66), `lib/models/vault.dart` (lines 539–561)
 
-- [ ] **Unify clipboard auto-clear logic** — clipboard wipe is implemented twice with diverging code: `entry_view.dart` uses a cancellable `Timer`; `otp_list_screen.dart` uses a non-cancellable `Future.delayed`. Consolidate into a single cancellable helper.
+- [x] **Unify clipboard auto-clear logic** — clipboard wipe is implemented twice with diverging code: `entry_view.dart` uses a cancellable `Timer`; `otp_list_screen.dart` uses a non-cancellable `Future.delayed`. Consolidate into a single cancellable helper.
   - File(s): `lib/screens/entry_view.dart` (lines 25–50), `lib/screens/otp_list_screen.dart` (lines 71–84)
 
 - [ ] **Fix `templates` getter creating new `RxList` on every call** — `_templates.values.toList().obs` in `TemplateManager.templates` returns a fresh non-broadcast `RxList` on every access, breaking reactivity and leaking workers.

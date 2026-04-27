@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/components/dialog.dart';
 
@@ -16,6 +15,7 @@ import '../icons.dart';
 import '../otp/otp_entry.dart';
 import '../otp/otp_import_export.dart';
 import '../otp/totp.dart';
+import '../utils/clipboard_clear.dart';
 import '../utils/color_utils.dart';
 import '../utils/snackbar_helper.dart';
 import 'otp_edit_screen.dart';
@@ -73,17 +73,12 @@ class _OtpListScreenState extends State<OtpListScreen> {
   void _copyCode(OtpEntry entry) {
     final code = generateTotp(entry);
     final cleanCode = code.replaceAll(' ', '');
-    Clipboard.setData(ClipboardData(text: cleanCode));
+    copyToClipboard(cleanCode, sensitive: true);
     showSafeSnackbar(
       title: 'Copied',
-      message: '${entry.serviceName} code copied — auto-clears in 30s',
+      message: '${entry.serviceName} code copied — auto-clears in ${CLIPBOARD_CLEAR_SECONDS}s',
       backgroundColor: Colors.green.withAlpha(180),
     );
-
-    // Auto-clear clipboard after 30 seconds
-    Future.delayed(const Duration(seconds: 30), () {
-      Clipboard.setData(const ClipboardData(text: ''));
-    });
   }
 
   void _deleteEntry(OtpEntry entry) async {
