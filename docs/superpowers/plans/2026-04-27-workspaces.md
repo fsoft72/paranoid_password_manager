@@ -1058,7 +1058,8 @@ import '../config/store.dart';
 
   /// Loads workspaces from `workspaces.enc`.
   ///
-  /// Returns silently if the file does not exist (first-run / pre-feature vaults).
+  /// Clears the in-memory list and returns silently if the file does not
+  /// exist (first-run / pre-feature vaults, or post-lock reload).
   Future<void> load() async {
     final directory = appStore.appDirectory.value;
     final encFile = File('${directory.path}/Paranoid/workspaces.enc');
