@@ -679,13 +679,19 @@ class Vault {
     final file = File('${directory.path}/Paranoid/vault.json.tmp');
     await file.writeAsString(json);
 
+    // Build a plaintext templates.json on the fly (the on-disk copy is now
+    // encrypted as templates.enc, but the zip is the in-clear backup).
+    final templatesTmp = File('${directory.path}/Paranoid/templates.json.tmp');
+    final templatesJson = jsonEncode({"templates": _templateManager.toJson()});
+    await templatesTmp.writeAsString(templatesJson);
+
     // create the zip file
     try {
       final zipFile = File('${directory.path}/Paranoid/vault.zip.tmp');
       final encoder = ZipFileEncoder();
       encoder.create(zipFile.path);
       await encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/vault.json.tmp')), 'vault.json');
-      await encoder.addFile(File.fromUri(Uri.file('${directory.path}/Paranoid/templates.json')), 'templates.json');
+      await encoder.addFile(templatesTmp, 'templates.json');
 
       // Include OTP entries in the backup if they exist
       if (appStore.otpVault.entries.isNotEmpty) {
@@ -706,6 +712,7 @@ class Vault {
       encoder.close();
 
       await file.delete();
+      if (await templatesTmp.exists()) await templatesTmp.delete();
 
       if (password != null && password.isNotEmpty) {
         // Encrypt the zip file with the provided password using the triple encryption method

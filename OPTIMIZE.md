@@ -82,7 +82,7 @@
 
 ## Low / Nice to have
 
-- [ ] **Encrypt `templates.json`** — template names, field names, and icons are persisted in plain JSON on disk while the vault itself is triple-encrypted; apply the same encryption to `templates.json` for consistency.
+- [x] **Encrypt `templates.json`** — template names, field names, and icons are persisted in plain JSON on disk while the vault itself is triple-encrypted; apply the same encryption to `templates.json` for consistency.
   - File(s): `lib/models/template_manager.dart` (lines 131–133)
 
 - [x] **Remove unused dependencies** — `rsa_encrypt` appears in `pubspec.yaml` but has no imports in any Dart file; `flutter_fgbg` and `web` also appear unused. Remove to reduce build size and attack surface.

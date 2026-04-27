@@ -133,10 +133,15 @@ class TemplateManager {
       "templates": toJson(),
     });
 
-    // Save the templates in a plain JSON file
-    final tmpTemplateFile = File('${directory.path}/Paranoid/templates.json.tmp');
-    await tmpTemplateFile.writeAsString(json);
-    await tmpTemplateFile.rename('${directory.path}/Paranoid/templates.json');
+    // Save the templates in an encrypted file (atomic via .tmp + rename).
+    final encrypted = appStore.getVault().enc3(json, appStore.getDerivedKeyBytes());
+    final tmpFile = File('${directory.path}/Paranoid/templates.enc.tmp');
+    await tmpFile.writeAsString(encrypted);
+    await tmpFile.rename('${directory.path}/Paranoid/templates.enc');
+
+    // Drop any legacy plaintext templates.json left over from older versions.
+    final legacy = File('${directory.path}/Paranoid/templates.json');
+    if (await legacy.exists()) await legacy.delete();
 
     isDirty = false;
 
@@ -145,17 +150,26 @@ class TemplateManager {
 
   Future<bool> load() async {
     final directory = appStore.appDirectory.value;
+    final encFile = File('${directory.path}/Paranoid/templates.enc');
+    final legacyFile = File('${directory.path}/Paranoid/templates.json');
 
-    final file = File('${directory.path}/Paranoid/templates.json');
-
-    // check if the file exists
-    if (!await file.exists()) return false;
-
-    String json = await file.readAsString();
+    String json;
+    bool migratingFromPlaintext = false;
+    if (await encFile.exists()) {
+      final encrypted = await encFile.readAsString();
+      json = appStore.getVault().dec3(encrypted, appStore.getDerivedKeyBytes());
+    } else if (await legacyFile.exists()) {
+      json = await legacyFile.readAsString();
+      migratingFromPlaintext = true;
+    } else {
+      return false;
+    }
 
     fromJSONAppend(json, true);
 
-    isDirty = false;
+    // Force re-save in encrypted form on the next save() to drop the legacy
+    // plaintext file; otherwise reset the dirty flag set by fromJSONAppend.
+    isDirty = migratingFromPlaintext;
 
     return true;
   }
