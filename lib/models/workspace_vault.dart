@@ -96,6 +96,19 @@ class WorkspaceVault {
     _workspaces.clear();
   }
 
+  /// Removes [workspaceId] from each [RxList] in [lists].
+  ///
+  /// Used during workspace deletion (cross-vault cleanup) and during sync
+  /// tombstone replay. Mutates the lists in place.
+  static void stripWorkspaceFromEntries(
+    Iterable<RxList<String>> lists,
+    String workspaceId,
+  ) {
+    for (final list in lists) {
+      list.removeWhere((id) => id == workspaceId);
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // JSON serialization
   // ---------------------------------------------------------------------------
