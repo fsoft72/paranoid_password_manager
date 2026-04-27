@@ -2,6 +2,7 @@
 const TOMBSTONE_TYPE_ENTRY = 'entry';
 const TOMBSTONE_TYPE_TEMPLATE = 'template';
 const TOMBSTONE_TYPE_OTP = 'otp';
+const TOMBSTONE_TYPE_WORKSPACE = 'workspace';
 
 /// Tracks deleted entries and templates so deletions can be propagated across devices during sync.
 class Tombstone {
