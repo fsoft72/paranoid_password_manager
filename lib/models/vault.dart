@@ -532,6 +532,28 @@ class Vault {
     return true;
   }
 
+  /// Encrypts [plainJson] with the current derived key and atomically writes
+  /// it to `Paranoid/[relPath]` via `.tmp` + rename. The Paranoid directory
+  /// is created if missing.
+  Future<void> writeEncryptedFile(String relPath, String plainJson) async {
+    await createVaultDir();
+    final directory = appStore.appDirectory.value;
+    final encrypted = enc3(plainJson, appStore.getDerivedKeyBytes());
+    final tmpFile = File('${directory.path}/Paranoid/$relPath.tmp');
+    await tmpFile.writeAsString(encrypted);
+    await tmpFile.rename('${directory.path}/Paranoid/$relPath');
+  }
+
+  /// Reads `Paranoid/[relPath]` and decrypts it with the current derived key.
+  /// Returns null if the file does not exist.
+  Future<String?> readEncryptedFile(String relPath) async {
+    final directory = appStore.appDirectory.value;
+    final encFile = File('${directory.path}/Paranoid/$relPath');
+    if (!await encFile.exists()) return null;
+    final encrypted = await encFile.readAsString();
+    return dec3(encrypted, appStore.getDerivedKeyBytes());
+  }
+
   Timer? _saveDebounce;
 
   /// Coalesces frequent save requests into a single debounced [saveVault] call
@@ -591,12 +613,7 @@ class Vault {
   /// The plain JSON is encrypted with the current derived key material and
   /// written to `tombstones.enc` via an atomic rename.
   Future<void> tombstonesSave() async {
-    final directory = appStore.appDirectory.value;
-    final plainJson = tombstonesToJson();
-    final encrypted = enc3(plainJson, appStore.getDerivedKeyBytes());
-    final tmpFile = File('${directory.path}/Paranoid/tombstones.enc.tmp');
-    await tmpFile.writeAsString(encrypted);
-    await tmpFile.rename('${directory.path}/Paranoid/tombstones.enc');
+    await writeEncryptedFile('tombstones.enc', tombstonesToJson());
   }
 
   /// Loads tombstones from disk, with transparent migration from plain JSON.
@@ -608,10 +625,8 @@ class Vault {
   Future<void> tombstonesLoad() async {
     final directory = appStore.appDirectory.value;
 
-    final encFile = File('${directory.path}/Paranoid/tombstones.enc');
-    if (await encFile.exists()) {
-      final encrypted = await encFile.readAsString();
-      final plainJson = dec3(encrypted, appStore.getDerivedKeyBytes());
+    final plainJson = await readEncryptedFile('tombstones.enc');
+    if (plainJson != null) {
       tombstonesFromJson(plainJson);
       return;
     }

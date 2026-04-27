@@ -68,7 +68,7 @@
 - [x] **Fix `templates` getter creating new `RxList` on every call** — `_templates.values.toList().obs` in `TemplateManager.templates` returns a fresh non-broadcast `RxList` on every access, breaking reactivity and leaking workers.
   - File(s): `lib/models/template_manager.dart` (line 21)
 
-- [ ] **Extract `_writeEncryptedFile` / `_readEncryptedFile` helpers** — the triple-encrypt-to-tmp-then-rename pattern is copy-pasted across `Vault`, `OtpVault`, and `WorkspaceVault` save/load methods; consolidate into a shared utility.
+- [x] **Extract `_writeEncryptedFile` / `_readEncryptedFile` helpers** — the triple-encrypt-to-tmp-then-rename pattern is copy-pasted across `Vault`, `OtpVault`, and `WorkspaceVault` save/load methods; consolidate into a shared utility.
   - File(s): `lib/models/vault.dart` (line 578), `lib/otp/otp_vault.dart` (line 113), `lib/models/workspace_vault.dart` (line 148)
 
 - [ ] **Migrate navigation to `go_router`** — all navigation uses imperative `Get.to/off/offAll`; no route table, deep links, or route guards exist. `go_router` would enable autofill app-links, process-kill restoration, and `otpauth://` URI handling.

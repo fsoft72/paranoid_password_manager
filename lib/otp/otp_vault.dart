@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:get/get.dart';
 import 'package:liwe3/utils/debug.dart';
@@ -111,17 +110,7 @@ class OtpVault {
   /// OTP changes trigger an auto-push. Pass false when called from the
   /// sync engine to avoid recursive sync triggers.
   Future<void> save({bool notifySync = true}) async {
-    final directory = appStore.appDirectory.value;
-    final vault = appStore.getVault();
-    final plainJson = toJson();
-    final encrypted = vault.enc3(plainJson, appStore.getDerivedKeyBytes());
-
-    final paranoidDir = Directory('${directory.path}/Paranoid');
-    if (!await paranoidDir.exists()) await paranoidDir.create(recursive: true);
-
-    final tmpFile = File('${directory.path}/Paranoid/otp.enc.tmp');
-    await tmpFile.writeAsString(encrypted);
-    await tmpFile.rename('${directory.path}/Paranoid/otp.enc');
+    await appStore.getVault().writeEncryptedFile('otp.enc', toJson());
 
     zprint('=== OtpVault: saved ${_entries.length} entries');
 
@@ -136,15 +125,9 @@ class OtpVault {
   /// Returns silently if the file does not exist (backward compat with
   /// vaults that predate OTP support).
   Future<void> load() async {
-    final directory = appStore.appDirectory.value;
-    final encFile = File('${directory.path}/Paranoid/otp.enc');
-
-    if (!await encFile.exists()) return;
-
     try {
-      final encrypted = await encFile.readAsString();
-      final vault = appStore.getVault();
-      final plainJson = vault.dec3(encrypted, appStore.getDerivedKeyBytes());
+      final plainJson = await appStore.getVault().readEncryptedFile('otp.enc');
+      if (plainJson == null) return;
       fromJson(plainJson);
       zprint('=== OtpVault: loaded ${_entries.length} entries');
     } catch (e) {
