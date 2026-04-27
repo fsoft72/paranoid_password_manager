@@ -426,6 +426,7 @@ class HomeScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: AppColors.DEEP_DARK,
         appBar: AppBar(
+          toolbarHeight: 96,
           title: Obx(() {
             final wsId = appStore.currentWorkspaceId.value;
             if (wsId.isEmpty) return _searchBar();
