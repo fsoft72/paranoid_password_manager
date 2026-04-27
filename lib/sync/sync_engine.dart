@@ -262,7 +262,10 @@ class SyncEngine {
     required List<Tombstone> remoteTombstones,
   }) {
     final allTombstones = _mergeTombstones(localTombstones, remoteTombstones);
-    final filtered = allTombstones.where((t) => t.type == tombstoneType).toList();
+    final tombstoneById = <String, Tombstone>{
+      for (final t in allTombstones)
+        if (t.type == tombstoneType) t.id: t,
+    };
 
     final localMap = {for (final e in local) idOf(e): e};
     final remoteMap = {for (final e in remote) idOf(e): e};
@@ -271,10 +274,7 @@ class SyncEngine {
     final merged = <T>[];
 
     for (final id in allIds) {
-      final tombstone = filtered.cast<Tombstone?>().firstWhere(
-            (t) => t!.id == id,
-            orElse: () => null,
-          );
+      final tombstone = tombstoneById[id];
 
       final localItem = localMap[id];
       final remoteItem = remoteMap[id];

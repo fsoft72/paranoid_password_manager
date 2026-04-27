@@ -91,7 +91,7 @@
 - [x] **Bump `flutter_lints` to ^4.0.0** — the project uses `flutter_lints: ^2.0.0`; Flutter 3.16+ ships v4. Upgrading surfaces new lint warnings that flag several of the issues above at compile time.
   - File(s): `pubspec.yaml`
 
-- [ ] **Replace `SyncEngine._mergeByTimestamp` linear tombstone scan** — `firstWhere` over the tombstones list is called per entry during merge, making it O(n × t); build a `Map<String, Tombstone>` keyed by `'$type:$id'` once per merge call.
+- [x] **Replace `SyncEngine._mergeByTimestamp` linear tombstone scan** — `firstWhere` over the tombstones list is called per entry during merge, making it O(n × t); build a `Map<String, Tombstone>` keyed by `'$type:$id'` once per merge call.
   - File(s): `lib/sync/sync_engine.dart` (lines 274–277)
 
 - [ ] **Unify `withAlpha` / `withValues(alpha:)` color calls** — `config_screen.dart` uses `withValues(alpha:)` while `otp_list_screen.dart` uses `withAlpha`; pick one API and apply consistently.
