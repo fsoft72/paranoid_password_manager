@@ -1,5 +1,6 @@
-import '../utils.dart';
 import 'package:get/get.dart';
+
+import '../utils.dart';
 
 /// Supported TOTP hash algorithms.
 enum OtpAlgorithm {

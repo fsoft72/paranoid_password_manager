@@ -568,7 +568,7 @@ Expected: FAIL with "no such getter `workspaceIds`".
 
 In `lib/otp/otp_entry.dart`:
 
-3a. At the top, add `import 'package:get/get.dart';` after `import '../utils.dart';`.
+3a. At the top, add `import 'package:get/get.dart';` ABOVE `import '../utils.dart';` (package imports come first; insert a blank line between the two import groups).
 
 3b. Inside the `OtpEntry` class, immediately after `int lastModified;`, add:
 
