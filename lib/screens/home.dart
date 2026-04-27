@@ -1,5 +1,3 @@
-// ignore_for_file: must_be_immutable
-
 import 'package:liwe3/components/dialog.dart';
 import 'package:upgrader/upgrader.dart';
 import 'package:flutter/material.dart';
@@ -22,8 +20,33 @@ import 'template_manager.dart';
 import 'workspace_selection.dart';
 import '../icons.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late final TextEditingController _searchController;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(text: appStore.searchQuery.value);
+    _searchController.addListener(_onSearchChanged);
+  }
+
+  @override
+  void dispose() {
+    _searchController.removeListener(_onSearchChanged);
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged() {
+    appStore.searchQuery.value = _searchController.text;
+  }
 
   Vault get vault => appStore.getVault();
   RxString get searchQuery => appStore.searchQuery;
@@ -60,11 +83,7 @@ class HomeScreen extends StatelessWidget {
   List<FormTemplate> get templates => vault.templates;
 
   Widget _searchBar() {
-    final controller = TextEditingController(text: searchQuery.value);
-    controller.addListener(() {
-      searchQuery.value = controller.text;
-    });
-    final colorScheme = Theme.of(Get.context!).colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
       constraints: const BoxConstraints(maxWidth: 600),
@@ -81,7 +100,7 @@ class HomeScreen extends StatelessWidget {
           ],
         ),
         child: Obx(() => TextField(
-              controller: controller,
+              controller: _searchController,
               decoration: InputDecoration(
                 hintText: 'Search passwords...',
                 hintStyle: TextStyle(
@@ -93,7 +112,7 @@ class HomeScreen extends StatelessWidget {
                     ? IconButton(
                         icon: Icon(Icons.clear, size: 20, color: Colors.grey[500]),
                         onPressed: () {
-                          controller.clear();
+                          _searchController.clear();
                           searchQuery.value = '';
                         },
                       )
@@ -383,39 +402,43 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Future<String?> promptForPassword({required String title, required String message}) {
+  Future<String?> promptForPassword({required String title, required String message}) async {
     final controller = TextEditingController();
-    return showDialog<String>(
-      context: Get.context!,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(message),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              obscureText: true,
-              decoration: const InputDecoration(
-                hintText: 'Password',
-                border: OutlineInputBorder(),
+    try {
+      return await showDialog<String>(
+        context: Get.context!,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(message),
+              const SizedBox(height: 16),
+              TextField(
+                controller: controller,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  hintText: 'Password',
+                  border: OutlineInputBorder(),
+                ),
               ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(controller.text),
+              child: const Text('OK'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      controller.dispose();
+    }
   }
 
   @override
