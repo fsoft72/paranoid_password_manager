@@ -541,12 +541,11 @@ class Vault {
     await _templateManager.save(force);
     await entriesSave(force);
     await tombstonesSave();
-    if (appStore.otpVault.entries.isNotEmpty) {
-      await appStore.otpVault.save(notifySync: false);
-    }
-    if (appStore.workspaceVault.workspaces.isNotEmpty) {
-      await appStore.workspaceVault.save(notifySync: false);
-    }
+    // Always save these vaults, even when empty: a recently-emptied list must
+    // be persisted so a deletion (e.g. via tombstone replay) is not silently
+    // re-resurrected on the next launch from a stale on-disk file.
+    await appStore.otpVault.save(notifySync: false);
+    await appStore.workspaceVault.save(notifySync: false);
     await saveMeta();
 
     // Bump the sync manifest version on every save
@@ -822,6 +821,18 @@ class Vault {
         appStore.workspaceVault.fromJson(wsJSON);
       } catch (_) {
         // workspaces.json not present in older backups — ignore
+      }
+
+      // Strip workspace IDs from imported entries that don't match any
+      // restored workspace (Decision 9 / Section 10 of the design spec —
+      // backups from older app versions or partial restores can leave
+      // entries pointing at non-existent workspaces).
+      final knownWsIds = appStore.workspaceVault.workspaces.map((w) => w.id).toSet();
+      for (final entry in _entries) {
+        entry.workspaceIds.removeWhere((id) => !knownWsIds.contains(id));
+      }
+      for (final entry in appStore.otpVault.entries) {
+        entry.workspaceIds.removeWhere((id) => !knownWsIds.contains(id));
       }
 
       // save the vault

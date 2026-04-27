@@ -210,16 +210,18 @@ class WorkspaceSelectionScreen extends StatelessWidget {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               final name = controller.text;
               try {
                 appStore.workspaceVault.create(name);
-                appStore.workspaceVault.save();
-                Navigator.pop(ctx);
+                await appStore.workspaceVault.save();
+                if (ctx.mounted) Navigator.pop(ctx);
               } on WorkspaceNameInvalidException {
                 _showError('Workspace name cannot be empty');
               } on WorkspaceNameDuplicateException catch (e) {
                 _showError('A workspace named "${e.name}" already exists');
+              } catch (e) {
+                _showError('Could not save workspace: $e');
               }
             },
             child: const Text('Create'),
@@ -244,16 +246,18 @@ class WorkspaceSelectionScreen extends StatelessWidget {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               final name = controller.text;
               try {
                 appStore.workspaceVault.rename(w.id, name);
-                appStore.workspaceVault.save();
-                Navigator.pop(ctx);
+                await appStore.workspaceVault.save();
+                if (ctx.mounted) Navigator.pop(ctx);
               } on WorkspaceNameInvalidException {
                 _showError('Workspace name cannot be empty');
               } on WorkspaceNameDuplicateException catch (e) {
                 _showError('A workspace named "${e.name}" already exists');
+              } catch (e) {
+                _showError('Could not save workspace: $e');
               }
             },
             child: const Text('Save'),

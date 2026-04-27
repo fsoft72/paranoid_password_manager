@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:paranoid_password_manager/models/workspace.dart';
 import 'package:paranoid_password_manager/models/workspace_exceptions.dart';
 import 'package:paranoid_password_manager/models/workspace_vault.dart';
 
