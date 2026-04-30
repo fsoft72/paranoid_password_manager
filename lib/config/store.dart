@@ -35,6 +35,12 @@ enum SyncStatus {
   pendingPush,
 }
 
+/// Maximum login lockout delay in seconds (5-minute cap).
+const LOGIN_LOCKOUT_CAP_SECONDS = 300;
+
+/// Size of the fast-unlock wrapping key in bytes (AES-256).
+const WRAP_KEY_SIZE_BYTES = 32;
+
 const SETTING_SAVE_JSON = "saveJSON";
 const SETTING_ENABLE_BIOMETRIC = "enableBiometric";
 // Legacy key — kept only for migration cleanup; no longer written.
@@ -130,7 +136,7 @@ class AppStore extends GetxController {
     if (DEBUG_MODE) return;
     _failedLoginAttempts++;
     // 2^(n-1), capped at 300 s (5 min)
-    final delaySecs = (1 << (_failedLoginAttempts - 1)).clamp(1, 300);
+    final delaySecs = (1 << (_failedLoginAttempts - 1)).clamp(1, LOGIN_LOCKOUT_CAP_SECONDS);
     _loginLockedUntil = DateTime.now().add(Duration(seconds: delaySecs));
     zprint('=== Login: failed attempt $_failedLoginAttempts, locked for ${delaySecs}s');
   }
@@ -193,18 +199,43 @@ class AppStore extends GetxController {
       supportsBiometric.value = false;
     }
 
-    saveJSON.value = await secureStorage.read(key: SETTING_SAVE_JSON) == 'true';
-    enableBiometric.value = await secureStorage.read(key: SETTING_ENABLE_BIOMETRIC) == 'true';
-    isMasterPasswordSaved.value = await checkIsMasterPasswordSaved();
-    inactivityTimeout.value = int.parse(await secureStorage.read(key: SETTING_INACTIVITY_TIMEOUT) ?? "0");
+    // --- Load settings from secure storage (with error handling) ---
+    try {
+      saveJSON.value = await secureStorage.read(key: SETTING_SAVE_JSON) == 'true';
+    } catch (e) {
+      zprint('=== AppStore: failed to read SETTING_SAVE_JSON: $e');
+    }
+    try {
+      enableBiometric.value = await secureStorage.read(key: SETTING_ENABLE_BIOMETRIC) == 'true';
+    } catch (e) {
+      zprint('=== AppStore: failed to read SETTING_ENABLE_BIOMETRIC: $e');
+    }
+    try {
+      isMasterPasswordSaved.value = await checkIsMasterPasswordSaved();
+    } catch (e) {
+      zprint('=== AppStore: failed to check master password: $e');
+    }
+    try {
+      inactivityTimeout.value = int.parse(await secureStorage.read(key: SETTING_INACTIVITY_TIMEOUT) ?? "0");
+    } catch (e) {
+      zprint('=== AppStore: failed to read SETTING_INACTIVITY_TIMEOUT: $e');
+    }
 
     // Screenshot policy: default OFF (secure) when setting is absent.
-    allowScreenshots.value = await secureStorage.read(key: SETTING_ALLOW_SCREENSHOTS) == 'true';
+    try {
+      allowScreenshots.value = await secureStorage.read(key: SETTING_ALLOW_SCREENSHOTS) == 'true';
+    } catch (e) {
+      zprint('=== AppStore: failed to read SETTING_ALLOW_SCREENSHOTS: $e');
+    }
     await _applyScreenshotPolicy();
 
     // Fast-unlock preference: default ON. Any value other than "false" enables it.
-    final fastUnlockRaw = await secureStorage.read(key: SETTING_FAST_UNLOCK_ENABLED);
-    fastUnlockEnabled.value = fastUnlockRaw != 'false';
+    try {
+      final fastUnlockRaw = await secureStorage.read(key: SETTING_FAST_UNLOCK_ENABLED);
+      fastUnlockEnabled.value = fastUnlockRaw != 'false';
+    } catch (e) {
+      zprint('=== AppStore: failed to read SETTING_FAST_UNLOCK_ENABLED: $e');
+    }
 
     // Silently restore the derived key if the user has fast unlock enabled.
     // Failure (stale cache, rotated Keystore key, etc.) is silent — the user
@@ -214,31 +245,62 @@ class AppStore extends GetxController {
     }
 
     // Sync settings
-    syncEnabled.value = await secureStorage.read(key: SETTING_SYNC_ENABLED) == 'true';
-    syncBackendType.value = await secureStorage.read(key: SETTING_SYNC_BACKEND) ?? '';
-    syncRemotePath.value = await secureStorage.read(key: SETTING_SYNC_REMOTE_PATH) ?? 'ParanoidPasswordManager';
+    try {
+      syncEnabled.value = await secureStorage.read(key: SETTING_SYNC_ENABLED) == 'true';
+    } catch (e) {
+      zprint('=== AppStore: failed to read SETTING_SYNC_ENABLED: $e');
+    }
+    try {
+      syncBackendType.value = await secureStorage.read(key: SETTING_SYNC_BACKEND) ?? '';
+    } catch (e) {
+      zprint('=== AppStore: failed to read SETTING_SYNC_BACKEND: $e');
+    }
+    try {
+      syncRemotePath.value = await secureStorage.read(key: SETTING_SYNC_REMOTE_PATH) ?? 'ParanoidPasswordManager';
+    } catch (e) {
+      zprint('=== AppStore: failed to read SETTING_SYNC_REMOTE_PATH: $e');
+    }
     // User-provided overrides from secure storage (may be empty)
-    googleClientId.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_ID) ?? '';
-    googleClientSecret.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_SECRET) ?? '';
+    try {
+      googleClientId.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_ID) ?? '';
+    } catch (e) {
+      zprint('=== AppStore: failed to read SETTING_GOOGLE_CLIENT_ID: $e');
+    }
+    try {
+      googleClientSecret.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_SECRET) ?? '';
+    } catch (e) {
+      zprint('=== AppStore: failed to read SETTING_GOOGLE_CLIENT_SECRET: $e');
+    }
 
     // Sync password (stored as SHA-256 hash, 64 chars)
-    syncPasswordHash.value = await secureStorage.read(key: SETTING_SYNC_PASSWORD) ?? '';
+    try {
+      syncPasswordHash.value = await secureStorage.read(key: SETTING_SYNC_PASSWORD) ?? '';
+    } catch (e) {
+      zprint('=== AppStore: failed to read SETTING_SYNC_PASSWORD: $e');
+    }
 
     // Device ID: generate once and persist
-    String? storedDeviceId = await secureStorage.read(key: SETTING_DEVICE_ID);
-    if (storedDeviceId == null || storedDeviceId.isEmpty) {
-      storedDeviceId = const Uuid().v4();
-      await secureStorage.write(key: SETTING_DEVICE_ID, value: storedDeviceId);
+    try {
+      String? storedDeviceId = await secureStorage.read(key: SETTING_DEVICE_ID);
+      if (storedDeviceId == null || storedDeviceId.isEmpty) {
+        storedDeviceId = const Uuid().v4();
+        await secureStorage.write(key: SETTING_DEVICE_ID, value: storedDeviceId);
+      }
+      deviceId.value = storedDeviceId;
+    } catch (e) {
+      zprint('=== AppStore: failed to read/write SETTING_DEVICE_ID: $e');
     }
-    deviceId.value = storedDeviceId;
 
     // Initialize sync backend if enabled
     if (syncEnabled.value && syncBackendType.value.isNotEmpty) {
       await _initSyncBackend();
     }
 
-    currentWorkspaceId.value =
-        await secureStorage.read(key: SETTING_CURRENT_WORKSPACE_ID) ?? '';
+    try {
+      currentWorkspaceId.value = await secureStorage.read(key: SETTING_CURRENT_WORKSPACE_ID) ?? '';
+    } catch (e) {
+      zprint('=== AppStore: failed to read SETTING_CURRENT_WORKSPACE_ID: $e');
+    }
 
     return true;
   }
@@ -283,14 +345,18 @@ class AppStore extends GetxController {
     if (clientId != null) googleClientId.value = clientId;
     if (clientSecret != null) googleClientSecret.value = clientSecret;
 
-    await secureStorage.write(key: SETTING_SYNC_ENABLED, value: enabled.toString());
-    await secureStorage.write(key: SETTING_SYNC_BACKEND, value: backend);
-    await secureStorage.write(key: SETTING_SYNC_REMOTE_PATH, value: remotePath);
-    if (clientId != null) {
-      await secureStorage.write(key: SETTING_GOOGLE_CLIENT_ID, value: clientId);
-    }
-    if (clientSecret != null) {
-      await secureStorage.write(key: SETTING_GOOGLE_CLIENT_SECRET, value: clientSecret);
+    try {
+      await secureStorage.write(key: SETTING_SYNC_ENABLED, value: enabled.toString());
+      await secureStorage.write(key: SETTING_SYNC_BACKEND, value: backend);
+      await secureStorage.write(key: SETTING_SYNC_REMOTE_PATH, value: remotePath);
+      if (clientId != null) {
+        await secureStorage.write(key: SETTING_GOOGLE_CLIENT_ID, value: clientId);
+      }
+      if (clientSecret != null) {
+        await secureStorage.write(key: SETTING_GOOGLE_CLIENT_SECRET, value: clientSecret);
+      }
+    } catch (e) {
+      zprint('=== AppStore: failed to write sync config: $e');
     }
 
     if (enabled && backend.isNotEmpty) {
@@ -307,7 +373,11 @@ class AppStore extends GetxController {
   /// Pass an empty string to clear the sync password.
   Future<void> setSyncPassword(String hashedPassword) async {
     syncPasswordHash.value = hashedPassword;
-    await secureStorage.write(key: SETTING_SYNC_PASSWORD, value: hashedPassword);
+    try {
+      await secureStorage.write(key: SETTING_SYNC_PASSWORD, value: hashedPassword);
+    } catch (e) {
+      zprint('=== AppStore: failed to write sync password: $e');
+    }
   }
 
   /// Returns the stored sync password hash, or empty string if not set.
@@ -318,14 +388,22 @@ class AppStore extends GetxController {
   void setSaveJSON(bool value) {
     saveJSON.value = value;
 
-    secureStorage.write(key: SETTING_SAVE_JSON, value: value.toString());
+    try {
+      secureStorage.write(key: SETTING_SAVE_JSON, value: value.toString());
+    } catch (e) {
+      zprint('=== AppStore: failed to write SETTING_SAVE_JSON: $e');
+    }
   }
 
   /// Persists the screenshot policy and immediately applies it to the
   /// platform (FLAG_SECURE on Android, app-switcher blur on iOS).
   Future<void> setAllowScreenshots(bool value) async {
     allowScreenshots.value = value;
-    await secureStorage.write(key: SETTING_ALLOW_SCREENSHOTS, value: value.toString());
+    try {
+      await secureStorage.write(key: SETTING_ALLOW_SCREENSHOTS, value: value.toString());
+    } catch (e) {
+      zprint('=== AppStore: failed to write SETTING_ALLOW_SCREENSHOTS: $e');
+    }
     await _applyScreenshotPolicy();
   }
 
@@ -359,7 +437,11 @@ class AppStore extends GetxController {
   /// is persisted immediately so the next launch is already fast.
   Future<void> setFastUnlockEnabled(bool value) async {
     fastUnlockEnabled.value = value;
-    await secureStorage.write(key: SETTING_FAST_UNLOCK_ENABLED, value: value.toString());
+    try {
+      await secureStorage.write(key: SETTING_FAST_UNLOCK_ENABLED, value: value.toString());
+    } catch (e) {
+      zprint('=== AppStore: failed to write SETTING_FAST_UNLOCK_ENABLED: $e');
+    }
     if (value) {
       await persistFastUnlock();
     } else {
@@ -427,10 +509,19 @@ class AppStore extends GetxController {
       final keyBytes = base64.decode(map['key'] as String);
       final saltBytes = base64.decode(map['salt'] as String);
 
-      if (keyBytes.length < KEY_MATERIAL_LENGTH) return false;
+      if (keyBytes.length < KEY_MATERIAL_LENGTH) {
+        // Zero temporary key material before returning.
+        keyBytes.fillRange(0, keyBytes.length, 0);
+        saltBytes.fillRange(0, saltBytes.length, 0);
+        return false;
+      }
 
       derivedKeyBytes = Uint8List.fromList(keyBytes);
       vaultSalt = Uint8List.fromList(saltBytes);
+      // Zero the temporary decoded key material — only [derivedKeyBytes] and
+      // [vaultSalt] should hold the live copies.
+      keyBytes.fillRange(0, keyBytes.length, 0);
+      saltBytes.fillRange(0, saltBytes.length, 0);
       zprint('=== FastUnlock: cached key restored, skipping PBKDF2');
       return true;
     } catch (e) {
@@ -451,9 +542,11 @@ class AppStore extends GetxController {
     var wrapKeyB64 = await _fastUnlockStorage.read(key: SETTING_FAST_UNLOCK_WRAP_KEY);
     if (wrapKeyB64 == null || wrapKeyB64.isEmpty) {
       final rng = Random.secure();
-      final wrapKeyBytes = Uint8List.fromList(List<int>.generate(32, (_) => rng.nextInt(256)));
+      final wrapKeyBytes = Uint8List.fromList(List<int>.generate(WRAP_KEY_SIZE_BYTES, (_) => rng.nextInt(256)));
       wrapKeyB64 = base64.encode(wrapKeyBytes);
       await _fastUnlockStorage.write(key: SETTING_FAST_UNLOCK_WRAP_KEY, value: wrapKeyB64);
+      // Zero the wrapping key bytes — only the base64-encoded form is persisted.
+      wrapKeyBytes.fillRange(0, wrapKeyBytes.length, 0);
     }
 
     final wrapKey = keyFromBytes(base64.decode(wrapKeyB64));
@@ -483,7 +576,11 @@ class AppStore extends GetxController {
   void setInactivityTimeout(int value) {
     inactivityTimeout.value = value;
 
-    secureStorage.write(key: SETTING_INACTIVITY_TIMEOUT, value: value.toString());
+    try {
+      secureStorage.write(key: SETTING_INACTIVITY_TIMEOUT, value: value.toString());
+    } catch (e) {
+      zprint('=== AppStore: failed to write SETTING_INACTIVITY_TIMEOUT: $e');
+    }
   }
 
   /// Persists the current workspace selection.
@@ -492,7 +589,11 @@ class AppStore extends GetxController {
   /// [reconcileCurrentWorkspace] resets a stale ID after sync deletions.
   Future<void> setCurrentWorkspaceId(String id) async {
     currentWorkspaceId.value = id;
-    await secureStorage.write(key: SETTING_CURRENT_WORKSPACE_ID, value: id);
+    try {
+      await secureStorage.write(key: SETTING_CURRENT_WORKSPACE_ID, value: id);
+    } catch (e) {
+      zprint('=== AppStore: failed to write SETTING_CURRENT_WORKSPACE_ID: $e');
+    }
   }
 
   /// Resets [currentWorkspaceId] to '' if it points to a workspace that no
@@ -547,7 +648,11 @@ class AppStore extends GetxController {
   void setEnableBiometric(bool value) async {
     enableBiometric.value = value;
 
-    await secureStorage.write(key: SETTING_ENABLE_BIOMETRIC, value: value.toString());
+    try {
+      await secureStorage.write(key: SETTING_ENABLE_BIOMETRIC, value: value.toString());
+    } catch (e) {
+      zprint('=== AppStore: failed to write SETTING_ENABLE_BIOMETRIC: $e');
+    }
 
     if (value == false) {
       deleteMasterPassword();
@@ -566,16 +671,20 @@ class AppStore extends GetxController {
     if (!enableBiometric.value) return;
     if (derivedKeyBytes == null || vaultSalt == null) return;
 
-    await secureStorage.write(
-      key: SETTING_DERIVED_KEY,
-      value: base64.encode(derivedKeyBytes!),
-    );
-    await secureStorage.write(
-      key: SETTING_DERIVED_SALT,
-      value: base64.encode(vaultSalt!),
-    );
-    // Remove any legacy plain-text password entry left by older versions.
-    await secureStorage.delete(key: SETTING_MASTER_PASSWORD);
+    try {
+      await secureStorage.write(
+        key: SETTING_DERIVED_KEY,
+        value: base64.encode(derivedKeyBytes!),
+      );
+      await secureStorage.write(
+        key: SETTING_DERIVED_SALT,
+        value: base64.encode(vaultSalt!),
+      );
+      // Remove any legacy plain-text password entry left by older versions.
+      await secureStorage.delete(key: SETTING_MASTER_PASSWORD);
+    } catch (e) {
+      zprint('=== AppStore: failed to write biometric key material: $e');
+    }
   }
 
   /// Restores derived key material from secure storage for biometric unlock.
@@ -585,21 +694,26 @@ class AppStore extends GetxController {
   /// The master password is never loaded from storage.
   /// Falls back to the legacy plain-text key only for migration purposes.
   Future<String> getMasterPassword() async {
-    final keyB64 = await secureStorage.read(key: SETTING_DERIVED_KEY);
-    final saltB64 = await secureStorage.read(key: SETTING_DERIVED_SALT);
+    try {
+      final keyB64 = await secureStorage.read(key: SETTING_DERIVED_KEY);
+      final saltB64 = await secureStorage.read(key: SETTING_DERIVED_SALT);
 
-    if (keyB64 != null && keyB64.isNotEmpty && saltB64 != null && saltB64.isNotEmpty) {
-      derivedKeyBytes = base64.decode(keyB64);
-      vaultSalt = base64.decode(saltB64);
-      // Password is intentionally not stored; clear any residual in-memory value.
-      password.value = "";
+      if (keyB64 != null && keyB64.isNotEmpty && saltB64 != null && saltB64.isNotEmpty) {
+        derivedKeyBytes = base64.decode(keyB64);
+        vaultSalt = base64.decode(saltB64);
+        // Password is intentionally not stored; clear any residual in-memory value.
+        password.value = "";
+        return "";
+      }
+
+      // Legacy fallback: plain-text password stored by an older version.
+      // This path will be used once and then superseded on the next biometric enable.
+      password.value = await secureStorage.read(key: SETTING_MASTER_PASSWORD) ?? "";
+      return password.value;
+    } catch (e) {
+      zprint('=== AppStore: failed to read master password from storage: $e');
       return "";
     }
-
-    // Legacy fallback: plain-text password stored by an older version.
-    // This path will be used once and then superseded on the next biometric enable.
-    password.value = await secureStorage.read(key: SETTING_MASTER_PASSWORD) ?? "";
-    return password.value;
   }
 
   /// Persists the password in memory (for the current session only) and updates
@@ -611,21 +725,29 @@ class AppStore extends GetxController {
   }
 
   Future<bool> checkIsMasterPasswordSaved() async {
-    // Check new derived-key storage first.
-    final k = await secureStorage.read(key: SETTING_DERIVED_KEY);
-    if (k != null && k.isNotEmpty) return true;
+    try {
+      // Check new derived-key storage first.
+      final k = await secureStorage.read(key: SETTING_DERIVED_KEY);
+      if (k != null && k.isNotEmpty) return true;
 
-    // Legacy: plain-text password from an older version.
-    final p = await secureStorage.read(key: SETTING_MASTER_PASSWORD);
-    if (p != null && p.isNotEmpty) return true;
+      // Legacy: plain-text password from an older version.
+      final p = await secureStorage.read(key: SETTING_MASTER_PASSWORD);
+      if (p != null && p.isNotEmpty) return true;
+    } catch (e) {
+      zprint('=== AppStore: failed to check master password saved: $e');
+    }
 
     return false;
   }
 
   void deleteMasterPassword() async {
-    await secureStorage.delete(key: SETTING_DERIVED_KEY);
-    await secureStorage.delete(key: SETTING_DERIVED_SALT);
-    await secureStorage.delete(key: SETTING_MASTER_PASSWORD); // Legacy cleanup.
+    try {
+      await secureStorage.delete(key: SETTING_DERIVED_KEY);
+      await secureStorage.delete(key: SETTING_DERIVED_SALT);
+      await secureStorage.delete(key: SETTING_MASTER_PASSWORD); // Legacy cleanup.
+    } catch (e) {
+      zprint('=== AppStore: failed to delete master password: $e');
+    }
   }
 
   void setPassword(String password) {
@@ -668,11 +790,12 @@ class AppStore extends GetxController {
     kdfProgress.value = 0.0;
 
     if (useHkdf) {
-      // V2 KDF: single PBKDF2 block (32 bytes) + HKDF-Expand to 96 bytes.
+      // V2 KDF: single PBKDF2 block + HKDF-Expand to full key material.
       await for (final event in deriveKeyMaterialWithProgress(
-        password, salt,
+        password,
+        salt,
         iterations: iterations,
-        outputLength: 32,
+        outputLength: AES_KEY_SIZE_BYTES,
       )) {
         kdfProgress.value = event.progress;
         if (event.key != null) {
@@ -681,12 +804,15 @@ class AppStore extends GetxController {
             utf8.encode(HKDF_INFO),
             KEY_MATERIAL_LENGTH,
           );
+          // Zero the intermediate PBKDF2 output — only [derivedKeyBytes] is needed.
+          event.key!.fillRange(0, event.key!.length, 0);
         }
       }
     } else {
       // Legacy KDF: derive 96 bytes directly via PBKDF2 (3 blocks).
       await for (final event in deriveKeyMaterialWithProgress(
-        password, salt,
+        password,
+        salt,
         iterations: iterations,
       )) {
         kdfProgress.value = event.progress;

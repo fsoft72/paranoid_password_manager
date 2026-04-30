@@ -31,15 +31,29 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+/// Debounce delay for search input (milliseconds).
+const SEARCH_DEBOUNCE_MS = 300;
+
 class _HomeScreenState extends State<HomeScreen> {
   late final TextEditingController _searchController;
   Timer? _searchDebounce;
+
+  /// Cached filtered+sorted entries, invalidated by [_cacheWorkers].
+  List<VaultEntry> _cachedEntries = [];
+  bool _entriesDirty = true;
+  final List<Worker> _cacheWorkers = [];
 
   @override
   void initState() {
     super.initState();
     _searchController = TextEditingController(text: appStore.searchQuery.value);
     _searchController.addListener(_onSearchChanged);
+
+    // Invalidate entries cache when any dependency changes.
+    _cacheWorkers.add(ever(appStore.searchQuery, (_) => _entriesDirty = true));
+    _cacheWorkers.add(ever(appStore.currentWorkspaceId, (_) => _entriesDirty = true));
+    _cacheWorkers.add(ever(appStore.vault, (_) => _entriesDirty = true));
+    _cacheWorkers.add(ever(appStore.vault.value.entries, (_) => _entriesDirty = true));
   }
 
   @override
@@ -47,12 +61,15 @@ class _HomeScreenState extends State<HomeScreen> {
     _searchDebounce?.cancel();
     _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
+    for (final w in _cacheWorkers) {
+      w.dispose();
+    }
     super.dispose();
   }
 
   void _onSearchChanged() {
     _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+    _searchDebounce = Timer(const Duration(milliseconds: SEARCH_DEBOUNCE_MS), () {
       if (!mounted) return;
       appStore.searchQuery.value = _searchController.text;
     });
@@ -60,18 +77,31 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Vault get vault => appStore.getVault();
   RxString get searchQuery => appStore.searchQuery;
-  List<VaultEntry> get entries {
-    List<VaultEntry> entr = searchQuery.value == ''
-        ? [...vault.entries]
-        : [...vault.search(searchQuery.value)];
 
+  /// Returns the filtered and sorted list of vault entries.
+  ///
+  /// Results are cached and only recomputed when the search query,
+  /// workspace filter, or vault entries change (tracked via [Worker]s).
+  /// Reactive dependencies are still accessed so that [Obx] widgets
+  /// rebuild when the data changes.
+  List<VaultEntry> get entries {
+    // Access reactive deps so Obx tracks them for rebuilds.
+    final query = searchQuery.value;
     final wsId = appStore.currentWorkspaceId.value;
+    final _ = vault.entries;
+
+    if (!_entriesDirty) return _cachedEntries;
+
+    List<VaultEntry> entr = query == '' ? [...vault.entries] : [...vault.search(query)];
+
     if (wsId.isNotEmpty) {
       entr = entr.where((e) => e.workspaceIds.contains(wsId)).toList();
     }
 
     entr.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-    return entr;
+    _cachedEntries = entr;
+    _entriesDirty = false;
+    return _cachedEntries;
   }
 
   // Group entries by first letter
@@ -454,125 +484,122 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               const SyncStatusBanner(),
               Expanded(child: Obx(
-            () {
-              final grouped = groupedEntries;
-              final letters = grouped.keys.toList()..sort();
+                () {
+                  final grouped = groupedEntries;
+                  final letters = grouped.keys.toList()..sort();
 
-              if (letters.isEmpty &&
-                  appStore.currentWorkspaceId.value.isNotEmpty &&
-                  searchQuery.value.isEmpty) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Text(
-                      'No entries in this workspace yet.',
-                      style: TextStyle(color: Colors.grey[500]),
-                    ),
-                  ),
-                );
-              }
-
-              // Pre-flatten into a single list of (header | entry) for O(1) lookup.
-              final List<Object> flat = [];
-              for (final letter in letters) {
-                flat.add(letter);
-                flat.addAll(grouped[letter]!);
-              }
-
-              return ListView.builder(
-                itemCount: flat.length,
-                itemBuilder: (context, index) {
-                  final item = flat[index];
-
-                  if (item is String) {
-                    return Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary.withAlpha(15),
-                        border: Border(
-                          bottom: BorderSide(
-                            color: colorScheme.primary.withAlpha(25),
-                            width: 0.5,
-                          ),
-                        ),
-                      ),
-                      child: Text(
-                        item,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.primary.withAlpha(200),
-                          letterSpacing: 1,
+                  if (letters.isEmpty && appStore.currentWorkspaceId.value.isNotEmpty && searchQuery.value.isEmpty) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Text(
+                          'No entries in this workspace yet.',
+                          style: TextStyle(color: Colors.grey[500]),
                         ),
                       ),
                     );
                   }
 
-                  final entry = item as VaultEntry;
-                  return Dismissible(
-                    key: Key(entry.id),
-                    direction: DismissDirection.endToStart,
-                    confirmDismiss: (direction) async {
-                      bool confirm = (await confirmDialog(
-                            title: 'Delete entry',
-                            content: 'Are you sure you want to delete ${entry.title}?',
-                            confirm: () {
-                              vault.delEntry(entry);
-                              Get.back(result: true);
-                            },
-                          )) ??
-                          false;
-                      return confirm;
-                    },
-                    background: Container(
-                      alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 20.0),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Colors.red.withAlpha(0), Colors.red.withAlpha(200)],
-                        ),
-                      ),
-                      child: const Icon(Icons.delete, color: Colors.white),
-                    ),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-                      leading: Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: colorFromHex(entry.iconColor) ?? colorScheme.primary.withAlpha(60),
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: [
-                            BoxShadow(
-                              color: (colorFromHex(entry.iconColor) ?? colorScheme.primary)
-                                  .withAlpha(30),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
+                  // Pre-flatten into a single list of (header | entry) for O(1) lookup.
+                  final List<Object> flat = [];
+                  for (final letter in letters) {
+                    flat.add(letter);
+                    flat.addAll(grouped[letter]!);
+                  }
+
+                  return ListView.builder(
+                    itemCount: flat.length,
+                    itemBuilder: (context, index) {
+                      final item = flat[index];
+
+                      if (item is String) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary.withAlpha(15),
+                            border: Border(
+                              bottom: BorderSide(
+                                color: colorScheme.primary.withAlpha(25),
+                                width: 0.5,
+                              ),
                             ),
-                          ],
+                          ),
+                          child: Text(
+                            item,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: colorScheme.primary.withAlpha(200),
+                              letterSpacing: 1,
+                            ),
+                          ),
+                        );
+                      }
+
+                      final entry = item as VaultEntry;
+                      return Dismissible(
+                        key: Key(entry.id),
+                        direction: DismissDirection.endToStart,
+                        confirmDismiss: (direction) async {
+                          bool confirm = (await confirmDialog(
+                                title: 'Delete entry',
+                                content: 'Are you sure you want to delete ${entry.title}?',
+                                confirm: () {
+                                  vault.delEntry(entry);
+                                  Get.back(result: true);
+                                },
+                              )) ??
+                              false;
+                          return confirm;
+                        },
+                        background: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 20.0),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [Colors.red.withAlpha(0), Colors.red.withAlpha(200)],
+                            ),
+                          ),
+                          child: const Icon(Icons.delete, color: Colors.white),
                         ),
-                        child: Center(
-                          child: entry.icon != null && entry.icon!.isNotEmpty
-                              ? AppIcons.getColoredIcon(entry.icon, 'FFFFFF', 28)
-                              : const Icon(Icons.lock, size: 28, color: Colors.white),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+                          leading: Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: colorFromHex(entry.iconColor) ?? colorScheme.primary.withAlpha(60),
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: (colorFromHex(entry.iconColor) ?? colorScheme.primary).withAlpha(30),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Center(
+                              child: entry.icon != null && entry.icon!.isNotEmpty
+                                  ? AppIcons.getColoredIcon(entry.icon, 'FFFFFF', 28)
+                                  : const Icon(Icons.lock, size: 28, color: Colors.white),
+                            ),
+                          ),
+                          title: Text(
+                            entry.title,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          onTap: () {
+                            Get.to(() => EntryViewScreen(vaultEntry: entry));
+                          },
                         ),
-                      ),
-                      title: Text(
-                        entry.title,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      onTap: () {
-                        Get.to(() => EntryViewScreen(vaultEntry: entry));
-                      },
-                    ),
+                      );
+                    },
                   );
                 },
-              );
-            },
-          )),
+              )),
             ],
           ),
         ),
@@ -602,4 +629,3 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
-

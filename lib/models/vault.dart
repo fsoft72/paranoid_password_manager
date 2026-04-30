@@ -25,6 +25,15 @@ import '../utils.dart';
 // ignore: constant_identifier_names
 const SAVE_FORMAT = 4;
 
+/// Fallback PBKDF2 iteration count for vaults saved before the iterations
+/// field was added to vault.meta.  Do NOT change — must match the value that
+/// was hardcoded when those vaults were created.
+// ignore: constant_identifier_names
+const LEGACY_PBKDF2_ITERATIONS = 600000;
+
+/// Debounce delay for coalesced vault saves (milliseconds).
+const SAVE_VAULT_DEBOUNCE_MS = 500;
+
 /// Known plaintext constant used by format-4 encryption check (GCM).
 const _ENC_CHECK_PLAINTEXT = 'paranoid_enc_check_v4';
 
@@ -147,8 +156,8 @@ class Vault {
     if (format >= 4 && map['salt'] != null) {
       // Format 4+: GCM authenticated encryption check
       final salt = Uint8List.fromList(base64.decode(map['salt']));
-      // Read stored iteration count; default 600000 for vaults saved before this field existed.
-      final storedIterations = map['iterations'] as int? ?? 600000;
+      // Read stored iteration count; default to legacy value for vaults saved before this field existed.
+      final storedIterations = map['iterations'] as int? ?? LEGACY_PBKDF2_ITERATIONS;
       // Read KDF scheme; vaults without this field use the legacy 96-byte PBKDF2.
       final kdfScheme = map['kdf'] as String?;
       final useHkdf = kdfScheme == KDF_PBKDF2_HKDF;
@@ -156,7 +165,8 @@ class Vault {
       // Skip PBKDF2 when derived key was already restored from biometric storage.
       if (appStore.derivedKeyBytes == null) {
         await appStore.deriveAndCacheKey(
-          appStore.getPassword(), salt,
+          appStore.getPassword(),
+          salt,
           iterations: storedIterations,
           useHkdf: useHkdf,
         );
@@ -586,7 +596,7 @@ class Vault {
   /// edit bursts; use [saveVault] directly when you need to await completion.
   void requestSaveVault({bool force = false, bool notifySync = true}) {
     _saveDebounce?.cancel();
-    _saveDebounce = Timer(const Duration(milliseconds: 500), () {
+    _saveDebounce = Timer(const Duration(milliseconds: SAVE_VAULT_DEBOUNCE_MS), () {
       saveVault(force: force, notifySync: notifySync);
     });
   }

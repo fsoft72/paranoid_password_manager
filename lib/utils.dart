@@ -30,6 +30,9 @@ const IV_LENGTH = 16;
 /// Length of GCM nonce in bytes (96-bit, per NIST SP 800-38D).
 const GCM_NONCE_LENGTH = 12;
 
+/// AES-256 key size in bytes.
+const AES_KEY_SIZE_BYTES = 32;
+
 /// Magic bytes identifying GCM-encrypted data: ASCII "GCM\0".
 const GCM_MAGIC = [0x47, 0x43, 0x4D, 0x00];
 

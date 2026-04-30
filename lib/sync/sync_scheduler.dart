@@ -25,6 +25,10 @@ class SyncScheduler {
   static const DEBOUNCE_SECONDS = 5;
   static const POLL_INTERVAL_SECONDS = 60;
   static const MAX_RETRY_SECONDS = 300; // 5 min backoff cap
+  static const STATUS_CLEAR_SECONDS = 8;
+  static const CONSECUTIVE_FAILURE_THRESHOLD = 3;
+  static const OFFLINE_RETRY_SECONDS = 30;
+  static const RESYNC_DELAY_SECONDS = 1;
 
   /// Called from vault.saveVault() / otpVault.save() after local changes.
   ///
@@ -200,7 +204,7 @@ class SyncScheduler {
 
       if (_pendingResync && !_stopped) {
         _pendingResync = false;
-        Future.delayed(const Duration(seconds: 1), () => _runSync());
+        Future.delayed(const Duration(seconds: RESYNC_DELAY_SECONDS), () => _runSync());
       }
     }
   }
@@ -210,13 +214,13 @@ class SyncScheduler {
     _consecutiveFailures++;
     appStore.syncStatus.value = SyncStatus.error;
     appStore.syncStatusMessage.value = message;
-    _autoClearStatus(const Duration(seconds: 8));
+    _autoClearStatus(const Duration(seconds: STATUS_CLEAR_SECONDS));
 
-    if (_consecutiveFailures >= 3) {
+    if (_consecutiveFailures >= CONSECUTIVE_FAILURE_THRESHOLD) {
       zprint('=== SyncScheduler: $_consecutiveFailures consecutive failures, backing off');
       _periodicTimer?.cancel();
-      final backoffSeconds = (POLL_INTERVAL_SECONDS * _consecutiveFailures)
-          .clamp(POLL_INTERVAL_SECONDS, MAX_RETRY_SECONDS);
+      final backoffSeconds =
+          (POLL_INTERVAL_SECONDS * _consecutiveFailures).clamp(POLL_INTERVAL_SECONDS, MAX_RETRY_SECONDS);
       _periodicTimer = Timer(Duration(seconds: backoffSeconds), () {
         if (!_stopped) {
           _runSync();
@@ -234,7 +238,7 @@ class SyncScheduler {
 
     // Retry in 30s
     _periodicTimer?.cancel();
-    _periodicTimer = Timer(const Duration(seconds: 30), () {
+    _periodicTimer = Timer(const Duration(seconds: OFFLINE_RETRY_SECONDS), () {
       if (!_stopped) {
         _runSync();
         _restartPeriodicTimer();
@@ -246,8 +250,7 @@ class SyncScheduler {
   void _autoClearStatus(Duration duration) {
     _statusClearTimer?.cancel();
     _statusClearTimer = Timer(duration, () {
-      if (appStore.syncStatus.value == SyncStatus.synced ||
-          appStore.syncStatus.value == SyncStatus.error) {
+      if (appStore.syncStatus.value == SyncStatus.synced || appStore.syncStatus.value == SyncStatus.error) {
         appStore.syncStatus.value = SyncStatus.idle;
         appStore.syncStatusMessage.value = '';
       }
