@@ -1,5 +1,24 @@
 # Changes
 
+## 2026-05-29 - Fix: Template Manager froze the app (setState-during-build loop)
+
+### Fixed
+- Opening the Template Manager froze the app on release builds (and threw
+  `setState()/markNeedsBuild() called during build` on an `Obx`/`SliverList`
+  in debug).
+- Root cause: the `templates` getter in `template_manager.dart` sorted
+  `vault.templates` - an `RxList` - **in place**. The getter runs inside the
+  `Obx`/`ListView` build, so `.sort()` mutated the observable mid-build and
+  fired a change notification, marking the `Obx` dirty during its own build.
+  In release that became an infinite build->notify->build loop = frozen UI.
+- The getter now sorts a `toList()` copy and returns a plain `List`; reading
+  `vault.templates` via `toList()` still subscribes the `Obx`, so reactivity is
+  preserved without mutating the list during build.
+- The two post-`duplicateTemplate` refreshes now call `vault.templates.refresh()`
+  (in event handlers - a safe context), not the (now non-Rx) getter result.
+- The 2FA list was confirmed safe (its `search()` returns a copy); its earlier
+  freeze was collateral from the already-locked UI.
+
 ## 2026-05-29 - Feature: global sync-activity indicator
 
 ### Added

@@ -14,9 +14,15 @@ class TemplateManagerScreen extends StatelessWidget {
 
   Vault get vault => appStore.getVault();
 
-  // Sort templates alphabetically by name
-  RxList<FormTemplate> get templates {
-    final templatesList = vault.templates;
+  // Sort templates alphabetically by name.
+  //
+  // MUST sort a copy, never `vault.templates` itself: this getter runs inside
+  // an Obx/ListView build, and mutating the RxList (.sort reorders in place)
+  // fires a change notification mid-build -> "markNeedsBuild during build",
+  // which loops and freezes the UI in release. Reading `vault.templates` via
+  // toList() still subscribes the Obx, so reactivity is preserved.
+  List<FormTemplate> get templates {
+    final templatesList = vault.templates.toList();
     templatesList.sort((a, b) => a.name.value.toLowerCase().compareTo(b.name.value.toLowerCase()));
     return templatesList;
   }
@@ -155,7 +161,7 @@ class TemplateManagerScreen extends StatelessWidget {
                                                     break;
                                                   case 'duplicate':
                                                     vault.duplicateTemplate(template);
-                                                    templates.refresh();
+                                                    vault.templates.refresh();
                                                     appStore.getVault().templatesSave(true);
                                                     break;
                                                   case 'delete':
@@ -278,7 +284,9 @@ class TemplateManagerScreen extends StatelessWidget {
                                               label: Text('Duplicate', style: TextStyle(color: colorScheme.primary.withAlpha(180))),
                                               onPressed: () {
                                                 vault.duplicateTemplate(template);
-                                                templates.refresh();
+                                                // Refresh the underlying RxList (safe here - event
+                                                // handler, not during build) so the Obx rebuilds.
+                                                vault.templates.refresh();
                                                 appStore.getVault().templatesSave(true);
                                               },
                                               style: TextButton.styleFrom(
