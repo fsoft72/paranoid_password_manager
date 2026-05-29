@@ -678,6 +678,31 @@ class _MasterPasswordScreenState extends State<MasterPasswordScreen> with Ticker
   }
 }
 
+/// Size-independent, per-particle constants for [_ParticlePainter].
+///
+/// [fx]/[fy] are base positions as fractions of the canvas (0..1); the rest
+/// describe the gentle orbit. All values come from a fixed-seed RNG, so they
+/// are computed once and reused for every frame.
+class _Particle {
+  const _Particle({
+    required this.fx,
+    required this.fy,
+    required this.speed,
+    required this.radius,
+    required this.orbitX,
+    required this.orbitY,
+    required this.phase,
+  });
+
+  final double fx;
+  final double fy;
+  final double speed;
+  final double radius;
+  final double orbitX;
+  final double orbitY;
+  final double phase;
+}
+
 /// Custom painter that draws floating particles for the branding panel.
 class _ParticlePainter extends CustomPainter {
   _ParticlePainter({
@@ -690,31 +715,52 @@ class _ParticlePainter extends CustomPainter {
   final Color color;
   final int particleCount;
 
+  /// Per-count cache of precomputed particle constants. The RNG uses a fixed
+  /// seed, so the same [particleCount] always yields the same layout — generate
+  /// it once instead of reseeding and re-rolling on every repaint.
+  static final Map<int, List<_Particle>> _cache = {};
+
+  static List<_Particle> _particlesFor(int count) {
+    return _cache.putIfAbsent(count, () {
+      final rng = Random(42); // fixed seed for consistent positions
+      return List<_Particle>.generate(count, (i) {
+        // NB: keep this draw order identical to preserve the original layout.
+        final fx = rng.nextDouble();
+        final fy = rng.nextDouble();
+        final speed = 0.3 + rng.nextDouble() * 0.7;
+        final radius = 1.0 + rng.nextDouble() * 2.5;
+        final orbitX = 10 + rng.nextDouble() * 20;
+        final orbitY = 10 + rng.nextDouble() * 20;
+        return _Particle(
+          fx: fx,
+          fy: fy,
+          speed: speed,
+          radius: radius,
+          orbitX: orbitX,
+          orbitY: orbitY,
+          phase: i * 0.5,
+        );
+      });
+    });
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    final rng = Random(42); // fixed seed for consistent positions
+    final particles = _particlesFor(particleCount);
+    final paint = Paint()..style = PaintingStyle.fill;
 
-    for (int i = 0; i < particleCount; i++) {
-      final baseX = rng.nextDouble() * size.width;
-      final baseY = rng.nextDouble() * size.height;
-      final speed = 0.3 + rng.nextDouble() * 0.7;
-      final radius = 1.0 + rng.nextDouble() * 2.5;
+    for (int i = 0; i < particles.length; i++) {
+      final p = particles[i];
 
-      // Each particle orbits gently
-      final angle = (progress * 2 * pi * speed) + (i * 0.5);
-      final offsetX = cos(angle) * (10 + rng.nextDouble() * 20);
-      final offsetY = sin(angle) * (10 + rng.nextDouble() * 20);
-
-      final x = (baseX + offsetX) % size.width;
-      final y = (baseY + offsetY) % size.height;
+      // Each particle orbits gently around its (fraction-of-canvas) base.
+      final angle = (progress * 2 * pi * p.speed) + p.phase;
+      final x = (p.fx * size.width + cos(angle) * p.orbitX) % size.width;
+      final y = (p.fy * size.height + sin(angle) * p.orbitY) % size.height;
 
       final alpha = (80 + 80 * sin(progress * 2 * pi + i)).round().clamp(30, 180);
 
-      final paint = Paint()
-        ..color = color.withAlpha(alpha)
-        ..style = PaintingStyle.fill;
-
-      canvas.drawCircle(Offset(x, y), radius, paint);
+      paint.color = color.withAlpha(alpha);
+      canvas.drawCircle(Offset(x, y), p.radius, paint);
     }
   }
 

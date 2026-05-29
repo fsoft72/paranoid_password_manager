@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-05-29 - Perf: precompute particle layout on the lock screen
+
+`_ParticlePainter` (the animated branding particles on `MasterPasswordScreen`)
+reseeded `Random(42)` and rolled six `nextDouble()` values per particle on
+every repaint of a continuously-running animation. Since the seed is fixed, all
+that work produced identical values each frame.
+
+### Changed
+- Extracted a `_Particle` value type holding the size-independent constants
+  (base position as canvas fractions, speed, radius, orbit amplitudes, phase).
+- `_ParticlePainter` now generates these once per `particleCount` into a static
+  cache (`_particlesFor`) and `paint()` only does the cheap per-frame trig.
+- Hoisted the `Paint` allocation out of the draw loop (reused, color updated
+  per particle).
+
+### Notes
+- Visually identical: same fixed seed, same RNG draw order, same math.
+
 ## 2026-05-29 - Dedupe secure-storage read boilerplate in AppStore.init()
 
 `init()` had ~15 near-identical `try { x = await secureStorage.read(...) }

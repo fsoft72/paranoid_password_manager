@@ -29,7 +29,7 @@
 
 ## Medium
 
-- [ ] **`_ParticlePainter` recomputes everything every animation frame** - it reseeds `Random(42)` and recomputes each particle's base position, speed, and radius on every repaint of a 20s continuous loop, and `shouldRepaint` always returns true. Precompute the static per-particle data once (in the painter constructor / state) and only animate the offset, to cut CPU on the always-on lock screen.
+- [x] **`_ParticlePainter` recomputes everything every animation frame** - it reseeds `Random(42)` and recomputes each particle's base position, speed, and radius on every repaint of a 20s continuous loop, and `shouldRepaint` always returns true. Precompute the static per-particle data once (in the painter constructor / state) and only animate the offset, to cut CPU on the always-on lock screen. **(Fixed 2026-05-29: `_Particle` constants cached once per count via `_particlesFor`; paint() does only per-frame trig.)**
   - File(s): `lib/screens/master_password_screen.dart` (`_ParticlePainter`)
 
 - [ ] **`groupedEntries` is rebuilt on every `Obx` rebuild** - while `entries` is cached via the `_entriesDirty` flag, `groupedEntries` re-iterates the full list and allocates a new map each time the body rebuilds (search input, sync-status banner ticks, etc.). Cache it alongside `_cachedEntries` and invalidate with the same workers.
