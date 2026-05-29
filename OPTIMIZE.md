@@ -35,7 +35,7 @@
 - [x] **`groupedEntries` is rebuilt on every `Obx` rebuild** - while `entries` is cached via the `_entriesDirty` flag, `groupedEntries` re-iterates the full list and allocates a new map each time the body rebuilds (search input, sync-status banner ticks, etc.). Cache it alongside `_cachedEntries` and invalidate with the same workers. **(Fixed 2026-05-29: `_cachedGrouped` built in `_recomputeEntriesIfDirty` alongside `_cachedEntries`.)**
   - File(s): `lib/screens/home.dart` (`groupedEntries`)
 
-- [ ] **Fragile manual cache invalidation in HomeScreen** - four `ever()` workers plus a `_entriesDirty` boolean reimplement what a memoized/computed Rx could do; `ever(appStore.vault.value.entries, ...)` binds to the *current* vault's entries and goes stale if `appStore.vault.value` is ever swapped. Derive the filtered list reactively instead of hand-rolling invalidation.
+- [~] **Fragile manual cache invalidation in HomeScreen** - ~~four `ever()` workers plus a `_entriesDirty` boolean reimplement what a memoized/computed Rx could do; derive the filtered list reactively instead.~~ **Skipped for good (2026-05-29, by decision):** the manual `_entriesDirty` cache works and was just reinforced (grouping now cached too); a reactive rewrite carries regression risk for no meaningful gain.
   - File(s): `lib/screens/home.dart` (`initState`, `entries`)
 
 - [x] **`Vault.search()` allocates a reactive `RxList` per call** - it returns `<VaultEntry>[].obs` even though callers (e.g. `HomeScreen.entries`) only iterate it. Return a plain `List<VaultEntry>` to avoid creating throwaway reactive containers on every search keystroke. **(Fixed 2026-05-29: returns `List<VaultEntry>`.)**
@@ -44,7 +44,7 @@
 - [x] **Duplicated status-pill UI in the Sync tab** - the green/orange "is set / signed in / not signed in" pill (icon + colored container + text) is hand-built three times. Extract a `_statusPill({required bool ok, ...})` helper widget. **(Fixed 2026-05-29: `_statusPill({ok, message})` helper; two call sites collapsed.)**
   - File(s): `lib/screens/config_screen.dart` (`_syncPasswordCard`, `_googleDriveSync`)
 
-- [ ] **`utils.dart` mixes five concerns in one 615-line file** - PBKDF2/HKDF KDF, AES-SIC primitives, AES-GCM primitives, sync-password hashing, and deprecated MD5 legacy helpers all live together. Split into `crypto/kdf.dart`, `crypto/aes.dart`, `crypto/legacy.dart` so the deprecated migration code can be deleted cleanly at the 3.0.0 sunset.
+- [x] **`utils.dart` mixes five concerns in one 615-line file** - PBKDF2/HKDF KDF, AES-SIC primitives, AES-GCM primitives, sync-password hashing, and deprecated MD5 legacy helpers all live together. Split into `crypto/kdf.dart`, `crypto/aes.dart`, `crypto/legacy.dart` so the deprecated migration code can be deleted cleanly at the 3.0.0 sunset. **(Fixed 2026-05-29: split into `crypto/{constants,kdf,aes,legacy}.dart`; `utils.dart` is now a re-export barrel.)**
   - File(s): `lib/utils.dart`
 
 - [x] **`colorFromHex(entry.iconColor)` parsed twice per list row** - the home list computes the icon background color and its shadow color from the same hex string in two separate calls inside `itemBuilder`. Parse once into a local and reuse. **(Fixed 2026-05-29: parsed once into `entryColor`.)**

@@ -1,5 +1,28 @@
 # Changes
 
+## 2026-05-29 - Split utils.dart into focused crypto/ files
+
+`utils.dart` (615 lines) mixed five concerns: KDF, AES-SIC, AES-GCM, sync
+hashing, and deprecated MD5 helpers. Split by concern under `lib/crypto/`,
+keeping `utils.dart` as a re-export barrel so no call sites changed.
+
+### Added
+- `lib/crypto/constants.dart` - shared sizes and scheme identifiers.
+- `lib/crypto/kdf.dart` - PBKDF2 / HKDF derivation, isolate progress, salt
+  generation, `hashSyncPassword`.
+- `lib/crypto/aes.dart` - AES-SIC + AES-256-GCM primitives, nonce/IV/key
+  wrappers, `encBytes3`/`decBytes3`.
+- `lib/crypto/legacy.dart` - deprecated MD5 helpers + `toMD5`, isolated for a
+  clean delete at the 3.0.0 legacy-decrypt sunset.
+
+### Changed
+- `lib/utils.dart` is now a barrel that re-exports the above and keeps the
+  non-crypto `generateID()` (UUID v4).
+
+### Notes
+- Behavior-preserving (code moved verbatim); verified by the existing
+  `utils_test.dart`, which imports through the barrel.
+
 ## 2026-05-29 - Drop dead dtInt parameter from Vault.mkEncCheck
 
 `mkEncCheck(dynamic dtInt)` ignored its argument (format-4 GCM uses a random
