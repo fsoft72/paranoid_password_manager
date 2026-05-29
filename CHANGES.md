@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-05-29 - Fix: sync only worked after closing/reopening the app
+
+### Fixed
+- Enabling or connecting sync mid-session (Settings -> Google Drive) left the
+  background `SyncScheduler` in its initial `_stopped = true` state, because
+  the scheduler is only started once per launch from `loading_screen` (and
+  that early-returns when sync is not yet enabled at unlock time). As a result
+  the "Sync Now" button/menu, autosync-on-change, and periodic polling all
+  no-opped (`forceSyncNow` -> `_runSync` returns on `_stopped`;
+  `notifyLocalChange` returns on `_stopped`) until the app was closed and
+  reopened.
+- `AppStore.setSyncConfig` now starts the scheduler when sync is enabled and
+  stops it when sync is disabled, so manual and automatic sync work
+  immediately within the same session (`store.dart`).
+
 ## 2026-05-29 - Feat: show/hide toggle and insecure-password switch on master password creation
 
 ### Added

@@ -385,7 +385,14 @@ class AppStore extends GetxController {
 
     if (enabled && backend.isNotEmpty) {
       await _initSyncBackend();
+      // Start (or restart) the background scheduler so manual "Sync Now",
+      // autosync-on-change and periodic polling work immediately within this
+      // session. Without this the scheduler stays in its initial _stopped
+      // state until the next app launch, so sync only worked after a
+      // close/reopen.
+      syncScheduler.start();
     } else {
+      syncScheduler.stop();
       syncEngine.setBackend(GoogleDriveBackend()); // Reset
       syncStatus.value = SyncStatus.idle;
     }
