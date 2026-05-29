@@ -23,7 +23,7 @@ class SyncScheduler {
   bool _stopped = true;
 
   static const DEBOUNCE_SECONDS = 5;
-  static const POLL_INTERVAL_SECONDS = 60;
+  static const POLL_INTERVAL_SECONDS = 600;
   static const MAX_RETRY_SECONDS = 300; // 5 min backoff cap
   static const STATUS_CLEAR_SECONDS = 8;
   static const CONSECUTIVE_FAILURE_THRESHOLD = 3;
