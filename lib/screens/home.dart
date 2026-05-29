@@ -308,7 +308,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 24),
                       InkWell(
                         onTap: () {
-                          launchUrl(Uri.parse("https://paranoidpm.os3sites.com"));
+                          launchUrl(Uri.parse("https://www.paranoidpasswordmanager.com"));
                         },
                         child: Container(
                           width: double.infinity,

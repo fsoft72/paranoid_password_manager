@@ -1,5 +1,12 @@
 # Changes
 
+## 2026-05-29 - Bump version to 2.1.0 + update About website
+
+### Changed
+- Version 2.0.1 -> 2.1.0 (`pubspec.yaml`, `lib/config/version.dart`).
+- About dialog "Visit Website" link now points to
+  https://www.paranoidpasswordmanager.com (`lib/screens/home.dart`).
+
 ## 2026-05-29 - Split utils.dart into focused crypto/ files
 
 `utils.dart` (615 lines) mixed five concerns: KDF, AES-SIC, AES-GCM, sync
