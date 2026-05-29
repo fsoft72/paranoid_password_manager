@@ -101,8 +101,10 @@ class Vault {
     return true;
   }
 
-  RxList<VaultEntry> search(String query) {
-    RxList<VaultEntry> result = <VaultEntry>[].obs;
+  /// Returns the entries matching [query]. A plain list (not reactive): callers
+  /// only iterate the result, so allocating an [RxList] per search is wasteful.
+  List<VaultEntry> search(String query) {
+    final result = <VaultEntry>[];
     for (var entry in _entries) {
       if (entry.match(query)) {
         result.add(entry);

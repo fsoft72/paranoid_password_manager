@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-05-29 - Perf: cache home list grouping + lighter search
+
+Three related home-list optimizations:
+
+### Changed
+- `HomeScreen`: `groupedEntries` was re-iterating the full entry list and
+  allocating a new map on every `Obx` rebuild (search keystrokes, sync-banner
+  ticks). Folded the grouping into `_recomputeEntriesIfDirty`, cached as
+  `_cachedGrouped` and invalidated by the same workers as `_cachedEntries`.
+- `Vault.search()` now returns a plain `List<VaultEntry>` instead of an
+  `RxList` (`.obs`); the only caller just iterates it, so the reactive wrapper
+  was wasted allocation per keystroke.
+- `HomeScreen` list rows now parse `colorFromHex(entry.iconColor)` once into a
+  local (`entryColor`) instead of twice (icon background + shadow).
+
 ## 2026-05-29 - Perf: precompute particle layout on the lock screen
 
 `_ParticlePainter` (the animated branding particles on `MasterPasswordScreen`)

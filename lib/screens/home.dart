@@ -38,8 +38,10 @@ class _HomeScreenState extends State<HomeScreen> {
   late final TextEditingController _searchController;
   Timer? _searchDebounce;
 
-  /// Cached filtered+sorted entries, invalidated by [_cacheWorkers].
+  /// Cached filtered+sorted entries and their first-letter grouping, both
+  /// invalidated together by [_cacheWorkers].
   List<VaultEntry> _cachedEntries = [];
+  Map<String, List<VaultEntry>> _cachedGrouped = {};
   bool _entriesDirty = true;
   final List<Worker> _cacheWorkers = [];
 
@@ -78,19 +80,18 @@ class _HomeScreenState extends State<HomeScreen> {
   Vault get vault => appStore.getVault();
   RxString get searchQuery => appStore.searchQuery;
 
-  /// Returns the filtered and sorted list of vault entries.
+  /// Recomputes the cached filtered/sorted entries and their first-letter
+  /// grouping, but only when [_entriesDirty] (set by [_cacheWorkers] when the
+  /// search query, workspace filter, or vault entries change).
   ///
-  /// Results are cached and only recomputed when the search query,
-  /// workspace filter, or vault entries change (tracked via [Worker]s).
-  /// Reactive dependencies are still accessed so that [Obx] widgets
-  /// rebuild when the data changes.
-  List<VaultEntry> get entries {
-    // Access reactive deps so Obx tracks them for rebuilds.
+  /// Reactive dependencies are always accessed first so the enclosing [Obx]
+  /// subscribes to them regardless of cache state.
+  void _recomputeEntriesIfDirty() {
     final query = searchQuery.value;
     final wsId = appStore.currentWorkspaceId.value;
     final _ = vault.entries;
 
-    if (!_entriesDirty) return _cachedEntries;
+    if (!_entriesDirty) return;
 
     List<VaultEntry> entr = query == '' ? [...vault.entries] : [...vault.search(query)];
 
@@ -99,25 +100,28 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     entr.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+
+    final grouped = <String, List<VaultEntry>>{};
+    for (final entry in entr) {
+      final firstLetter = entry.title.isNotEmpty ? entry.title[0].toUpperCase() : '#';
+      (grouped[firstLetter] ??= <VaultEntry>[]).add(entry);
+    }
+
     _cachedEntries = entr;
+    _cachedGrouped = grouped;
     _entriesDirty = false;
+  }
+
+  /// Filtered and sorted vault entries (cached; see [_recomputeEntriesIfDirty]).
+  List<VaultEntry> get entries {
+    _recomputeEntriesIfDirty();
     return _cachedEntries;
   }
 
-  // Group entries by first letter
+  /// Cached entries grouped by first letter (recomputed with [entries]).
   Map<String, List<VaultEntry>> get groupedEntries {
-    final Map<String, List<VaultEntry>> grouped = {};
-
-    for (final entry in entries) {
-      final firstLetter = entry.title.isNotEmpty ? entry.title[0].toUpperCase() : '#';
-
-      if (!grouped.containsKey(firstLetter)) {
-        grouped[firstLetter] = [];
-      }
-      grouped[firstLetter]!.add(entry);
-    }
-
-    return grouped;
+    _recomputeEntriesIfDirty();
+    return _cachedGrouped;
   }
 
   List<FormTemplate> get templates => vault.templates;
@@ -537,6 +541,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       }
 
                       final entry = item as VaultEntry;
+                      // Parse the stored hex once; used for both the icon
+                      // background and its shadow below.
+                      final entryColor = colorFromHex(entry.iconColor);
                       return Dismissible(
                         key: Key(entry.id),
                         direction: DismissDirection.endToStart,
@@ -568,11 +575,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             width: 48,
                             height: 48,
                             decoration: BoxDecoration(
-                              color: colorFromHex(entry.iconColor) ?? colorScheme.primary.withAlpha(60),
+                              color: entryColor ?? colorScheme.primary.withAlpha(60),
                               borderRadius: BorderRadius.circular(12),
                               boxShadow: [
                                 BoxShadow(
-                                  color: (colorFromHex(entry.iconColor) ?? colorScheme.primary).withAlpha(30),
+                                  color: (entryColor ?? colorScheme.primary).withAlpha(30),
                                   blurRadius: 8,
                                   offset: const Offset(0, 2),
                                 ),
