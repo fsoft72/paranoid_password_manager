@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-05-29 - Fix: yellow underline on the global sync indicator
+
+### Fixed
+- The top-right "Sync" pill showed Flutter's yellow "missing Material"
+  double underline under its text. The indicator is mounted in
+  `GetMaterialApp.builder` above the navigator, so it has no Material ancestor.
+  Wrapped the pill in a transparent `Material` (`sync_activity_indicator.dart`).
+
 ## 2026-05-29 - Fix: Template Manager froze the app (setState-during-build loop)
 
 ### Fixed

@@ -38,41 +38,48 @@ class _SyncPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: AppColors.FIELD_ROW_BG.withAlpha(235),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.PRIMARY.withAlpha(80), width: 0.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(60),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: AppColors.PRIMARY,
+    // Wrapped in a transparent Material: this widget is mounted in
+    // GetMaterialApp.builder, ABOVE the navigator, so it has no Material
+    // ancestor. Without one, the Text renders with the yellow "missing
+    // Material" double underline.
+    return Material(
+      type: MaterialType.transparency,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.FIELD_ROW_BG.withAlpha(235),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.PRIMARY.withAlpha(80), width: 0.5),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withAlpha(60),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
             ),
-          ),
-          SizedBox(width: 8),
-          Text(
-            'Sync',
-            style: TextStyle(
-              fontSize: 12,
-              color: AppColors.PRIMARY,
-              fontWeight: FontWeight.w600,
+          ],
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppColors.PRIMARY,
+              ),
             ),
-          ),
-        ],
+            SizedBox(width: 8),
+            Text(
+              'Sync',
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.PRIMARY,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
