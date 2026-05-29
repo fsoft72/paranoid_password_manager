@@ -238,11 +238,12 @@ class ConfigurationController extends GetxController {
     }
 
     if (passwordController1.text == passwordController2.text) {
-      final vault = appStore.getVault();
-
-      appStore.setMasterPassword(passwordController1.text);
-      await vault.saveMeta();
-      await vault.entriesSave(true);
+      // Re-derive key material with a fresh salt and re-encrypt the whole
+      // vault under the new password (ISSUE: a plain setMasterPassword left
+      // the vault encrypted with the old key, making the change a no-op).
+      await appStore.changeMasterPassword(passwordController1.text);
+      passwordController1.clear();
+      passwordController2.clear();
       showSafeSnackbar(
         title: 'Success',
         message: 'Password saved successfully',

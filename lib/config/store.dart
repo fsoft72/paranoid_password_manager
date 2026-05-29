@@ -724,6 +724,36 @@ class AppStore extends GetxController {
     // PBKDF2 has completed (called from vault._migrateIterations or on enable).
   }
 
+  /// Changes the master password and re-encrypts the entire vault under it.
+  ///
+  /// Derives fresh key material from [newPassword] with a new salt (current
+  /// [PBKDF2_ITERATIONS] + HKDF), then re-encrypts every vault file from the
+  /// in-memory state via [Vault.saveVault] and writes the new salt to
+  /// `vault.meta`. The in-memory data loaded at login is the source of truth,
+  /// so the old key is not needed for the re-encryption.
+  ///
+  /// Biometric and fast-unlock caches are refreshed so subsequent unlocks use
+  /// the new key. The plaintext password is cleared once derivation completes.
+  Future<void> changeMasterPassword(String newPassword) async {
+    setPassword(newPassword);
+
+    // Derive a fresh key from the new password with a brand-new salt.
+    final salt = generateSalt();
+    await deriveAndCacheKey(newPassword, salt);
+
+    // Re-encrypt every vault file from in-memory state with the new key and
+    // persist the new salt/iterations/kdf in vault.meta.
+    await getVault().saveVault(force: true);
+
+    // Refresh cached key material so biometric and fast-unlock paths use the
+    // new key instead of the now-stale one.
+    await updateBiometricKey();
+    await persistFastUnlock();
+
+    // Drop the plaintext password now that key derivation is complete.
+    clearPassword();
+  }
+
   Future<bool> checkIsMasterPasswordSaved() async {
     try {
       // Check new derived-key storage first.

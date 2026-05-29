@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-05-29 - Fix: master-password change was a silent no-op
+
+Changing the master password from Settings did not actually change the
+encryption key. `ConfigurationController.savePassword()` called
+`setMasterPassword()` (which only stores the new password string in memory),
+then re-saved `vault.meta` and `vault.enc` using the *old* `derivedKeyBytes`
+and old `vaultSalt`. The vault stayed encrypted under the previous key, so the
+new password never took effect and the old password still unlocked the vault.
+
+### Changed
+- Added `AppStore.changeMasterPassword(newPassword)`: generates a fresh salt,
+  re-derives key material (current `PBKDF2_ITERATIONS` + HKDF) via
+  `deriveAndCacheKey`, re-encrypts the entire vault from in-memory state with
+  `Vault.saveVault(force: true)`, then refreshes the biometric
+  (`updateBiometricKey`) and fast-unlock (`persistFastUnlock`) caches and
+  clears the plaintext password.
+- `ConfigurationController.savePassword()` now calls `changeMasterPassword`
+  (awaited) and clears both password fields on success.
+
+### Notes
+- The in-memory vault data loaded at login is the source of truth, so the
+  re-encryption does not require the old key.
+- All sub-vault saves (templates, OTP, workspaces, tombstones) already pull
+  `appStore.getDerivedKeyBytes()`, so they are transparently re-encrypted with
+  the new key by the single `saveVault` call.
+
 ## 2026-04-27 — Fast unlock: gate cached-key unwrap behind biometric prompt
 
 Fast unlock was bypassing biometric login entirely: when the user had
