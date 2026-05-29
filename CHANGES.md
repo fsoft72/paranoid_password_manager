@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-05-29 - Feat: show/hide toggle and insecure-password switch on master password creation
+
+### Added
+- Eye (show/hide) toggle on both the new and confirm master password fields in
+  `create_master_password.dart`. A single reactive `obscurePassword` state drives
+  both fields so toggling one reveals both.
+- "Allow insecure password" switch that bypasses the strength requirement when
+  enabled. The Create Vault validation now skips the strength check when the
+  switch is on (in addition to the existing `DEBUG_MODE` bypass), and the
+  strength meter shows an "insecure passwords allowed" hint in that state.
+
 ## 2026-05-29 - Fix: yellow underline on the global sync indicator
 
 ### Fixed

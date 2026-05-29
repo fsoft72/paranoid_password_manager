@@ -71,6 +71,10 @@ class CreateMasterPassword extends StatelessWidget {
   Widget build(BuildContext context) {
     RxString password1 = "".obs;
     RxString password2 = "".obs;
+    // Whether the password fields hide their characters. Toggled by the eye icon.
+    RxBool obscurePassword = true.obs;
+    // When on, the strength requirement is bypassed and weak passwords are allowed.
+    RxBool allowInsecure = false.obs;
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -126,26 +130,36 @@ class CreateMasterPassword extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: TextField(
-                        decoration: InputDecoration(
-                          hintText: 'Enter new master password',
-                          hintStyle: TextStyle(color: Colors.grey[600]),
-                          prefixIcon: Icon(Icons.lock_outline, color: colorScheme.primary),
-                          filled: true,
-                          fillColor: AppColors.INPUT_FILL,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide.none,
+                      child: Obx(
+                        () => TextField(
+                          decoration: InputDecoration(
+                            hintText: 'Enter new master password',
+                            hintStyle: TextStyle(color: Colors.grey[600]),
+                            prefixIcon: Icon(Icons.lock_outline, color: colorScheme.primary),
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                obscurePassword.value ? Icons.visibility_off : Icons.visibility,
+                                color: colorScheme.primary,
+                              ),
+                              tooltip: obscurePassword.value ? 'Show password' : 'Hide password',
+                              onPressed: () => obscurePassword.toggle(),
+                            ),
+                            filled: true,
+                            fillColor: AppColors.INPUT_FILL,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide.none,
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                            ),
                           ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide(color: colorScheme.primary, width: 2),
-                          ),
+                          obscureText: obscurePassword.value,
+                          onChanged: (value) {
+                            password1.value = value;
+                          },
                         ),
-                        obscureText: true,
-                        onChanged: (value) {
-                          password1.value = value;
-                        },
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -175,13 +189,21 @@ class CreateMasterPassword extends StatelessWidget {
                                 label,
                                 style: TextStyle(color: color, fontSize: 12),
                               ),
-                              if (!DEBUG_MODE && score < 4) ...[
+                              if (!DEBUG_MODE && !allowInsecure.value && score < 4) ...[
                                 const SizedBox(width: 6),
                                 Text(
                                   '(min $_MIN_PASSWORD_LENGTH chars, upper, lower, digit, symbol)',
                                   style: TextStyle(color: Colors.grey[600], fontSize: 11),
                                 ),
                               ],
+                              if (!DEBUG_MODE && allowInsecure.value && score < 4)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 6),
+                                  child: Text(
+                                    'insecure passwords allowed',
+                                    style: TextStyle(color: Colors.orange[400], fontSize: 11),
+                                  ),
+                                ),
                               if (DEBUG_MODE && score < 4)
                                 Padding(
                                   padding: const EdgeInsets.only(left: 6),
@@ -207,26 +229,62 @@ class CreateMasterPassword extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: TextField(
-                        decoration: InputDecoration(
-                          hintText: 'Confirm master password',
-                          hintStyle: TextStyle(color: Colors.grey[600]),
-                          prefixIcon: Icon(Icons.lock_outline, color: colorScheme.primary),
-                          filled: true,
-                          fillColor: AppColors.INPUT_FILL,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide.none,
+                      child: Obx(
+                        () => TextField(
+                          decoration: InputDecoration(
+                            hintText: 'Confirm master password',
+                            hintStyle: TextStyle(color: Colors.grey[600]),
+                            prefixIcon: Icon(Icons.lock_outline, color: colorScheme.primary),
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                obscurePassword.value ? Icons.visibility_off : Icons.visibility,
+                                color: colorScheme.primary,
+                              ),
+                              tooltip: obscurePassword.value ? 'Show password' : 'Hide password',
+                              onPressed: () => obscurePassword.toggle(),
+                            ),
+                            filled: true,
+                            fillColor: AppColors.INPUT_FILL,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide.none,
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                            ),
                           ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide(color: colorScheme.primary, width: 2),
-                          ),
+                          obscureText: obscurePassword.value,
+                          onChanged: (value) {
+                            password2.value = value;
+                          },
                         ),
-                        obscureText: true,
-                        onChanged: (value) {
-                          password2.value = value;
-                        },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Switch to bypass the strength requirement and allow weak passwords.
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: AppColors.INPUT_FILL,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Obx(
+                        () => SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          activeColor: colorScheme.primary,
+                          title: Text(
+                            'Allow insecure password',
+                            style: TextStyle(color: colorScheme.onSurface, fontSize: 14),
+                          ),
+                          subtitle: Text(
+                            'Skip the strength requirement (not recommended)',
+                            style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                          ),
+                          value: allowInsecure.value,
+                          onChanged: (value) => allowInsecure.value = value,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 24),
@@ -268,8 +326,9 @@ class CreateMasterPassword extends StatelessWidget {
                             return;
                           }
 
-                          // Enforce strength in production; skip in debug for convenience.
-                          if (!DEBUG_MODE) {
+                          // Enforce strength in production; skip in debug for
+                          // convenience or when the user opts into insecure passwords.
+                          if (!DEBUG_MODE && !allowInsecure.value) {
                             final score = _passwordStrength(password1.value);
                             if (score < 4) {
                               showSafeSnackbar(
