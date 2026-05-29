@@ -1,44 +1,68 @@
 # Optimization TODO
 
-> Generated on Thu Apr 30 2026. Items sorted by importance.
+> Generated on 2026-05-29. Items sorted by importance.
 
 ## Critical
 
-- [ ] **[Derived key material zeroing]** — In `lockSession()`, derived key bytes are zeroed but references may persist until garbage collection, potentially leaving sensitive material in memory longer than necessary
-  - File(s): `lib/config/store.dart`
+- [x] **Master-password change never re-derives the key** - `savePassword()` calls `setMasterPassword()` (which only stores the new password string), then `saveMeta()` + `entriesSave()`. Both still use the *old* `derivedKeyBytes` and old `vaultSalt`, so the vault is re-saved with the previous key. The password change is silently a no-op: on next login the user must still use the old password. Must generate a fresh salt and call `deriveAndCacheKey()` (and `updateBiometricKey()` / `persistFastUnlock()`) before saving. **(Fixed 2026-05-29 via `AppStore.changeMasterPassword`; covered by `test/models/master_password_change_test.dart`.)**
+  - File(s): `lib/screens/config_screen.dart` (`ConfigurationController.savePassword`), `lib/config/store.dart` (`setMasterPassword`)
 
-- [ ] **[Triple encryption overhead]** — The `enc3()` and `dec3()` functions perform three separate encryption/decryption passes, which is computationally expensive for every vault save/load operation
-  - File(s): `lib/models/vault.dart`
+- [x] **`createVaultDir()` not awaited inside `saveVault()`** - the directory-creation future is fired-and-forgotten at the top of `saveVault`, then `entriesSave`/`tombstonesSave`/etc. immediately write files into that directory. On a fresh install this is a race that can throw "directory does not exist". Add `await`. **(Fixed 2026-05-29; covered by `test/models/master_password_change_test.dart`.)**
+  - File(s): `lib/models/vault.dart` (`saveVault`, line ~612)
 
 ## High
 
-- [ ] **[Secure storage error handling]** — Multiple calls to `secureStorage.read()` and `secureStorage.write()` lack proper error handling, which could lead to unhandled exceptions during critical operations like authentication
-  - File(s): `lib/config/store.dart`
-
-- [ ] **[UI rebuild performance]** — The `groupedEntries` getter in `HomeScreen` creates new maps and sorts lists on every rebuild, causing unnecessary computation during frequent UI updates
-  - File(s): `lib/screens/home.dart`
-
-- [ ] **[Sequential vault saves]** — The `saveVault()` method performs template, entry, tombstone, OTP, and workspace saves sequentially, slowing down save operations
+- [ ] **`Vault` is a god class (1015 lines)** - it mixes crypto primitives, multi-format migration logic, file persistence, ZIP backup/restore, tombstone management, and template delegation. Split into focused collaborators (e.g. `VaultCrypto`, `VaultMigrator`, `VaultBackup`, `VaultStore`) so each has a single responsibility and can be unit-tested in isolation.
   - File(s): `lib/models/vault.dart`
+
+- [ ] **`_migrateKdf()` duplicates the re-encrypt block four times** - the exact same read → `dec3(old)` → `enc3(new)` → `.tmp` → rename sequence is copy-pasted for `vault.enc`, `tombstones.enc`, `otp.enc`, and `workspaces.enc`. Extract a single `_reEncryptFile(relPath, oldKey, newKey)` helper and loop over the list of files.
+  - File(s): `lib/models/vault.dart` (`_migrateKdf`, lines ~271-326)
+
+- [ ] **Repeated secure-storage read boilerplate in `init()`** - ~15 near-identical `try { x = await secureStorage.read(...) } catch (e) { zprint(...) }` blocks. Extract a private `_readSetting(key, {default})` helper to collapse the noise and centralize error handling. A `SettingsStore` was recently introduced - route these reads through it.
+  - File(s): `lib/config/store.dart` (`AppStore.init`, lines ~202-303)
+
+- [ ] **`MyApp.build()` performs side effects and recreates the init future** - `appStore.createTemplates()` and `appStore.getVault()` run on every build, and `future: appStore.init()` is rebuilt each time `build` runs (an anti-pattern that can re-trigger init on rebuild). Cache the future in a `late final Future` field in `initState` and move template creation out of `build`.
+  - File(s): `lib/main.dart` (`_MyAppState.build`)
+
+- [ ] **FTP sync is dead, non-functional UI (~110 lines)** - the entire `_ftpSync` card renders fields and a "Sync Now" button that only shows a "not yet implemented" snackbar; `ftpEnabled` is never persisted and no FTP backend exists. Either implement it or remove the card to cut maintenance weight and stop misleading users.
+  - File(s): `lib/screens/config_screen.dart` (`_ftpSync`)
 
 ## Medium
 
-- [ ] **[Dialog duplication]** — Multiple screens import and use similar dialog patterns from `liwe3/components/dialog.dart` but reimplement similar functionality, leading to code duplication
-  - File(s): `lib/screens/home.dart`, `lib/screens/otp_list_screen.dart`, `lib/screens/entry_view.dart`, `lib/models/vault.dart`
+- [ ] **`_ParticlePainter` recomputes everything every animation frame** - it reseeds `Random(42)` and recomputes each particle's base position, speed, and radius on every repaint of a 20s continuous loop, and `shouldRepaint` always returns true. Precompute the static per-particle data once (in the painter constructor / state) and only animate the offset, to cut CPU on the always-on lock screen.
+  - File(s): `lib/screens/master_password_screen.dart` (`_ParticlePainter`)
 
-- [ ] **[Inconsistent error handling]** — Some areas have try/catch blocks while others don't, leading to inconsistent error recovery behavior
-  - File(s): Throughout codebase (particularly in sync and storage operations)
+- [ ] **`groupedEntries` is rebuilt on every `Obx` rebuild** - while `entries` is cached via the `_entriesDirty` flag, `groupedEntries` re-iterates the full list and allocates a new map each time the body rebuilds (search input, sync-status banner ticks, etc.). Cache it alongside `_cachedEntries` and invalidate with the same workers.
+  - File(s): `lib/screens/home.dart` (`groupedEntries`)
 
-- [ ] **[Search inefficiency]** — The search functionality in `HomeScreen.entries` creates new lists on every access rather than caching results for the same query
-  - File(s): `lib/screens/home.dart`
+- [ ] **Fragile manual cache invalidation in HomeScreen** - four `ever()` workers plus a `_entriesDirty` boolean reimplement what a memoized/computed Rx could do; `ever(appStore.vault.value.entries, ...)` binds to the *current* vault's entries and goes stale if `appStore.vault.value` is ever swapped. Derive the filtered list reactively instead of hand-rolling invalidation.
+  - File(s): `lib/screens/home.dart` (`initState`, `entries`)
+
+- [ ] **`Vault.search()` allocates a reactive `RxList` per call** - it returns `<VaultEntry>[].obs` even though callers (e.g. `HomeScreen.entries`) only iterate it. Return a plain `List<VaultEntry>` to avoid creating throwaway reactive containers on every search keystroke.
+  - File(s): `lib/models/vault.dart` (`search`), `lib/screens/home.dart`
+
+- [ ] **Duplicated status-pill UI in the Sync tab** - the green/orange "is set / signed in / not signed in" pill (icon + colored container + text) is hand-built three times. Extract a `_statusPill({required bool ok, ...})` helper widget.
+  - File(s): `lib/screens/config_screen.dart` (`_syncPasswordCard`, `_googleDriveSync`)
+
+- [ ] **`utils.dart` mixes five concerns in one 615-line file** - PBKDF2/HKDF KDF, AES-SIC primitives, AES-GCM primitives, sync-password hashing, and deprecated MD5 legacy helpers all live together. Split into `crypto/kdf.dart`, `crypto/aes.dart`, `crypto/legacy.dart` so the deprecated migration code can be deleted cleanly at the 3.0.0 sunset.
+  - File(s): `lib/utils.dart`
+
+- [ ] **`colorFromHex(entry.iconColor)` parsed twice per list row** - the home list computes the icon background color and its shadow color from the same hex string in two separate calls inside `itemBuilder`. Parse once into a local and reuse.
+  - File(s): `lib/screens/home.dart` (list `itemBuilder`, leading container)
 
 ## Low / Nice to have
 
-- [ ] **[Magic numbers]** — Replace hardcoded values like timeouts, sizes, and iteration counts with named constants for better maintainability
-  - File(s): Multiple files
+- [ ] **Dead `dynamic dtInt` parameter** - `mkEncCheck(dynamic dtInt)` ignores its argument entirely (GCM uses a random nonce), and `saveMeta` passes a timestamp that is unused. Drop the parameter for a clearer signature.
+  - File(s): `lib/models/vault.dart` (`mkEncCheck`, `_mkEncCheckLegacy`)
 
-- [ ] **[Long functions]** — Break down overly long functions like `saveVault()` and `deriveAndCacheKey()` into smaller, more focused methods
+- [ ] **Unused leftover `counter` Rx** - `RxInt counter = 0.obs;` is scaffolding from the project template and is never used. Remove it.
+  - File(s): `lib/config/store.dart`
+
+- [ ] **`backupImport` doesn't await `saveVault`** - `saveVault(force: true)` is fired without `await` before the success dialog is shown and the zip is deleted, so the dialog can appear before persistence completes. Await it for correct ordering.
+  - File(s): `lib/models/vault.dart` (`backupImport`)
+
+- [ ] **Direct global `appStore` coupling hurts testability** - `Vault` and most screens reach into the `appStore` singleton (`appStore.appDirectory`, `appStore.getDerivedKeyBytes()`) directly. Injecting the directory + key material (or a small `VaultContext`) would make `Vault` testable without booting the whole app store.
   - File(s): `lib/models/vault.dart`, `lib/config/store.dart`
 
-- [ ] **[Missing loading states]** — Some UI areas lack explicit loading states during async operations, potentially leaving users uncertain about app status
-  - File(s): Various screens
+- [ ] **`saveVault` always rewrites every sub-vault even when nothing changed** - each debounced save re-encrypts and rewrites entries, tombstones, OTP, workspaces, templates, and meta unconditionally. For large vaults this is wasteful on rapid edit bursts; dirty-track per sub-vault so only changed files are rewritten.
+  - File(s): `lib/models/vault.dart` (`saveVault`)

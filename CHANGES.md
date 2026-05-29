@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-05-29 - Fix: await createVaultDir() in saveVault()
+
+`Vault.saveVault()` fired `createVaultDir()` without awaiting it, then
+immediately wrote the templates / entries / tombstone / OTP / workspace
+files into `Paranoid/`. On a fresh install (directory absent) this was a
+race that could throw `PathNotFoundException` on the first save. The
+master-password-change test reproduced it deterministically.
+
+### Changed
+- `Vault.saveVault()` now `await`s `createVaultDir()` before the first write.
+
 ## 2026-05-29 - Fix: master-password change was a silent no-op
 
 Changing the master password from Settings did not actually change the

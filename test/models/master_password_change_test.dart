@@ -60,9 +60,8 @@ void main() {
 
     tempDir = Directory.systemTemp.createTempSync('paranoid_mpw_test');
     appStore.appDirectory.value = tempDir;
-    // Pre-create the vault subdir; saveVault() fires createVaultDir() without
-    // awaiting it (see OPTIMIZE.md), which races the first file write.
-    Directory('${tempDir.path}/Paranoid').createSync(recursive: true);
+    // Note: the Paranoid/ subdir is intentionally NOT pre-created — saveVault()
+    // must create it itself (it awaits createVaultDir before the first write).
 
     // Keep the surface contained: no sync, no biometric. Fast unlock can stay
     // at its default (on) — its storage is the mocked channel above.

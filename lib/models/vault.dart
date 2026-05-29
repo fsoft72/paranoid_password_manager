@@ -609,7 +609,9 @@ class Vault {
   Future<void> saveVault({bool force = false, bool notifySync = true}) async {
     _saveDebounce?.cancel();
     _saveDebounce = null;
-    createVaultDir();
+    // Must be awaited: the saves below write into Paranoid/, so on a fresh
+    // install the directory has to exist before the first write.
+    await createVaultDir();
     await _templateManager.save(force);
     await entriesSave(force);
     await tombstonesSave();
