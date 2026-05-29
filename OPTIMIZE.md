@@ -15,7 +15,7 @@
 - [ ] **`Vault` is a god class (1015 lines)** - it mixes crypto primitives, multi-format migration logic, file persistence, ZIP backup/restore, tombstone management, and template delegation. Split into focused collaborators (e.g. `VaultCrypto`, `VaultMigrator`, `VaultBackup`, `VaultStore`) so each has a single responsibility and can be unit-tested in isolation.
   - File(s): `lib/models/vault.dart`
 
-- [ ] **`_migrateKdf()` duplicates the re-encrypt block four times** - the exact same read → `dec3(old)` → `enc3(new)` → `.tmp` → rename sequence is copy-pasted for `vault.enc`, `tombstones.enc`, `otp.enc`, and `workspaces.enc`. Extract a single `_reEncryptFile(relPath, oldKey, newKey)` helper and loop over the list of files.
+- [x] **`_migrateKdf()` duplicates the re-encrypt block four times** - the exact same read → `dec3(old)` → `enc3(new)` → `.tmp` → rename sequence is copy-pasted for `vault.enc`, `tombstones.enc`, `otp.enc`, and `workspaces.enc`. Extract a single `_reEncryptFile(relPath, oldKey, newKey)` helper and loop over the list of files. **(Fixed 2026-05-29: extracted `_reEncryptFile` + `_ENCRYPTED_VAULT_FILES` loop; also fixed a latent bug where `templates.enc` was never migrated. Covered by `test/models/migrate_kdf_test.dart`.)**
   - File(s): `lib/models/vault.dart` (`_migrateKdf`, lines ~271-326)
 
 - [ ] **Repeated secure-storage read boilerplate in `init()`** - ~15 near-identical `try { x = await secureStorage.read(...) } catch (e) { zprint(...) }` blocks. Extract a private `_readSetting(key, {default})` helper to collapse the noise and centralize error handling. A `SettingsStore` was recently introduced - route these reads through it.

@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-05-29 - Refactor + fix: dedupe _migrateKdf re-encrypt block
+
+`Vault._migrateKdf()` re-encrypted each vault file with four copy-pasted
+read → dec3(old) → enc3(new) → `.tmp` → rename blocks. Collapsed them into a
+single `_reEncryptFile(relPath, oldKey, newKey)` helper driven by a
+`_ENCRYPTED_VAULT_FILES` list.
+
+This also fixed a latent bug: the old block re-encrypted `vault.enc`,
+`tombstones.enc`, `otp.enc`, and `workspaces.enc` but **not** `templates.enc`
+(added later). After a KDF migration, `templates.enc` was left encrypted under
+the old key, so the next `TemplateManager.load()` (which decrypts with the new
+key) would fail. `templates.enc` is now part of the migrated set.
+
+### Changed
+- Added `Vault._reEncryptFile()` and the `_ENCRYPTED_VAULT_FILES` list;
+  `_migrateKdf()` now loops over them.
+- `templates.enc` is now re-encrypted during KDF migration.
+
+### Tests
+- `test/models/migrate_kdf_test.dart`: fakes a legacy (non-HKDF) vault on disk,
+  opens it to trigger migration, and asserts every file - including
+  `templates.enc` - is re-encrypted and decryptable with the new key. Verified
+  to fail if `templates.enc` is dropped from the migrated set.
+
 ## 2026-05-29 - Fix: await createVaultDir() in saveVault()
 
 `Vault.saveVault()` fired `createVaultDir()` without awaiting it, then

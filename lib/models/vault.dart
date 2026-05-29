@@ -261,15 +261,41 @@ class Vault {
     zprint('=== Vault migrated from format 1 to format 4 (PBKDF2 + GCM)');
   }
 
+  /// Every on-disk encrypted vault file that must be re-keyed during a KDF
+  /// migration. Each is encrypted with the derived key material, so all of
+  /// them have to be rewritten with the new key — missing one leaves it
+  /// orphaned under the old key and undecryptable on the next load.
+  static const List<String> _ENCRYPTED_VAULT_FILES = [
+    'vault.enc',
+    'templates.enc',
+    'tombstones.enc',
+    'otp.enc',
+    'workspaces.enc',
+  ];
+
+  /// Re-encrypts a single `Paranoid/[relPath]` file in place: decrypts it with
+  /// [oldKey] and re-encrypts with [newKey] via an atomic `.tmp` + rename.
+  /// No-op if the file does not exist.
+  Future<void> _reEncryptFile(String relPath, Uint8List oldKey, Uint8List newKey) async {
+    final directory = appStore.appDirectory.value;
+    final file = File('${directory.path}/Paranoid/$relPath');
+    if (!await file.exists()) return;
+
+    final plain = dec3(await file.readAsString(), oldKey);
+    final reEncrypted = enc3(plain, newKey);
+    final tmp = File('${directory.path}/Paranoid/$relPath.tmp');
+    await tmp.writeAsString(reEncrypted);
+    await tmp.rename('${directory.path}/Paranoid/$relPath');
+  }
+
   /// Migrates the vault to the v2 KDF scheme (PBKDF2 + HKDF-Expand) and/or
   /// the current [PBKDF2_ITERATIONS] recommendation.
   ///
   /// Re-derives a new key with a fresh salt, [PBKDF2_ITERATIONS], and
-  /// HKDF-Expand, then re-encrypts vault.enc and tombstones.enc with the
-  /// new key. Called automatically when an existing vault is opened with an
-  /// outdated KDF scheme or iteration count.
+  /// HKDF-Expand, then re-encrypts every file in [_ENCRYPTED_VAULT_FILES]
+  /// with the new key. Called automatically when an existing vault is opened
+  /// with an outdated KDF scheme or iteration count.
   Future<void> _migrateKdf() async {
-    final directory = appStore.appDirectory.value;
     final oldKeyBytes = appStore.getDerivedKeyBytes();
     final newSalt = generateSalt();
 
@@ -277,48 +303,9 @@ class Vault {
     await appStore.deriveAndCacheKey(appStore.getPassword(), newSalt, useHkdf: true);
     final newKeyBytes = appStore.getDerivedKeyBytes();
 
-    // Re-encrypt vault.enc with new key.
-    final encFile = File('${directory.path}/Paranoid/vault.enc');
-    if (await encFile.exists()) {
-      final encJSON = await encFile.readAsString();
-      final plainJSON = dec3(encJSON, oldKeyBytes);
-      final newEncJSON = enc3(plainJSON, newKeyBytes);
-      final tmpFile = File('${directory.path}/Paranoid/vault.enc.tmp');
-      await tmpFile.writeAsString(newEncJSON);
-      await tmpFile.rename('${directory.path}/Paranoid/vault.enc');
-    }
-
-    // Re-encrypt tombstones.enc with new key (was missed by the old migration).
-    final tombFile = File('${directory.path}/Paranoid/tombstones.enc');
-    if (await tombFile.exists()) {
-      final encTomb = await tombFile.readAsString();
-      final plainTomb = dec3(encTomb, oldKeyBytes);
-      final newEncTomb = enc3(plainTomb, newKeyBytes);
-      final tmpTomb = File('${directory.path}/Paranoid/tombstones.enc.tmp');
-      await tmpTomb.writeAsString(newEncTomb);
-      await tmpTomb.rename('${directory.path}/Paranoid/tombstones.enc');
-    }
-
-    // Re-encrypt otp.enc with new key if it exists.
-    final otpFile = File('${directory.path}/Paranoid/otp.enc');
-    if (await otpFile.exists()) {
-      final encOtp = await otpFile.readAsString();
-      final plainOtp = dec3(encOtp, oldKeyBytes);
-      final newEncOtp = enc3(plainOtp, newKeyBytes);
-      final tmpOtp = File('${directory.path}/Paranoid/otp.enc.tmp');
-      await tmpOtp.writeAsString(newEncOtp);
-      await tmpOtp.rename('${directory.path}/Paranoid/otp.enc');
-    }
-
-    // Re-encrypt workspaces.enc with new key if it exists.
-    final workspacesFile = File('${directory.path}/Paranoid/workspaces.enc');
-    if (await workspacesFile.exists()) {
-      final encWs = await workspacesFile.readAsString();
-      final plainWs = dec3(encWs, oldKeyBytes);
-      final newEncWs = enc3(plainWs, newKeyBytes);
-      final tmpWs = File('${directory.path}/Paranoid/workspaces.enc.tmp');
-      await tmpWs.writeAsString(newEncWs);
-      await tmpWs.rename('${directory.path}/Paranoid/workspaces.enc');
+    // Re-encrypt every on-disk encrypted vault file with the new key.
+    for (final relPath in _ENCRYPTED_VAULT_FILES) {
+      await _reEncryptFile(relPath, oldKeyBytes, newKeyBytes);
     }
 
     await saveMeta();
