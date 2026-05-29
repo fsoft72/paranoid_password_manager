@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-05-29 - Fix: biometric / fast-unlock settings not persisting (Android)
+
+### Fixed
+- "Enable biometric auth" and "Enable fast unlock" toggles were not saved
+  across launches on Android.
+- Root cause: the fast-unlock feature (commit a7fdc1c) added a second
+  `FlutterSecureStorage` instance using `encryptedSharedPreferences: true`
+  (Jetpack EncryptedSharedPreferences) while the default `secureStorage` -
+  which stores those two boolean preferences - uses the RSA/AES KeyStore
+  backend. Both defaulted to the same Android SharedPreferences file, and
+  the two backends cannot read each other's entries. The resulting
+  `InvalidKeyException`s were swallowed by the storage helpers, so writes
+  silently no-op'd and reads fell back to defaults.
+- Gave `_fastUnlockStorage` its own `sharedPreferencesName`
+  (`paranoid_fast_unlock`) so the two backends no longer share a file
+  (`lib/config/store.dart`).
+
 ## 2026-05-29 - Bump version to 2.1.0 + update About website
 
 ### Changed

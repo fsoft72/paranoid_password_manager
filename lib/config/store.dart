@@ -172,10 +172,20 @@ class AppStore extends GetxController {
   // only after the first post-boot device unlock and is never included in
   // iCloud backups.
   //
-  // A separate instance avoids colliding with the default-option `secureStorage`
-  // above (mixing Android options for pre-existing entries can break reads).
+  // This instance MUST live in its own Android SharedPreferences file. The
+  // default `secureStorage` above uses the RSA/AES KeyStore backend
+  // (encryptedSharedPreferences: false) while this one uses Jetpack's
+  // EncryptedSharedPreferences. The two backends cannot read each other's
+  // entries, so sharing a file makes one corrupt the other's values and throw
+  // InvalidKeyException on read/write (those errors are swallowed elsewhere,
+  // silently dropping settings like enableBiometric / fastUnlockEnabled).
+  // A distinct `sharedPreferencesName` - not merely a separate Dart instance -
+  // is what actually isolates the file.
   final FlutterSecureStorage _fastUnlockStorage = const FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    aOptions: AndroidOptions(
+      encryptedSharedPreferences: true,
+      sharedPreferencesName: 'paranoid_fast_unlock',
+    ),
     iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
   );
   final LocalAuthentication auth = LocalAuthentication();
