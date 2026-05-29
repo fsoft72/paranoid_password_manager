@@ -24,7 +24,7 @@ class SyncScheduler {
 
   static const DEBOUNCE_SECONDS = 5;
   static const POLL_INTERVAL_SECONDS = 600;
-  static const MAX_RETRY_SECONDS = 300; // 5 min backoff cap
+  static const MAX_RETRY_SECONDS = 1800; // 30 min backoff cap (must stay > POLL_INTERVAL_SECONDS)
   static const STATUS_CLEAR_SECONDS = 8;
   static const CONSECUTIVE_FAILURE_THRESHOLD = 3;
   static const OFFLINE_RETRY_SECONDS = 30;
