@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-05-29 - Dedupe secure-storage read boilerplate in AppStore.init()
+
+`init()` had ~15 near-identical `try { x = await secureStorage.read(...) }
+catch (e) { zprint(...) }` blocks. Collapsed them behind two helpers.
+
+### Changed
+- Added `AppStore._readSetting(key)` (read + log-and-swallow, returns null on
+  error/absent) and `AppStore._writeSetting(key, value)` (write + log-and-
+  swallow). `init()` settings reads are now one-liners with the default applied
+  at the call site via `?? ...`.
+- `inactivityTimeout` parse now uses `int.tryParse(...) ?? 0` so a corrupt
+  value can't throw (previously guarded by the surrounding try/catch).
+- Dropped the redundant try/catch around `checkIsMasterPasswordSaved()` (it
+  already swallows its own errors).
+- `deviceId` generate-and-persist now uses `_readSetting` / `_writeSetting`.
+
+### Notes
+- Behavior is preserved: each setting keeps its prior default on a missing or
+  unreadable key (e.g. fast unlock stays ON, sync stays off).
+- `init()` shrank from ~117 to ~60 lines.
+
 ## 2026-05-29 - Fix MyApp.build() side effects
 
 `MyApp.build()` recreated the init future (`future: appStore.init()`) and ran

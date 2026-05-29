@@ -186,6 +186,29 @@ class AppStore extends GetxController {
     return vault.value;
   }
 
+  /// Reads a raw string setting from [secureStorage], returning null if the
+  /// key is absent or the read throws. Errors are logged, never propagated, so
+  /// a single unreadable key cannot abort [init]. Callers apply their own
+  /// default via `?? ...`.
+  Future<String?> _readSetting(String key) async {
+    try {
+      return await secureStorage.read(key: key);
+    } catch (e) {
+      zprint('=== AppStore: failed to read $key: $e');
+      return null;
+    }
+  }
+
+  /// Writes a string setting to [secureStorage], swallowing and logging any
+  /// error so a failed write never propagates to the caller.
+  Future<void> _writeSetting(String key, String value) async {
+    try {
+      await secureStorage.write(key: key, value: value);
+    } catch (e) {
+      zprint('=== AppStore: failed to write $key: $e');
+    }
+  }
+
   Future<bool> init() async {
     syncScheduler = SyncScheduler();
     appDirectory.value = await getApplicationDocumentsDirectory();
@@ -199,43 +222,20 @@ class AppStore extends GetxController {
       supportsBiometric.value = false;
     }
 
-    // --- Load settings from secure storage (with error handling) ---
-    try {
-      saveJSON.value = await secureStorage.read(key: SETTING_SAVE_JSON) == 'true';
-    } catch (e) {
-      zprint('=== AppStore: failed to read SETTING_SAVE_JSON: $e');
-    }
-    try {
-      enableBiometric.value = await secureStorage.read(key: SETTING_ENABLE_BIOMETRIC) == 'true';
-    } catch (e) {
-      zprint('=== AppStore: failed to read SETTING_ENABLE_BIOMETRIC: $e');
-    }
-    try {
-      isMasterPasswordSaved.value = await checkIsMasterPasswordSaved();
-    } catch (e) {
-      zprint('=== AppStore: failed to check master password: $e');
-    }
-    try {
-      inactivityTimeout.value = int.parse(await secureStorage.read(key: SETTING_INACTIVITY_TIMEOUT) ?? "0");
-    } catch (e) {
-      zprint('=== AppStore: failed to read SETTING_INACTIVITY_TIMEOUT: $e');
-    }
+    // --- Load settings from secure storage ---
+    // checkIsMasterPasswordSaved swallows its own errors, so no guard is needed.
+    saveJSON.value = await _readSetting(SETTING_SAVE_JSON) == 'true';
+    enableBiometric.value = await _readSetting(SETTING_ENABLE_BIOMETRIC) == 'true';
+    isMasterPasswordSaved.value = await checkIsMasterPasswordSaved();
+    inactivityTimeout.value = int.tryParse(await _readSetting(SETTING_INACTIVITY_TIMEOUT) ?? '0') ?? 0;
 
     // Screenshot policy: default OFF (secure) when setting is absent.
-    try {
-      allowScreenshots.value = await secureStorage.read(key: SETTING_ALLOW_SCREENSHOTS) == 'true';
-    } catch (e) {
-      zprint('=== AppStore: failed to read SETTING_ALLOW_SCREENSHOTS: $e');
-    }
+    allowScreenshots.value = await _readSetting(SETTING_ALLOW_SCREENSHOTS) == 'true';
     await _applyScreenshotPolicy();
 
-    // Fast-unlock preference: default ON. Any value other than "false" enables it.
-    try {
-      final fastUnlockRaw = await secureStorage.read(key: SETTING_FAST_UNLOCK_ENABLED);
-      fastUnlockEnabled.value = fastUnlockRaw != 'false';
-    } catch (e) {
-      zprint('=== AppStore: failed to read SETTING_FAST_UNLOCK_ENABLED: $e');
-    }
+    // Fast-unlock preference: default ON. Any value other than "false" enables
+    // it (an unreadable/absent key reads as null, which also keeps it ON).
+    fastUnlockEnabled.value = await _readSetting(SETTING_FAST_UNLOCK_ENABLED) != 'false';
 
     // Silently restore the derived key if the user has fast unlock enabled.
     // Failure (stale cache, rotated Keystore key, etc.) is silent — the user
@@ -245,62 +245,29 @@ class AppStore extends GetxController {
     }
 
     // Sync settings
-    try {
-      syncEnabled.value = await secureStorage.read(key: SETTING_SYNC_ENABLED) == 'true';
-    } catch (e) {
-      zprint('=== AppStore: failed to read SETTING_SYNC_ENABLED: $e');
-    }
-    try {
-      syncBackendType.value = await secureStorage.read(key: SETTING_SYNC_BACKEND) ?? '';
-    } catch (e) {
-      zprint('=== AppStore: failed to read SETTING_SYNC_BACKEND: $e');
-    }
-    try {
-      syncRemotePath.value = await secureStorage.read(key: SETTING_SYNC_REMOTE_PATH) ?? 'ParanoidPasswordManager';
-    } catch (e) {
-      zprint('=== AppStore: failed to read SETTING_SYNC_REMOTE_PATH: $e');
-    }
+    syncEnabled.value = await _readSetting(SETTING_SYNC_ENABLED) == 'true';
+    syncBackendType.value = await _readSetting(SETTING_SYNC_BACKEND) ?? '';
+    syncRemotePath.value = await _readSetting(SETTING_SYNC_REMOTE_PATH) ?? 'ParanoidPasswordManager';
     // User-provided overrides from secure storage (may be empty)
-    try {
-      googleClientId.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_ID) ?? '';
-    } catch (e) {
-      zprint('=== AppStore: failed to read SETTING_GOOGLE_CLIENT_ID: $e');
-    }
-    try {
-      googleClientSecret.value = await secureStorage.read(key: SETTING_GOOGLE_CLIENT_SECRET) ?? '';
-    } catch (e) {
-      zprint('=== AppStore: failed to read SETTING_GOOGLE_CLIENT_SECRET: $e');
-    }
-
+    googleClientId.value = await _readSetting(SETTING_GOOGLE_CLIENT_ID) ?? '';
+    googleClientSecret.value = await _readSetting(SETTING_GOOGLE_CLIENT_SECRET) ?? '';
     // Sync password (stored as SHA-256 hash, 64 chars)
-    try {
-      syncPasswordHash.value = await secureStorage.read(key: SETTING_SYNC_PASSWORD) ?? '';
-    } catch (e) {
-      zprint('=== AppStore: failed to read SETTING_SYNC_PASSWORD: $e');
-    }
+    syncPasswordHash.value = await _readSetting(SETTING_SYNC_PASSWORD) ?? '';
 
-    // Device ID: generate once and persist
-    try {
-      String? storedDeviceId = await secureStorage.read(key: SETTING_DEVICE_ID);
-      if (storedDeviceId == null || storedDeviceId.isEmpty) {
-        storedDeviceId = const Uuid().v4();
-        await secureStorage.write(key: SETTING_DEVICE_ID, value: storedDeviceId);
-      }
-      deviceId.value = storedDeviceId;
-    } catch (e) {
-      zprint('=== AppStore: failed to read/write SETTING_DEVICE_ID: $e');
+    // Device ID: generate once and persist.
+    String? storedDeviceId = await _readSetting(SETTING_DEVICE_ID);
+    if (storedDeviceId == null || storedDeviceId.isEmpty) {
+      storedDeviceId = const Uuid().v4();
+      await _writeSetting(SETTING_DEVICE_ID, storedDeviceId);
     }
+    deviceId.value = storedDeviceId;
 
     // Initialize sync backend if enabled
     if (syncEnabled.value && syncBackendType.value.isNotEmpty) {
       await _initSyncBackend();
     }
 
-    try {
-      currentWorkspaceId.value = await secureStorage.read(key: SETTING_CURRENT_WORKSPACE_ID) ?? '';
-    } catch (e) {
-      zprint('=== AppStore: failed to read SETTING_CURRENT_WORKSPACE_ID: $e');
-    }
+    currentWorkspaceId.value = await _readSetting(SETTING_CURRENT_WORKSPACE_ID) ?? '';
 
     return true;
   }
