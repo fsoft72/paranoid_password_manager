@@ -1,5 +1,31 @@
 # Changes
 
+## 2026-05-29 - Fix (real root cause): secure storage not surviving cold start
+
+### Fixed
+- Biometric and fast-unlock settings (and in fact ALL secure-storage values:
+  settings, cached derived key, sync config/tokens) did not survive an app
+  restart on Android. On-device logging proved writes succeeded and read back
+  correctly in-session, but after a cold start every key read back `null` -
+  with the hardware KeyStore healthy and auto-backup already disabled.
+- Root cause: the default-options secure-storage file (`FlutterSecureStorage`)
+  had been poisoned. A previous version wrote to that same default Android file
+  with two incompatible backends (the RSA/KeyStore default vs. a second instance
+  using `encryptedSharedPreferences: true`). Mixing backends on one file makes
+  it readable in-session (in-memory cache) but unrecoverable on the next cold
+  start. The earlier `sharedPreferencesName` isolation (below) stopped further
+  contamination but could not repair the already-poisoned file.
+- Moved all general-purpose secure storage to a fresh, dedicated file with a
+  single consistent backend via `kSecureAndroidOptions`
+  (`lib/config/secure_storage_options.dart`): `AppStore.secureStorage` and
+  `GoogleDriveBackend._secureStorage`.
+- Added a one-time migration (`AppStore._migrateLegacySecureStorage`) that copies
+  any still-readable data from the old file into the new one on first launch,
+  so installs with working storage keep their cached key and sync config while
+  poisoned installs simply start clean. Vault entries are unaffected either way
+  (they are decrypted from the typed master password, not from secure storage).
+- Removed the temporary `BIODIAG` diagnostic logging.
+
 ## 2026-05-29 - Fix: biometric / fast-unlock settings not persisting (Android)
 
 ### Fixed

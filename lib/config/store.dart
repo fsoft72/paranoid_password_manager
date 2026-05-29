@@ -22,6 +22,7 @@ import '../sync/sync_engine.dart';
 import '../sync/sync_scheduler.dart';
 import '../sync/google_drive_backend.dart';
 import 'env.dart';
+import 'secure_storage_options.dart';
 import '../utils.dart';
 
 /// Represents the current state of the background sync process.
@@ -163,7 +164,11 @@ class AppStore extends GetxController {
   /// The global sync scheduler for automatic background sync.
   late final SyncScheduler syncScheduler;
 
-  final secureStorage = const FlutterSecureStorage();
+  // Primary secure store: a dedicated, single-backend file (see
+  // [kSecureAndroidOptions]). Earlier versions used the default-options file
+  // here, which a second instance poisoned by writing to it with a different
+  // Android backend; values then failed to survive a cold start.
+  final secureStorage = const FlutterSecureStorage(aOptions: kSecureAndroidOptions);
   // Dedicated storage slot for fast-unlock key material.
   //
   // Android: EncryptedSharedPreferences — AES-256-GCM at rest, backed by
@@ -192,6 +197,49 @@ class AppStore extends GetxController {
 
   Vault getVault() {
     return vault.value;
+  }
+
+  /// One-time migration from the legacy default-options secure-storage file to
+  /// the dedicated [kSecureAndroidOptions] file.
+  ///
+  /// Older builds stored everything in the default file, which a second
+  /// instance poisoned (two Android backends on one file) so values stopped
+  /// surviving cold starts. We now use a fresh, single-backend file; this copies
+  /// any still-readable data from the old file into it on the first launch after
+  /// the update. On a poisoned install the old `readAll()` simply yields nothing
+  /// (or throws and is skipped) and the app starts clean. Guarded by a flag so
+  /// it runs only once. The fast-unlock blob is intentionally NOT migrated - it
+  /// is re-created on the next successful unlock via [persistFastUnlock].
+  Future<void> _migrateLegacySecureStorage() async {
+    const flag = 'secure_store_migrated_v2';
+
+    try {
+      if (await secureStorage.read(key: flag) == 'true') return;
+    } catch (_) {
+      // A fresh file should never throw here; fall through and migrate anyway.
+    }
+
+    try {
+      const legacy = FlutterSecureStorage();
+      final legacyData = await legacy.readAll();
+      var copied = 0;
+      for (final entry in legacyData.entries) {
+        if (entry.key == flag) continue;
+        if (entry.key == SETTING_FAST_UNLOCK_WRAP_KEY) continue;
+        if (entry.key == SETTING_FAST_UNLOCK_BLOB) continue;
+        await secureStorage.write(key: entry.key, value: entry.value);
+        copied++;
+      }
+      zprint('=== AppStore: migrated $copied legacy secure-storage keys');
+    } catch (e) {
+      zprint('=== AppStore: legacy secure-storage migration skipped: $e');
+    }
+
+    try {
+      await secureStorage.write(key: flag, value: 'true');
+    } catch (e) {
+      zprint('=== AppStore: failed to set secure-storage migration flag: $e');
+    }
   }
 
   /// Reads a raw string setting from [secureStorage], returning null if the
@@ -232,6 +280,7 @@ class AppStore extends GetxController {
 
     // --- Load settings from secure storage ---
     // checkIsMasterPasswordSaved swallows its own errors, so no guard is needed.
+    await _migrateLegacySecureStorage();
     saveJSON.value = await _readSetting(SETTING_SAVE_JSON) == 'true';
     enableBiometric.value = await _readSetting(SETTING_ENABLE_BIOMETRIC) == 'true';
     isMasterPasswordSaved.value = await checkIsMasterPasswordSaved();

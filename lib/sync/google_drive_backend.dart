@@ -11,6 +11,7 @@ import 'package:liwe3/utils/debug.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/env.dart';
+import '../config/secure_storage_options.dart';
 import '../models/sync_manifest.dart';
 import 'sync_backend.dart';
 
@@ -51,7 +52,10 @@ class GoogleDriveBackend implements SyncBackend {
   String _remoteFolderName = 'ParanoidPasswordManager';
   String? _folderId;
 
-  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
+  // Must use the same dedicated file/backend as the rest of the app so the
+  // persisted OAuth credentials survive cold starts (see [kSecureAndroidOptions]).
+  final FlutterSecureStorage _secureStorage =
+      const FlutterSecureStorage(aOptions: kSecureAndroidOptions);
 
   @override
   String get backendName => 'Google Drive';
