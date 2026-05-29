@@ -1,5 +1,17 @@
 # Changes
 
+## 2026-05-29 - Cleanups: status-pill helper, await backup save, drop dead field
+
+### Changed
+- `ConfigurationScreen`: extracted the duplicated green/orange status pill
+  (sync-password status + Google sign-in status) into a `_statusPill({ok,
+  message})` helper, removing two copies of the same container/icon/text block.
+- `Vault.backupImport()` now `await`s `saveVault(force: true)` so the "Backup
+  imported successfully" dialog only appears once the vault is persisted.
+
+### Removed
+- `AppStore.counter` - unused `RxInt` left over from the project template.
+
 ## 2026-05-29 - Perf: cache home list grouping + lighter search
 
 Three related home-list optimizations:

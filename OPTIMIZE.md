@@ -41,7 +41,7 @@
 - [x] **`Vault.search()` allocates a reactive `RxList` per call** - it returns `<VaultEntry>[].obs` even though callers (e.g. `HomeScreen.entries`) only iterate it. Return a plain `List<VaultEntry>` to avoid creating throwaway reactive containers on every search keystroke. **(Fixed 2026-05-29: returns `List<VaultEntry>`.)**
   - File(s): `lib/models/vault.dart` (`search`), `lib/screens/home.dart`
 
-- [ ] **Duplicated status-pill UI in the Sync tab** - the green/orange "is set / signed in / not signed in" pill (icon + colored container + text) is hand-built three times. Extract a `_statusPill({required bool ok, ...})` helper widget.
+- [x] **Duplicated status-pill UI in the Sync tab** - the green/orange "is set / signed in / not signed in" pill (icon + colored container + text) is hand-built three times. Extract a `_statusPill({required bool ok, ...})` helper widget. **(Fixed 2026-05-29: `_statusPill({ok, message})` helper; two call sites collapsed.)**
   - File(s): `lib/screens/config_screen.dart` (`_syncPasswordCard`, `_googleDriveSync`)
 
 - [ ] **`utils.dart` mixes five concerns in one 615-line file** - PBKDF2/HKDF KDF, AES-SIC primitives, AES-GCM primitives, sync-password hashing, and deprecated MD5 legacy helpers all live together. Split into `crypto/kdf.dart`, `crypto/aes.dart`, `crypto/legacy.dart` so the deprecated migration code can be deleted cleanly at the 3.0.0 sunset.
@@ -55,10 +55,10 @@
 - [ ] **Dead `dynamic dtInt` parameter** - `mkEncCheck(dynamic dtInt)` ignores its argument entirely (GCM uses a random nonce), and `saveMeta` passes a timestamp that is unused. Drop the parameter for a clearer signature.
   - File(s): `lib/models/vault.dart` (`mkEncCheck`, `_mkEncCheckLegacy`)
 
-- [ ] **Unused leftover `counter` Rx** - `RxInt counter = 0.obs;` is scaffolding from the project template and is never used. Remove it.
+- [x] **Unused leftover `counter` Rx** - `RxInt counter = 0.obs;` is scaffolding from the project template and is never used. Remove it. **(Removed 2026-05-29.)**
   - File(s): `lib/config/store.dart`
 
-- [ ] **`backupImport` doesn't await `saveVault`** - `saveVault(force: true)` is fired without `await` before the success dialog is shown and the zip is deleted, so the dialog can appear before persistence completes. Await it for correct ordering.
+- [x] **`backupImport` doesn't await `saveVault`** - `saveVault(force: true)` is fired without `await` before the success dialog is shown and the zip is deleted, so the dialog can appear before persistence completes. Await it for correct ordering. **(Fixed 2026-05-29.)**
   - File(s): `lib/models/vault.dart` (`backupImport`)
 
 - [ ] **Direct global `appStore` coupling hurts testability** - `Vault` and most screens reach into the `appStore` singleton (`appStore.appDirectory`, `appStore.getDerivedKeyBytes()`) directly. Injecting the directory + key material (or a small `VaultContext`) would make `Vault` testable without booting the whole app store.

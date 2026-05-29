@@ -898,8 +898,8 @@ class Vault {
         entry.workspaceIds.removeWhere((id) => !knownWsIds.contains(id));
       }
 
-      // save the vault
-      saveVault(force: true);
+      // save the vault (await so the success dialog only shows once persisted)
+      await saveVault(force: true);
 
       // delete the zip file
       await file.delete();

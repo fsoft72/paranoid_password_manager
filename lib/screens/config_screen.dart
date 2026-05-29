@@ -342,6 +342,28 @@ class ConfigurationScreen extends StatelessWidget {
     );
   }
 
+  /// Builds a green (ok) / orange (warning) status pill with an icon + message.
+  ///
+  /// Wrap the call in an [Obx] when [ok] depends on a reactive value.
+  Widget _statusPill({required bool ok, required String message}) {
+    final color = ok ? Colors.green : Colors.orange;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withAlpha(20),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withAlpha(50)),
+      ),
+      child: Row(
+        children: [
+          Icon(ok ? Icons.check_circle : Icons.warning_amber_rounded, color: color),
+          const SizedBox(width: 8),
+          Flexible(child: Text(message, style: TextStyle(color: color))),
+        ],
+      ),
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // Security Tab
   // ---------------------------------------------------------------------------
@@ -526,34 +548,11 @@ class ConfigurationScreen extends StatelessWidget {
         ),
         const SizedBox(height: 16.0),
         // Status indicator
-        Obx(() => Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: controller.hasSyncPassword.value ? Colors.green.withAlpha(20) : Colors.orange.withAlpha(20),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: controller.hasSyncPassword.value ? Colors.green.withAlpha(50) : Colors.orange.withAlpha(50),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    controller.hasSyncPassword.value ? Icons.check_circle : Icons.warning_amber_rounded,
-                    color: controller.hasSyncPassword.value ? Colors.green : Colors.orange,
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      controller.hasSyncPassword.value
-                          ? 'Sync password is set'
-                          : 'No sync password — backups will use the master password',
-                      style: TextStyle(
-                        color: controller.hasSyncPassword.value ? Colors.green : Colors.orange,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+        Obx(() => _statusPill(
+              ok: controller.hasSyncPassword.value,
+              message: controller.hasSyncPassword.value
+                  ? 'Sync password is set'
+                  : 'No sync password - backups will use the master password',
             )),
         const SizedBox(height: 16.0),
         // Password field
@@ -644,36 +643,9 @@ class ConfigurationScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Sign-in status
-                  Obx(() => Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: controller.googleSignedIn.value
-                              ? Colors.green.withAlpha(20)
-                              : Colors.orange.withAlpha(20),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: controller.googleSignedIn.value
-                                ? Colors.green.withAlpha(50)
-                                : Colors.orange.withAlpha(50),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              controller.googleSignedIn.value ? Icons.check_circle : Icons.warning_amber_rounded,
-                              color: controller.googleSignedIn.value ? Colors.green : Colors.orange,
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                controller.googleSignedIn.value ? 'Connected to Google Drive' : 'Not signed in',
-                                style: TextStyle(
-                                  color: controller.googleSignedIn.value ? Colors.green : Colors.orange,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                  Obx(() => _statusPill(
+                        ok: controller.googleSignedIn.value,
+                        message: controller.googleSignedIn.value ? 'Connected to Google Drive' : 'Not signed in',
                       )),
                   const SizedBox(height: 16.0),
                   // OAuth Client ID / Secret — only on desktop

@@ -65,8 +65,6 @@ const SETTING_FAST_UNLOCK_BLOB = "fastUnlockBlob";
 const SETTING_CURRENT_WORKSPACE_ID = "currentWorkspaceId";
 
 class AppStore extends GetxController {
-  // Define your global state variables here
-  RxInt counter = 0.obs;
   Rx<Vault> vault = Rx<Vault>(Vault());
   RxString password = "".obs;
   Uint8List? derivedKeyBytes;
