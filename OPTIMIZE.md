@@ -52,7 +52,7 @@
 
 ## Low / Nice to have
 
-- [ ] **Dead `dynamic dtInt` parameter** - `mkEncCheck(dynamic dtInt)` ignores its argument entirely (GCM uses a random nonce), and `saveMeta` passes a timestamp that is unused. Drop the parameter for a clearer signature.
+- [x] **Dead `dynamic dtInt` parameter** - `mkEncCheck(dynamic dtInt)` ignores its argument entirely (GCM uses a random nonce), and `saveMeta` passes a timestamp that is unused. Drop the parameter for a clearer signature. **(Fixed 2026-05-29: `mkEncCheck()` now takes no args. `_mkEncCheckLegacy` keeps its `dtInt` - it genuinely uses it for the legacy SIC check.)**
   - File(s): `lib/models/vault.dart` (`mkEncCheck`, `_mkEncCheckLegacy`)
 
 - [x] **Unused leftover `counter` Rx** - `RxInt counter = 0.obs;` is scaffolding from the project template and is never used. Remove it. **(Removed 2026-05-29.)**

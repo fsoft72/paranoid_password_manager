@@ -93,7 +93,7 @@ void main() {
     final metaJson = jsonEncode({
       'version': '2.0.1',
       'dt': 1,
-      'enc': vault.mkEncCheck(0), // GCM enc-check under the old key
+      'enc': vault.mkEncCheck(), // GCM enc-check under the old key
       'format': 4,
       'salt': base64.encode(oldSalt),
       'iterations': PBKDF2_ITERATIONS,

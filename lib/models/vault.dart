@@ -320,7 +320,7 @@ class Vault {
   /// of the PBKDF2-derived key material. Output: `gcm:base64(nonce):ciphertext`.
   /// The GCM auth tag embedded in the ciphertext serves as both integrity check
   /// and password verification — wrong key or tampered data will fail decryption.
-  String mkEncCheck(dynamic dtInt) {
+  String mkEncCheck() {
     final keyBytes = appStore.getDerivedKeyBytes();
     final key = keyFromBytes(keyBytes.sublist(0, 32));
     final nonce = generateNonce();
@@ -369,7 +369,7 @@ class Vault {
   Future<bool> saveMeta() async {
     final directory = appStore.appDirectory.value;
     final dtInt = DateTime.now().millisecondsSinceEpoch;
-    final enc = mkEncCheck(dtInt);
+    final enc = mkEncCheck();
     final salt = appStore.vaultSalt;
     if (salt == null) throw StateError('Vault salt not set');
 

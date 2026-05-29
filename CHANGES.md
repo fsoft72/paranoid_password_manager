@@ -1,5 +1,12 @@
 # Changes
 
+## 2026-05-29 - Drop dead dtInt parameter from Vault.mkEncCheck
+
+`mkEncCheck(dynamic dtInt)` ignored its argument (format-4 GCM uses a random
+nonce), and `saveMeta` passed a timestamp purely out of habit. Removed the
+parameter; `_mkEncCheckLegacy` keeps its `dtInt` (it genuinely derives the
+legacy SIC check from it).
+
 ## 2026-05-29 - Cleanups: status-pill helper, await backup save, drop dead field
 
 ### Changed
