@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:liwe3/utils/debug.dart';
+import 'components/sync_activity_indicator.dart';
 import 'config/app_colors.dart';
 import 'screens/create_master_password.dart';
 import 'config/store.dart';
@@ -162,6 +163,28 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                     ? const LoadingScreen()
                     : const MasterPasswordScreen()),
             debugShowCheckedModeBanner: false,
+            // Mount the sync-activity indicator once, above every route, so the
+            // "syncing" pill shows on all screens. IgnorePointer guarantees it
+            // never intercepts touches; SafeArea keeps it clear of the notch.
+            builder: (context, child) {
+              return Stack(
+                children: [
+                  child ?? const SizedBox.shrink(),
+                  const Positioned(
+                    top: 0,
+                    right: 0,
+                    child: SafeArea(
+                      child: IgnorePointer(
+                        child: Padding(
+                          padding: EdgeInsets.all(8),
+                          child: SyncActivityIndicator(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           );
         }
       },

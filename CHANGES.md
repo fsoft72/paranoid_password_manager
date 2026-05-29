@@ -1,5 +1,20 @@
 # Changes
 
+## 2026-05-29 - Feature: global sync-activity indicator
+
+### Added
+- A small, non-interactive "Sync" pill in the top-right corner, shown while a
+  sync is actively in progress (`SyncStatus.checking` / `SyncStatus.syncing`)
+  and hidden otherwise (`lib/components/sync_activity_indicator.dart`).
+- Mounted once via `GetMaterialApp.builder` in `lib/main.dart` (wrapped in
+  `IgnorePointer` + `SafeArea`) so it appears on every screen without per-screen
+  wiring and never intercepts touches.
+- Startup sync already runs via `SyncScheduler.start()` after unlock - no change
+  needed for that requirement.
+- The existing `SyncStatusBanner` on the home and OTP-list screens is kept as-is
+  (it still surfaces synced / error / offline states).
+- Design: `docs/superpowers/specs/2026-05-29-global-sync-activity-indicator-design.md`.
+
 ## 2026-05-29 - Fix (real root cause): secure storage not surviving cold start
 
 ### Fixed
