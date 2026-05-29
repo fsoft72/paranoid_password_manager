@@ -24,7 +24,7 @@
 - [ ] **`MyApp.build()` performs side effects and recreates the init future** - `appStore.createTemplates()` and `appStore.getVault()` run on every build, and `future: appStore.init()` is rebuilt each time `build` runs (an anti-pattern that can re-trigger init on rebuild). Cache the future in a `late final Future` field in `initState` and move template creation out of `build`.
   - File(s): `lib/main.dart` (`_MyAppState.build`)
 
-- [ ] **FTP sync is dead, non-functional UI (~110 lines)** - the entire `_ftpSync` card renders fields and a "Sync Now" button that only shows a "not yet implemented" snackbar; `ftpEnabled` is never persisted and no FTP backend exists. Either implement it or remove the card to cut maintenance weight and stop misleading users.
+- [x] **FTP sync is dead, non-functional UI (~110 lines)** - the entire `_ftpSync` card renders fields and a "Sync Now" button that only shows a "not yet implemented" snackbar; `ftpEnabled` is never persisted and no FTP backend exists. Either implement it or remove the card to cut maintenance weight and stop misleading users. **(Removed 2026-05-29: `_ftpSync` card, the five `ftp*Controller` fields, and `ftpEnabled`.)**
   - File(s): `lib/screens/config_screen.dart` (`_ftpSync`)
 
 ## Medium

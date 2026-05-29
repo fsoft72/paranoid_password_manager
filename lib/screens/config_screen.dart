@@ -24,15 +24,9 @@ class ConfigurationController extends GetxController {
   final TextEditingController googleDrivePathController = TextEditingController();
   final TextEditingController googleClientIdController = TextEditingController();
   final TextEditingController googleClientSecretController = TextEditingController();
-  final TextEditingController ftpHostController = TextEditingController();
-  final TextEditingController ftpPortController = TextEditingController(text: '21');
-  final TextEditingController ftpUserController = TextEditingController();
-  final TextEditingController ftpPasswordController = TextEditingController();
-  final TextEditingController ftpPathController = TextEditingController(text: '/');
   final TextEditingController syncPasswordController = TextEditingController();
 
   RxBool googleDriveEnabled = false.obs;
-  RxBool ftpEnabled = false.obs;
   RxBool syncPasswordObscured = true.obs;
   RxBool hasSyncPassword = false.obs;
 
@@ -527,7 +521,7 @@ class ConfigurationScreen extends StatelessWidget {
         Text(
           'Set a password to encrypt / decrypt your sync backups. '
           'This password is hashed (SHA-256) and used as the encryption key for '
-          'Google Drive and FTP backups.',
+          'Google Drive backups.',
           style: TextStyle(fontSize: 13.0, color: Colors.grey[500]),
         ),
         const SizedBox(height: 16.0),
@@ -830,119 +824,7 @@ class ConfigurationScreen extends StatelessWidget {
     );
   }
 
-  /// Builds the FTP sync settings card.
-  Widget _ftpSync(ConfigurationController controller, ColorScheme colorScheme) {
-    return _configCard(
-      title: 'FTP Server',
-      icon: MdiIcons.server,
-      iconColor: Colors.orange,
-      children: <Widget>[
-        Row(
-          children: [
-            Obx(
-              () => Switch(
-                value: controller.ftpEnabled.value,
-                onChanged: (value) {
-                  controller.ftpEnabled.value = value;
-                },
-              ),
-            ),
-            const SizedBox(width: 12.0),
-            const Text(
-              "Enable FTP Sync",
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12.0),
-        Obx(
-          () => AnimatedOpacity(
-            opacity: controller.ftpEnabled.value ? 1.0 : 0.4,
-            duration: const Duration(milliseconds: 200),
-            child: AbsorbPointer(
-              absorbing: !controller.ftpEnabled.value,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: controller.ftpHostController,
-                    decoration: _styledInputDecoration(
-                      labelText: 'Host',
-                      hintText: 'ftp.example.com',
-                      prefixIcon: Icons.dns_outlined,
-                      colorScheme: colorScheme,
-                    ),
-                  ),
-                  const SizedBox(height: 12.0),
-                  TextField(
-                    controller: controller.ftpPortController,
-                    keyboardType: TextInputType.number,
-                    decoration: _styledInputDecoration(
-                      labelText: 'Port',
-                      hintText: '21',
-                      prefixIcon: Icons.numbers,
-                      colorScheme: colorScheme,
-                    ),
-                  ),
-                  const SizedBox(height: 12.0),
-                  TextField(
-                    controller: controller.ftpUserController,
-                    decoration: _styledInputDecoration(
-                      labelText: 'Username',
-                      prefixIcon: Icons.person_outline,
-                      colorScheme: colorScheme,
-                    ),
-                  ),
-                  const SizedBox(height: 12.0),
-                  TextField(
-                    controller: controller.ftpPasswordController,
-                    obscureText: true,
-                    decoration: _styledInputDecoration(
-                      labelText: 'Password',
-                      prefixIcon: Icons.lock_outline,
-                      colorScheme: colorScheme,
-                    ),
-                  ),
-                  const SizedBox(height: 12.0),
-                  TextField(
-                    controller: controller.ftpPathController,
-                    decoration: _styledInputDecoration(
-                      labelText: 'Remote path',
-                      hintText: '/',
-                      prefixIcon: Icons.folder_outlined,
-                      colorScheme: colorScheme,
-                    ),
-                  ),
-                  const SizedBox(height: 16.0),
-                  Center(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        showSafeSnackbar(
-                          title: 'Info',
-                          message: 'FTP sync not yet implemented',
-                          backgroundColor: Colors.orange.withAlpha(178),
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.orange,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      icon: const Icon(Icons.sync),
-                      label: const Text('Sync Now'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Builds the Sync tab content with Sync Password, Google Drive and FTP cards.
+  /// Builds the Sync tab content with the Sync Password and Google Drive cards.
   Widget _syncTab(ConfigurationController controller, ColorScheme colorScheme) {
     return GradientBackground(
       child: ListView(
@@ -951,7 +833,6 @@ class ConfigurationScreen extends StatelessWidget {
           _syncPasswordCard(controller, colorScheme),
           Divider(height: 32, thickness: 0.5, color: Colors.grey[800]),
           _googleDriveSync(controller, colorScheme),
-          _ftpSync(controller, colorScheme),
           const SizedBox(height: 24),
         ],
       ),

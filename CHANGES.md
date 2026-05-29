@@ -1,5 +1,23 @@
 # Changes
 
+## 2026-05-29 - Remove dead FTP sync UI
+
+The Sync tab rendered a full "FTP Server" card (host / port / user / password /
+path fields plus a "Sync Now" button) that only ever showed a "FTP sync not yet
+implemented" snackbar. `ftpEnabled` was never persisted and no FTP backend
+exists. Removed the misleading, non-functional UI.
+
+### Removed
+- `ConfigurationController`: the five `ftp*Controller` fields and `ftpEnabled`.
+- `ConfigurationScreen._ftpSync()` and its call in `_syncTab()`.
+
+### Changed
+- Sync-password card help text no longer mentions FTP backups.
+
+### Notes
+- The abstract `SyncBackend` interface still lists FTP/WebDAV as possible
+  *future* backends in its doc comments; that pluggable design is unchanged.
+
 ## 2026-05-29 - Refactor + fix: dedupe _migrateKdf re-encrypt block
 
 `Vault._migrateKdf()` re-encrypted each vault file with four copy-pasted
