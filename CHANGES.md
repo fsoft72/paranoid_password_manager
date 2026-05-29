@@ -1,5 +1,21 @@
 # Changes
 
+## 2026-05-29 - Fix MyApp.build() side effects
+
+`MyApp.build()` recreated the init future (`future: appStore.init()`) and ran
+`appStore.createTemplates()` + `appStore.getVault()` on every build, with
+`vault.vaultExists()` firing in the success branch each rebuild. Recreating the
+future is a FutureBuilder anti-pattern that can re-trigger init on any rebuild.
+
+### Changed
+- Added a `late final Future<bool> _initFuture` cached in `initState`;
+  `build()` now consumes it instead of calling `appStore.init()` inline.
+- Moved `appStore.createTemplates()` into `initState` (runs once; in-memory
+  only, no I/O).
+- `vaultExists()` now runs in a `.then()` on the init future (once, after the
+  app directory is set) instead of in the build body.
+- Removed the now-unused `models/vault.dart` import.
+
 ## 2026-05-29 - Remove dead FTP sync UI
 
 The Sync tab rendered a full "FTP Server" card (host / port / user / password /

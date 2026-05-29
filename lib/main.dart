@@ -4,7 +4,6 @@ import 'package:get/get.dart';
 import 'package:liwe3/utils/debug.dart';
 import 'config/app_colors.dart';
 import 'screens/create_master_password.dart';
-import 'models/vault.dart';
 import 'config/store.dart';
 import 'screens/loading_screen.dart';
 import 'screens/master_password_screen.dart';
@@ -26,10 +25,22 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  /// App initialization future, created once so rebuilds don't restart it.
+  late final Future<bool> _initFuture;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+
+    // Seed the default templates once (in-memory only, no I/O) and start app
+    // init exactly once. These are side effects that must not re-run on every
+    // build; refresh the vault-exists flag after init sets the app directory.
+    appStore.createTemplates();
+    _initFuture = appStore.init().then((ok) {
+      appStore.getVault().vaultExists();
+      return ok;
+    });
   }
 
   @override
@@ -60,11 +71,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    Vault vault = appStore.getVault();
-    appStore.createTemplates();
-
     return FutureBuilder(
-      future: appStore.init(),
+      future: _initFuture,
       builder: (BuildContext context, AsyncSnapshot snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const MaterialApp(
@@ -96,8 +104,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             ),
           );
         } else {
-          vault.vaultExists();
-
           return GetMaterialApp(
             title: 'Paranoid Password Manager',
             theme: ThemeData(

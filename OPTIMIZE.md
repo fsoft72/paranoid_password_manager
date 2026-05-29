@@ -21,7 +21,7 @@
 - [ ] **Repeated secure-storage read boilerplate in `init()`** - ~15 near-identical `try { x = await secureStorage.read(...) } catch (e) { zprint(...) }` blocks. Extract a private `_readSetting(key, {default})` helper to collapse the noise and centralize error handling. A `SettingsStore` was recently introduced - route these reads through it.
   - File(s): `lib/config/store.dart` (`AppStore.init`, lines ~202-303)
 
-- [ ] **`MyApp.build()` performs side effects and recreates the init future** - `appStore.createTemplates()` and `appStore.getVault()` run on every build, and `future: appStore.init()` is rebuilt each time `build` runs (an anti-pattern that can re-trigger init on rebuild). Cache the future in a `late final Future` field in `initState` and move template creation out of `build`.
+- [x] **`MyApp.build()` performs side effects and recreates the init future** - `appStore.createTemplates()` and `appStore.getVault()` run on every build, and `future: appStore.init()` is rebuilt each time `build` runs (an anti-pattern that can re-trigger init on rebuild). Cache the future in a `late final Future` field in `initState` and move template creation out of `build`. **(Fixed 2026-05-29: cached `_initFuture`, moved `createTemplates`/`vaultExists` out of build.)**
   - File(s): `lib/main.dart` (`_MyAppState.build`)
 
 - [x] **FTP sync is dead, non-functional UI (~110 lines)** - the entire `_ftpSync` card renders fields and a "Sync Now" button that only shows a "not yet implemented" snackbar; `ftpEnabled` is never persisted and no FTP backend exists. Either implement it or remove the card to cut maintenance weight and stop misleading users. **(Removed 2026-05-29: `_ftpSync` card, the five `ftp*Controller` fields, and `ftpEnabled`.)**
