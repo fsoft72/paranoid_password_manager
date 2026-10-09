@@ -108,3 +108,8 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/custom-fonts/#from-packages
+
+# Local patched copy: upstream extends IconData, which is final in recent Flutter
+dependency_overrides:
+  material_design_icons_flutter:
+    path: third_party/material_design_icons_flutter

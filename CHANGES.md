@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-10-09 - Fix: Linux build on current Flutter beta
+
+### Fixed
+- `flutter build linux` failed because `material_design_icons_flutter`
+  extends `IconData`, which is a final class in recent Flutter.
+- Vendored a patched copy in `third_party/material_design_icons_flutter`
+  (the icon map now uses plain `IconData` constants) and wired it through
+  `dependency_overrides` in `pubspec.yaml`.
+
 ## 2026-10-09 - Docs: Google Drive sync audit checklist
 
 ### Added
