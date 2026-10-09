@@ -46,7 +46,8 @@ impl FormTemplate {
     }
 
     pub fn add(&mut self, name: &str, field_type: &str, sensitive: bool) -> &mut FieldDescription {
-        self.fields.push(FieldDescription::new(name, field_type, sensitive));
+        self.fields
+            .push(FieldDescription::new(name, field_type, sensitive));
         self.fields.last_mut().unwrap()
     }
 

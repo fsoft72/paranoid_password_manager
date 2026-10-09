@@ -1,7 +1,10 @@
 //! Background sync worker. Network I/O happens without holding the vault lock;
 //! the lock is taken only for the (CPU-bound) merge + save phase.
 
-use super::{check_for_updates, merge_remote, SchedAction, Scheduler, SyncBackend, SyncCheckResult, SyncOutcome, SyncStatus, Timing};
+use super::{
+    check_for_updates, merge_remote, SchedAction, Scheduler, SyncBackend, SyncCheckResult,
+    SyncOutcome, SyncStatus, Timing,
+};
 use crate::crypto::KeyMaterial;
 use crate::store::Vault;
 use crate::Error;
@@ -49,9 +52,25 @@ impl SyncRuntime {
         let st = state.clone();
         let join = std::thread::Builder::new()
             .name("paranoid-sync".into())
-            .spawn(move || Worker { vault, backend, key: sync_key, state: st, on_change, sched: Scheduler::with_timing(timing), t0: Instant::now(), clear_at: None }.run(rx))
+            .spawn(move || {
+                Worker {
+                    vault,
+                    backend,
+                    key: sync_key,
+                    state: st,
+                    on_change,
+                    sched: Scheduler::with_timing(timing),
+                    t0: Instant::now(),
+                    clear_at: None,
+                }
+                .run(rx)
+            })
             .expect("spawn sync worker");
-        Self { tx, state, join: Some(join) }
+        Self {
+            tx,
+            state,
+            join: Some(join),
+        }
     }
 
     pub fn send(&self, cmd: SyncCommand) {
@@ -106,7 +125,12 @@ impl Worker {
         self.sched.start(now);
         loop {
             let now = self.now();
-            let wait = self.sched.next_due().map(|d| d.saturating_sub(now)).unwrap_or(200).clamp(5, 200);
+            let wait = self
+                .sched
+                .next_due()
+                .map(|d| d.saturating_sub(now))
+                .unwrap_or(200)
+                .clamp(5, 200);
             match rx.recv_timeout(Duration::from_millis(wait)) {
                 Ok(SyncCommand::Stop) | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(SyncCommand::LocalChange) => {
@@ -126,7 +150,9 @@ impl Worker {
             }
             loop {
                 let n = self.now();
-                let Some(action) = self.sched.poll(n) else { break };
+                let Some(action) = self.sched.poll(n) else {
+                    break;
+                };
                 self.execute(action);
             }
             if self.clear_at.is_some_and(|t| self.now() >= t) {

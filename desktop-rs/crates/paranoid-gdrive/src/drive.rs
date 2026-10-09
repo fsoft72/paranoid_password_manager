@@ -47,14 +47,38 @@ fn net(e: reqwest::Error) -> Error {
 }
 
 impl GoogleDriveBackend {
-    pub fn new(client_id: &str, client_secret: &str, folder_name: &str, secrets: Arc<dyn SecretStore>) -> Self {
-        Self::with_endpoints(client_id, client_secret, folder_name, secrets, Endpoints::default())
+    pub fn new(
+        client_id: &str,
+        client_secret: &str,
+        folder_name: &str,
+        secrets: Arc<dyn SecretStore>,
+    ) -> Self {
+        Self::with_endpoints(
+            client_id,
+            client_secret,
+            folder_name,
+            secrets,
+            Endpoints::default(),
+        )
     }
 
-    pub fn with_endpoints(client_id: &str, client_secret: &str, folder_name: &str, secrets: Arc<dyn SecretStore>, ep: Endpoints) -> Self {
-        let name = if folder_name.trim().is_empty() { "ParanoidPasswordManager" } else { folder_name.trim() };
+    pub fn with_endpoints(
+        client_id: &str,
+        client_secret: &str,
+        folder_name: &str,
+        secrets: Arc<dyn SecretStore>,
+        ep: Endpoints,
+    ) -> Self {
+        let name = if folder_name.trim().is_empty() {
+            "ParanoidPasswordManager"
+        } else {
+            folder_name.trim()
+        };
         let mut b = Self {
-            http: reqwest::blocking::Client::builder().timeout(Duration::from_secs(60)).build().expect("http client"),
+            http: reqwest::blocking::Client::builder()
+                .timeout(Duration::from_secs(60))
+                .build()
+                .expect("http client"),
             ep,
             client_id: client_id.to_string(),
             client_secret: client_secret.to_string(),
@@ -75,7 +99,9 @@ impl GoogleDriveBackend {
 
     fn persist_credentials(&self) -> Result<()> {
         match &self.creds {
-            Some(c) => self.secrets.set(SECRET_GOOGLE_CREDENTIALS, &serde_json::to_string(c)?),
+            Some(c) => self
+                .secrets
+                .set(SECRET_GOOGLE_CREDENTIALS, &serde_json::to_string(c)?),
             None => self.secrets.delete(SECRET_GOOGLE_CREDENTIALS),
         }
     }
@@ -85,18 +111,37 @@ impl GoogleDriveBackend {
     }
 
     /// Interactive browser sign-in; `open_url` should launch the system browser.
-    pub fn sign_in(&mut self, open_url: &dyn Fn(&str), timeout: Duration, cancel: &AtomicBool) -> Result<()> {
+    pub fn sign_in(
+        &mut self,
+        open_url: &dyn Fn(&str),
+        timeout: Duration,
+        cancel: &AtomicBool,
+    ) -> Result<()> {
         if !self.has_client_config() {
-            return Err(Error::Sync("Google client ID / secret not configured".into()));
+            return Err(Error::Sync(
+                "Google client ID / secret not configured".into(),
+            ));
         }
-        let c = interactive_sign_in(&self.http, &self.ep, &self.client_id, &self.client_secret, open_url, timeout, cancel, now_ms())?;
+        let c = interactive_sign_in(
+            &self.http,
+            &self.ep,
+            &self.client_id,
+            &self.client_secret,
+            open_url,
+            timeout,
+            cancel,
+            now_ms(),
+        )?;
         self.creds = Some(c);
         self.folder_id = None;
         self.persist_credentials()
     }
 
     fn token(&mut self) -> Result<String> {
-        let c = self.creds.clone().ok_or_else(|| Error::Sync("Not authenticated with Google Drive".into()))?;
+        let c = self
+            .creds
+            .clone()
+            .ok_or_else(|| Error::Sync("Not authenticated with Google Drive".into()))?;
         if !c.is_expired(now_ms()) {
             return Ok(c.access_token);
         }
@@ -104,8 +149,18 @@ impl GoogleDriveBackend {
     }
 
     fn force_refresh(&mut self) -> Result<String> {
-        let c = self.creds.clone().ok_or_else(|| Error::Sync("Not authenticated with Google Drive".into()))?;
-        let n = refresh(&self.http, &self.ep, &self.client_id, &self.client_secret, &c, now_ms())?;
+        let c = self
+            .creds
+            .clone()
+            .ok_or_else(|| Error::Sync("Not authenticated with Google Drive".into()))?;
+        let n = refresh(
+            &self.http,
+            &self.ep,
+            &self.client_id,
+            &self.client_secret,
+            &c,
+            now_ms(),
+        )?;
         let t = n.access_token.clone();
         self.creds = Some(n);
         self.persist_credentials()?;
@@ -113,7 +168,10 @@ impl GoogleDriveBackend {
     }
 
     /// Sends a request, refreshing the token and retrying once on 401.
-    fn send(&mut self, build: &dyn Fn(&reqwest::blocking::Client, &str) -> reqwest::blocking::RequestBuilder) -> Result<reqwest::blocking::Response> {
+    fn send(
+        &mut self,
+        build: &dyn Fn(&reqwest::blocking::Client, &str) -> reqwest::blocking::RequestBuilder,
+    ) -> Result<reqwest::blocking::Response> {
         let t = self.token()?;
         let mut r = build(&self.http, &t).send().map_err(net)?;
         if r.status().as_u16() == 401 {
@@ -131,7 +189,13 @@ impl GoogleDriveBackend {
     fn list(&mut self, q: &str) -> Result<Vec<DriveFile>> {
         let api = self.ep.api.clone();
         let q = q.to_string();
-        let r = self.send(&|h, t| h.get(format!("{api}/files")).bearer_auth(t).query(&[("q", q.as_str()), ("spaces", "drive"), ("fields", "files(id,name)")]))?;
+        let r = self.send(&|h, t| {
+            h.get(format!("{api}/files")).bearer_auth(t).query(&[
+                ("q", q.as_str()),
+                ("spaces", "drive"),
+                ("fields", "files(id,name)"),
+            ])
+        })?;
         Ok(r.json::<FileList>().map_err(net)?.files)
     }
 
@@ -139,7 +203,10 @@ impl GoogleDriveBackend {
         if let Some(id) = &self.folder_id {
             return Ok(id.clone());
         }
-        let q = format!("name = '{}' and mimeType = '{FOLDER_MIME}' and trashed = false", escape_query_value(&self.folder_name));
+        let q = format!(
+            "name = '{}' and mimeType = '{FOLDER_MIME}' and trashed = false",
+            escape_query_value(&self.folder_name)
+        );
         if let Some(f) = self.list(&q)?.into_iter().next() {
             self.folder_id = Some(f.id.clone());
             return Ok(f.id);
@@ -154,14 +221,22 @@ impl GoogleDriveBackend {
 
     fn find_file(&mut self, name: &str) -> Result<Option<String>> {
         let folder = self.ensure_folder()?;
-        let q = format!("name = '{}' and '{}' in parents and trashed = false", escape_query_value(name), escape_query_value(&folder));
+        let q = format!(
+            "name = '{}' and '{}' in parents and trashed = false",
+            escape_query_value(name),
+            escape_query_value(&folder)
+        );
         Ok(self.list(&q)?.into_iter().next().map(|f| f.id))
     }
 
     fn download(&mut self, id: &str) -> Result<String> {
         let api = self.ep.api.clone();
         let id = id.to_string();
-        let r = self.send(&|h, t| h.get(format!("{api}/files/{id}")).bearer_auth(t).query(&[("alt", "media")]))?;
+        let r = self.send(&|h, t| {
+            h.get(format!("{api}/files/{id}"))
+                .bearer_auth(t)
+                .query(&[("alt", "media")])
+        })?;
         Ok(r.text().map_err(net)?.trim().to_string())
     }
 
@@ -181,7 +256,10 @@ impl GoogleDriveBackend {
                 Some(id) => h.patch(format!("{upload}/files/{id}")),
                 None => h.post(format!("{upload}/files")),
             };
-            req.bearer_auth(t).query(&[("uploadType", "multipart")]).header("Content-Type", &ctype).body(body.clone())
+            req.bearer_auth(t)
+                .query(&[("uploadType", "multipart")])
+                .header("Content-Type", &ctype)
+                .body(body.clone())
         })?;
         Ok(())
     }
@@ -214,8 +292,12 @@ impl SyncBackend for GoogleDriveBackend {
     }
 
     fn fetch_remote_data(&mut self) -> Result<Option<SyncPayload>> {
-        let Some(manifest_id) = self.find_file(MANIFEST_FILE)? else { return Ok(None) };
-        let (Some(vault_id), Some(templates_id)) = (self.find_file(VAULT_FILE)?, self.find_file(TEMPLATES_FILE)?) else {
+        let Some(manifest_id) = self.find_file(MANIFEST_FILE)? else {
+            return Ok(None);
+        };
+        let (Some(vault_id), Some(templates_id)) =
+            (self.find_file(VAULT_FILE)?, self.find_file(TEMPLATES_FILE)?)
+        else {
             return Ok(None); // incomplete remote data → treated as first sync
         };
         let manifest: SyncManifest = serde_json::from_str(&self.download(&manifest_id)?)?;

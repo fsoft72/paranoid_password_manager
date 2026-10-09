@@ -31,7 +31,12 @@ impl SyncBackend for MemoryBackend {
     }
     fn fetch_remote_manifest(&mut self) -> Result<Option<SyncManifest>> {
         self.check()?;
-        Ok(self.remote.lock().unwrap().as_ref().map(|p| p.manifest.clone()))
+        Ok(self
+            .remote
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|p| p.manifest.clone()))
     }
     fn fetch_remote_data(&mut self) -> Result<Option<SyncPayload>> {
         self.check()?;

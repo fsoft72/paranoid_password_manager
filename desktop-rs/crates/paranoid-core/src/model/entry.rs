@@ -57,8 +57,13 @@ impl VaultEntry {
             return true;
         }
         let in_field = |f: &FieldDescription| {
-            !f.sensitive && self.values.get(&f.id).is_some_and(|v| v.to_lowercase().contains(&q))
+            !f.sensitive
+                && self
+                    .values
+                    .get(&f.id)
+                    .is_some_and(|v| v.to_lowercase().contains(&q))
         };
-        template.is_some_and(|t| t.fields.iter().any(in_field)) || self.custom_fields.iter().any(in_field)
+        template.is_some_and(|t| t.fields.iter().any(in_field))
+            || self.custom_fields.iter().any(in_field)
     }
 }

@@ -63,19 +63,41 @@ fn file_secrets_are_encrypted_and_fallback_works() {
     f.set("token", "s3cr3t-value").unwrap();
     let raw = std::fs::read_to_string(tmp.path().join("secrets.enc")).unwrap();
     assert!(raw.starts_with("gcm:") && !raw.contains("s3cr3t"));
-    assert_eq!(FileSecrets::new(tmp.path(), km).get("token").unwrap().as_deref(), Some("s3cr3t-value"));
-    assert!(FileSecrets::new(tmp.path(), derive_v2("other", &[1u8; 16], 1000)).get("token").is_err());
+    assert_eq!(
+        FileSecrets::new(tmp.path(), km)
+            .get("token")
+            .unwrap()
+            .as_deref(),
+        Some("s3cr3t-value")
+    );
+    assert!(
+        FileSecrets::new(tmp.path(), derive_v2("other", &[1u8; 16], 1000))
+            .get("token")
+            .is_err()
+    );
 
     struct Broken;
     impl SecretStore for Broken {
-        fn get(&self, _: &str) -> paranoid_core::Result<Option<String>> { Err(paranoid_core::Error::Invalid("no keyring".into())) }
-        fn set(&self, _: &str, _: &str) -> paranoid_core::Result<()> { Err(paranoid_core::Error::Invalid("no keyring".into())) }
-        fn delete(&self, _: &str) -> paranoid_core::Result<()> { Err(paranoid_core::Error::Invalid("no keyring".into())) }
+        fn get(&self, _: &str) -> paranoid_core::Result<Option<String>> {
+            Err(paranoid_core::Error::Invalid("no keyring".into()))
+        }
+        fn set(&self, _: &str, _: &str) -> paranoid_core::Result<()> {
+            Err(paranoid_core::Error::Invalid("no keyring".into()))
+        }
+        fn delete(&self, _: &str) -> paranoid_core::Result<()> {
+            Err(paranoid_core::Error::Invalid("no keyring".into()))
+        }
     }
-    let fb = FallbackSecrets { primary: Box::new(Broken), fallback: Box::new(MemorySecrets::default()) };
+    let fb = FallbackSecrets {
+        primary: Box::new(Broken),
+        fallback: Box::new(MemorySecrets::default()),
+    };
     fb.set("a", "1").unwrap();
     assert_eq!(fb.get("a").unwrap().as_deref(), Some("1"));
-    let ok = FallbackSecrets { primary: Box::new(MemorySecrets::default()), fallback: Box::new(MemorySecrets::default()) };
+    let ok = FallbackSecrets {
+        primary: Box::new(MemorySecrets::default()),
+        fallback: Box::new(MemorySecrets::default()),
+    };
     ok.set("b", "2").unwrap();
     assert_eq!(ok.get("b").unwrap().as_deref(), Some("2"));
 }

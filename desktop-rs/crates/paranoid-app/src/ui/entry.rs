@@ -20,7 +20,12 @@ pub struct EntryViewState {
 
 impl EntryViewState {
     pub fn new(id: &str) -> Self {
-        Self { id: id.to_string(), reveal: HashSet::new(), save_slot: PathSlot::default(), save_field: None }
+        Self {
+            id: id.to_string(),
+            reveal: HashSet::new(),
+            save_slot: PathSlot::default(),
+            save_field: None,
+        }
     }
 }
 
@@ -37,7 +42,10 @@ pub fn show_entry(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState) -> Option
 
     // Pending "save attachment" dialog result
     if let (Some(path), Some(fid)) = (st.save_slot.take(), st.save_field.clone()) {
-        match B64.decode(entry.value(&fid)).map(|b| std::fs::write(&path, b)) {
+        match B64
+            .decode(entry.value(&fid))
+            .map(|b| std::fs::write(&path, b))
+        {
             Ok(Ok(())) => env.toasts.ok(format!("Saved to {}", path.display())),
             _ => env.toasts.err("Cannot save the attached file"),
         }
@@ -47,7 +55,10 @@ pub fn show_entry(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState) -> Option
         icon_badge(ui, entry.icon.as_deref(), entry.icon_color.as_deref(), 44.0);
         ui.vertical(|ui| {
             heading(ui, &entry.title);
-            let tname = template.as_ref().map(|t| t.name.clone()).unwrap_or_else(|| "Missing template".into());
+            let tname = template
+                .as_ref()
+                .map(|t| t.name.clone())
+                .unwrap_or_else(|| "Missing template".into());
             muted(ui, &tname);
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -59,7 +70,9 @@ pub fn show_entry(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState) -> Option
                 });
             }
             if primary_button(ui, "Edit").clicked() {
-                nav = Some(Nav::To(View::EditEntry(Box::new(EntryForm::edit(entry.clone())))));
+                nav = Some(Nav::To(View::EditEntry(Box::new(EntryForm::edit(
+                    entry.clone(),
+                )))));
             }
         });
     });
@@ -67,37 +80,59 @@ pub fn show_entry(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState) -> Option
     // workspaces chips
     {
         let v = env.session.vault();
-        let names: Vec<String> = entry.workspace_ids.iter().filter_map(|id| v.workspace(id).map(|w| w.name.clone())).collect();
+        let names: Vec<String> = entry
+            .workspace_ids
+            .iter()
+            .filter_map(|id| v.workspace(id).map(|w| w.name.clone()))
+            .collect();
         if !names.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 for n in names {
-                    ui.label(RichText::new(format!("  {n}  ")).background_color(theme::INPUT_FILL_BLUE).color(theme::SECONDARY).size(12.0));
+                    ui.label(
+                        RichText::new(format!("  {n}  "))
+                            .background_color(theme::INPUT_FILL_BLUE)
+                            .color(theme::SECONDARY)
+                            .size(12.0),
+                    );
                 }
             });
         }
     }
     ui.add_space(6.0);
 
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        let mut fields: Vec<(FieldDescription, bool)> = vec![];
-        if let Some(t) = &template {
-            fields.extend(t.fields.iter().cloned().map(|f| (f, false)));
-        }
-        fields.extend(entry.custom_fields.iter().cloned().map(|f| (f, true)));
-        for (f, _custom) in &fields {
-            field_row(ui, env, st, &entry, f);
-        }
-        if fields.is_empty() {
-            muted(ui, "This entry has no fields.");
-        }
-    });
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            let mut fields: Vec<(FieldDescription, bool)> = vec![];
+            if let Some(t) = &template {
+                fields.extend(t.fields.iter().cloned().map(|f| (f, false)));
+            }
+            fields.extend(entry.custom_fields.iter().cloned().map(|f| (f, true)));
+            for (f, _custom) in &fields {
+                field_row(ui, env, st, &entry, f);
+            }
+            if fields.is_empty() {
+                muted(ui, "This entry has no fields.");
+            }
+        });
     nav
 }
 
-fn field_row(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState, entry: &VaultEntry, f: &FieldDescription) {
+fn field_row(
+    ui: &mut Ui,
+    env: &mut Env,
+    st: &mut EntryViewState,
+    entry: &VaultEntry,
+    f: &FieldDescription,
+) {
     if f.field_type == FieldType::SECTION {
         ui.add_space(10.0);
-        ui.label(RichText::new(&f.name).color(theme::PRIMARY).size(15.0).strong());
+        ui.label(
+            RichText::new(&f.name)
+                .color(theme::PRIMARY)
+                .size(15.0)
+                .strong(),
+        );
         ui.separator();
         return;
     }
@@ -118,7 +153,11 @@ fn field_row(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState, entry: &VaultE
                 } else if f.field_type == FieldType::URL || f.url {
                     ui.hyperlink_to(value, normalize_url(value));
                 } else {
-                    ui.add(egui::Label::new(RichText::new(value).size(15.0)).selectable(true).wrap());
+                    ui.add(
+                        egui::Label::new(RichText::new(value).size(15.0))
+                            .selectable(true)
+                            .wrap(),
+                    );
                 }
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -135,7 +174,13 @@ fn field_row(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState, entry: &VaultE
                 copy_button(ui, env, value, f.sensitive, &f.name);
                 if f.sensitive {
                     let shown = st.reveal.contains(&f.id);
-                    if icon_button(ui, if shown { "🙈" } else { "👁" }, if shown { "Hide" } else { "Show" }).clicked() {
+                    if icon_button(
+                        ui,
+                        if shown { "🙈" } else { "👁" },
+                        if shown { "Hide" } else { "Show" },
+                    )
+                    .clicked()
+                    {
                         if shown {
                             st.reveal.remove(&f.id);
                         } else {
@@ -143,7 +188,9 @@ fn field_row(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState, entry: &VaultE
                         }
                     }
                 }
-                if (f.field_type == FieldType::URL || f.url) && icon_button(ui, "↗", "Open in browser").clicked() {
+                if (f.field_type == FieldType::URL || f.url)
+                    && icon_button(ui, "↗", "Open in browser").clicked()
+                {
                     let _ = open::that(normalize_url(value));
                 }
             });
@@ -153,7 +200,11 @@ fn field_row(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState, entry: &VaultE
 
 pub fn normalize_url(v: &str) -> String {
     let t = v.trim();
-    if t.contains("://") { t.to_string() } else { format!("https://{t}") }
+    if t.contains("://") {
+        t.to_string()
+    } else {
+        format!("https://{t}")
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -168,7 +219,11 @@ pub struct NewField {
 
 impl Default for NewField {
     fn default() -> Self {
-        Self { name: String::new(), kind: FieldType::TEXT, sensitive: false }
+        Self {
+            name: String::new(),
+            kind: FieldType::TEXT,
+            sensitive: false,
+        }
     }
 }
 
@@ -226,8 +281,14 @@ pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Na
     let (templates, workspaces, template) = {
         let v = env.session.vault();
         (
-            v.templates.iter().map(|t| (t.id.clone(), t.name.clone())).collect::<Vec<_>>(),
-            v.workspaces.iter().map(|w| (w.id.clone(), w.name.clone())).collect::<Vec<_>>(),
+            v.templates
+                .iter()
+                .map(|t| (t.id.clone(), t.name.clone()))
+                .collect::<Vec<_>>(),
+            v.workspaces
+                .iter()
+                .map(|w| (w.id.clone(), w.name.clone()))
+                .collect::<Vec<_>>(),
             v.template(&form.entry.id_template).cloned(),
         )
     };
@@ -244,13 +305,24 @@ pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Na
     }
 
     ui.horizontal(|ui| {
-        heading(ui, if form.is_new { "New entry" } else { "Edit entry" });
+        heading(
+            ui,
+            if form.is_new {
+                "New entry"
+            } else {
+                "Edit entry"
+            },
+        );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if primary_button(ui, "Save").clicked() {
                 nav = save_entry(env, form);
             }
             if ui.button("Cancel").clicked() {
-                nav = Some(Nav::To(if form.is_new { View::Welcome } else { View::Entry(EntryViewState::new(&form.entry.id)) }));
+                nav = Some(Nav::To(if form.is_new {
+                    View::Welcome
+                } else {
+                    View::Entry(EntryViewState::new(&form.entry.id))
+                }));
             }
         });
     });
@@ -258,85 +330,125 @@ pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Na
         ui.colored_label(theme::ERROR, e);
     }
 
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            icon_badge(ui, form.entry.icon.as_deref(), form.entry.icon_color.as_deref(), 40.0);
-            if ui.button("Change icon…").clicked() {
-                form.icon_picker = true;
-            }
-        });
-        field_label(ui, "Title");
-        text_input(ui, &mut form.entry.title, "Title");
-        field_label(ui, "Template");
-        let current = templates.iter().find(|t| t.0 == form.entry.id_template).map(|t| t.1.clone()).unwrap_or_else(|| "Missing template".into());
-        egui::ComboBox::from_id_salt("tpl").selected_text(current).width(260.0).show_ui(ui, |ui| {
-            for (id, name) in &templates {
-                ui.selectable_value(&mut form.entry.id_template, id.clone(), name);
-            }
-        });
-        ui.add_space(6.0);
-
-        let mut fields: Vec<(FieldDescription, bool)> = vec![];
-        if let Some(t) = &template {
-            fields.extend(t.fields.iter().cloned().map(|f| (f, false)));
-        }
-        fields.extend(form.entry.custom_fields.iter().cloned().map(|f| (f, true)));
-        let mut remove_custom: Option<String> = None;
-        for (f, custom) in &fields {
-            if edit_field(ui, env, form, f, *custom) {
-                remove_custom = Some(f.id.clone());
-            }
-        }
-        if let Some(id) = remove_custom {
-            form.entry.custom_fields.retain(|f| f.id != id);
-            form.entry.values.shift_remove(&id);
-        }
-
-        ui.add_space(8.0);
-        card(ui, |ui| {
-            field_label(ui, "Add custom field");
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut form.new_field.name).hint_text("Field name").desired_width(160.0));
-                egui::ComboBox::from_id_salt("newft").selected_text(form.new_field.kind).show_ui(ui, |ui| {
-                    for (label, kind) in FieldType::ALL {
-                        ui.selectable_value(&mut form.new_field.kind, kind, label);
-                    }
-                });
-                ui.checkbox(&mut form.new_field.sensitive, "Sensitive");
-                if ui.button("Add").clicked() && !form.new_field.name.trim().is_empty() {
-                    let nf = std::mem::take(&mut form.new_field);
-                    form.entry.add_custom_field(FieldDescription::new(nf.name.trim(), nf.kind, nf.sensitive));
+                icon_badge(
+                    ui,
+                    form.entry.icon.as_deref(),
+                    form.entry.icon_color.as_deref(),
+                    40.0,
+                );
+                if ui.button("Change icon…").clicked() {
+                    form.icon_picker = true;
                 }
             });
-        });
+            field_label(ui, "Title");
+            text_input(ui, &mut form.entry.title, "Title");
+            field_label(ui, "Template");
+            let current = templates
+                .iter()
+                .find(|t| t.0 == form.entry.id_template)
+                .map(|t| t.1.clone())
+                .unwrap_or_else(|| "Missing template".into());
+            egui::ComboBox::from_id_salt("tpl")
+                .selected_text(current)
+                .width(260.0)
+                .show_ui(ui, |ui| {
+                    for (id, name) in &templates {
+                        ui.selectable_value(&mut form.entry.id_template, id.clone(), name);
+                    }
+                });
+            ui.add_space(6.0);
 
-        if !workspaces.is_empty() {
+            let mut fields: Vec<(FieldDescription, bool)> = vec![];
+            if let Some(t) = &template {
+                fields.extend(t.fields.iter().cloned().map(|f| (f, false)));
+            }
+            fields.extend(form.entry.custom_fields.iter().cloned().map(|f| (f, true)));
+            let mut remove_custom: Option<String> = None;
+            for (f, custom) in &fields {
+                if edit_field(ui, env, form, f, *custom) {
+                    remove_custom = Some(f.id.clone());
+                }
+            }
+            if let Some(id) = remove_custom {
+                form.entry.custom_fields.retain(|f| f.id != id);
+                form.entry.values.shift_remove(&id);
+            }
+
             ui.add_space(8.0);
-            field_label(ui, "Workspaces");
-            for (id, name) in &workspaces {
-                let mut on = form.entry.workspace_ids.contains(id);
-                if ui.checkbox(&mut on, name).changed() {
-                    if on {
-                        form.entry.workspace_ids.push(id.clone());
-                    } else {
-                        form.entry.workspace_ids.retain(|x| x != id);
+            card(ui, |ui| {
+                field_label(ui, "Add custom field");
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut form.new_field.name)
+                            .hint_text("Field name")
+                            .desired_width(160.0),
+                    );
+                    egui::ComboBox::from_id_salt("newft")
+                        .selected_text(form.new_field.kind)
+                        .show_ui(ui, |ui| {
+                            for (label, kind) in FieldType::ALL {
+                                ui.selectable_value(&mut form.new_field.kind, kind, label);
+                            }
+                        });
+                    ui.checkbox(&mut form.new_field.sensitive, "Sensitive");
+                    if ui.button("Add").clicked() && !form.new_field.name.trim().is_empty() {
+                        let nf = std::mem::take(&mut form.new_field);
+                        form.entry.add_custom_field(FieldDescription::new(
+                            nf.name.trim(),
+                            nf.kind,
+                            nf.sensitive,
+                        ));
+                    }
+                });
+            });
+
+            if !workspaces.is_empty() {
+                ui.add_space(8.0);
+                field_label(ui, "Workspaces");
+                for (id, name) in &workspaces {
+                    let mut on = form.entry.workspace_ids.contains(id);
+                    if ui.checkbox(&mut on, name).changed() {
+                        if on {
+                            form.entry.workspace_ids.push(id.clone());
+                        } else {
+                            form.entry.workspace_ids.retain(|x| x != id);
+                        }
                     }
                 }
             }
-        }
-    });
+        });
 
-    icon_picker_window(ui.ctx(), &mut form.icon_picker, &mut form.entry.icon, &mut form.entry.icon_color);
+    icon_picker_window(
+        ui.ctx(),
+        &mut form.icon_picker,
+        &mut form.entry.icon,
+        &mut form.entry.icon_color,
+    );
     password_generator_window(ui.ctx(), form);
     nav
 }
 
-fn edit_field(ui: &mut Ui, env: &mut Env, form: &mut EntryForm, f: &FieldDescription, custom: bool) -> bool {
+fn edit_field(
+    ui: &mut Ui,
+    env: &mut Env,
+    form: &mut EntryForm,
+    f: &FieldDescription,
+    custom: bool,
+) -> bool {
     let mut remove = false;
     if f.field_type == FieldType::SECTION {
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&f.name).color(theme::PRIMARY).size(15.0).strong());
+            ui.label(
+                RichText::new(&f.name)
+                    .color(theme::PRIMARY)
+                    .size(15.0)
+                    .strong(),
+            );
             if custom && icon_button(ui, "🗑", "Remove field").clicked() {
                 remove = true;
             }
@@ -356,7 +468,14 @@ fn edit_field(ui: &mut Ui, env: &mut Env, form: &mut EntryForm, f: &FieldDescrip
     if f.field_type == FieldType::FILE {
         ui.horizontal(|ui| {
             let has = !form.entry.value(&f.id).is_empty();
-            if ui.button(if has { "Replace file…" } else { "Select file…" }).clicked() {
+            if ui
+                .button(if has {
+                    "Replace file…"
+                } else {
+                    "Select file…"
+                })
+                .clicked()
+            {
                 form.attach_field = Some(f.id.clone());
                 form.attach_slot.pick_open(env.repaint.clone());
             }
@@ -373,8 +492,12 @@ fn edit_field(ui: &mut Ui, env: &mut Env, form: &mut EntryForm, f: &FieldDescrip
     if f.sensitive {
         let mut show = form.show.contains(&f.id);
         ui.horizontal(|ui| {
-            let w = ui.available_width() - 76.0;
-            ui.add(egui::TextEdit::singleline(val).password(!show).desired_width(w));
+            let w = ui.available_width() - 92.0;
+            ui.add(
+                egui::TextEdit::singleline(val)
+                    .password(!show)
+                    .desired_width(w),
+            );
             if icon_button(ui, if show { "🙈" } else { "👁" }, "Show/hide").clicked() {
                 show = !show;
             }
@@ -417,7 +540,14 @@ fn save_entry(env: &mut Env, form: &mut EntryForm) -> Option<Nav> {
     let missing = {
         let v = env.session.vault();
         v.template(&form.entry.id_template).and_then(|t| {
-            t.fields.iter().find(|f| f.required && f.field_type != FieldType::SECTION && form.entry.value(&f.id).trim().is_empty()).map(|f| f.name.clone())
+            t.fields
+                .iter()
+                .find(|f| {
+                    f.required
+                        && f.field_type != FieldType::SECTION
+                        && form.entry.value(&f.id).trim().is_empty()
+                })
+                .map(|f| f.name.clone())
         })
     };
     if let Some(m) = missing {
@@ -432,7 +562,12 @@ fn save_entry(env: &mut Env, form: &mut EntryForm) -> Option<Nav> {
 }
 
 /// Icon + colour chooser shared by entries, OTP tokens and templates.
-pub fn icon_picker_window(ctx: &egui::Context, open: &mut bool, icon: &mut Option<String>, color: &mut Option<String>) {
+pub fn icon_picker_window(
+    ctx: &egui::Context,
+    open: &mut bool,
+    icon: &mut Option<String>,
+    color: &mut Option<String>,
+) {
     if !*open {
         return;
     }
@@ -441,7 +576,10 @@ pub fn icon_picker_window(ctx: &egui::Context, open: &mut bool, icon: &mut Optio
         ui.set_min_width(460.0);
         ui.horizontal(|ui| {
             ui.label("Color");
-            let mut rgb = color.as_deref().and_then(theme::parse_hex_color).unwrap_or(theme::PRIMARY);
+            let mut rgb = color
+                .as_deref()
+                .and_then(theme::parse_hex_color)
+                .unwrap_or(theme::PRIMARY);
             let mut arr = [rgb.r(), rgb.g(), rgb.b()];
             if ui.color_edit_button_srgb(&mut arr).changed() {
                 rgb = Color32::from_rgb(arr[0], arr[1], arr[2]);
@@ -455,20 +593,24 @@ pub fn icon_picker_window(ctx: &egui::Context, open: &mut bool, icon: &mut Optio
                 *color = None;
             }
         });
-        egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-            for cat in icons::categories() {
-                ui.label(RichText::new(cat).color(theme::SECONDARY).strong());
-                ui.horizontal_wrapped(|ui| {
-                    for i in icons::ICONS.iter().filter(|i| i.category == cat) {
-                        let selected = icon.as_deref() == Some(i.key);
-                        let b = egui::Button::new(RichText::new(i.glyph).size(18.0)).min_size(egui::vec2(44.0, 38.0)).selected(selected);
-                        if ui.add(b).on_hover_text(i.key).clicked() {
-                            *icon = Some(i.key.to_string());
+        egui::ScrollArea::vertical()
+            .max_height(360.0)
+            .show(ui, |ui| {
+                for cat in icons::categories() {
+                    ui.label(RichText::new(cat).color(theme::SECONDARY).strong());
+                    ui.horizontal_wrapped(|ui| {
+                        for i in icons::ICONS.iter().filter(|i| i.category == cat) {
+                            let selected = icon.as_deref() == Some(i.key);
+                            let b = egui::Button::new(RichText::new(i.glyph).size(18.0))
+                                .min_size(egui::vec2(44.0, 38.0))
+                                .selected(selected);
+                            if ui.add(b).on_hover_text(i.key).clicked() {
+                                *icon = Some(i.key.to_string());
+                            }
                         }
-                    }
-                });
-            }
-        });
+                    });
+                }
+            });
         ui.separator();
         if primary_button(ui, "Done").clicked() {
             close = true;

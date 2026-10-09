@@ -23,7 +23,10 @@ fn two_devices_converge_with_a_shared_sync_password() {
     let (_ta, mut a) = vault("pw-a", "A");
     let (_tb, mut b) = vault("pw-b", "B"); // different master password, same sync password
 
-    assert_eq!(check_for_updates(&mut remote.clone(), &a.manifest).unwrap(), SyncCheckResult::FirstSync);
+    assert_eq!(
+        check_for_updates(&mut remote.clone(), &a.manifest).unwrap(),
+        SyncCheckResult::FirstSync
+    );
     a.add_entry(VaultEntry::new("from A", "website"));
     a.add_otp(OtpEntry::new("otp-a", "JBSWY3DPEHPK3PXP"));
     let ws = a.create_workspace("Work").unwrap();
@@ -31,12 +34,18 @@ fn two_devices_converge_with_a_shared_sync_password() {
     let out = perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
     assert!(out.first_sync);
 
-    assert_eq!(check_for_updates(&mut remote.clone(), &b.manifest).unwrap(), SyncCheckResult::RemoteNewer);
+    assert_eq!(
+        check_for_updates(&mut remote.clone(), &b.manifest).unwrap(),
+        SyncCheckResult::RemoteNewer
+    );
     perform_sync(&mut remote.clone(), &mut b, &k).unwrap();
     assert_eq!(b.entries.len(), 1);
     assert_eq!(b.otp[0].service_name, "otp-a");
     assert_eq!(b.workspaces[0].id, ws);
-    assert_eq!(check_for_updates(&mut remote.clone(), &b.manifest).unwrap(), SyncCheckResult::UpToDate);
+    assert_eq!(
+        check_for_updates(&mut remote.clone(), &b.manifest).unwrap(),
+        SyncCheckResult::UpToDate
+    );
 
     // B edits, A picks it up
     let id = b.entries[0].id.clone();
@@ -46,7 +55,10 @@ fn two_devices_converge_with_a_shared_sync_password() {
     b.add_entry(e);
     b.save().unwrap();
     perform_sync(&mut remote.clone(), &mut b, &k).unwrap();
-    assert_eq!(check_for_updates(&mut remote.clone(), &a.manifest).unwrap(), SyncCheckResult::RemoteNewer);
+    assert_eq!(
+        check_for_updates(&mut remote.clone(), &a.manifest).unwrap(),
+        SyncCheckResult::RemoteNewer
+    );
     perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
     assert_eq!(a.entry(&id).unwrap().title, "edited on B");
 }
@@ -106,11 +118,21 @@ fn wrong_sync_password_fails_without_touching_local_data() {
     let remote = MemoryBackend::new();
     let (_ta, mut a) = vault("a", "A");
     a.add_entry(VaultEntry::new("secret", "website"));
-    perform_sync(&mut remote.clone(), &mut a, &key(&hash_sync_password("right"))).unwrap();
+    perform_sync(
+        &mut remote.clone(),
+        &mut a,
+        &key(&hash_sync_password("right")),
+    )
+    .unwrap();
 
     let (_tb, mut b) = vault("b", "B");
     b.add_entry(VaultEntry::new("mine", "website"));
-    let err = perform_sync(&mut remote.clone(), &mut b, &key(&hash_sync_password("wrong"))).unwrap_err();
+    let err = perform_sync(
+        &mut remote.clone(),
+        &mut b,
+        &key(&hash_sync_password("wrong")),
+    )
+    .unwrap_err();
     assert!(err.to_string().contains("wrong sync password"));
     assert_eq!(b.entries.len(), 1);
     assert_eq!(b.entries[0].title, "mine");
@@ -130,7 +152,12 @@ fn vault_key_is_used_when_no_sync_password() {
     let (_t, a) = vault("a", "A");
     let k = sync_key_for(&a, None).unwrap();
     assert_eq!(k.as_bytes(), a.key().as_bytes());
-    assert_ne!(sync_key_for(&a, Some(&hash_sync_password("x"))).unwrap().as_bytes(), a.key().as_bytes());
+    assert_ne!(
+        sync_key_for(&a, Some(&hash_sync_password("x")))
+            .unwrap()
+            .as_bytes(),
+        a.key().as_bytes()
+    );
 }
 
 /// A remote written by the Flutter app (fixture) can be pulled by the Rust client.
@@ -153,7 +180,9 @@ fn pulls_remote_produced_by_flutter() {
     assert!(v.template("website").is_some());
     // and what we pushed back is readable with the same sync key
     let pushed = remote.remote.lock().unwrap().clone().unwrap();
-    assert!(dec3(&pushed.encrypted_vault, &k).unwrap().contains("Zürich Bank"));
+    assert!(dec3(&pushed.encrypted_vault, &k)
+        .unwrap()
+        .contains("Zürich Bank"));
     assert!(pushed.templates_json.starts_with("{\"templates\""));
 }
 
@@ -165,14 +194,46 @@ fn merge_ties_prefer_local_and_tombstones_are_deduped() {
         e.last_modified = ts;
         e
     };
-    let m = merge_by_timestamp(&[mk("local", 5)], &[mk("remote", 5)], |e| &e.id, |e| e.last_modified, TombstoneType::Entry, &[]);
+    let m = merge_by_timestamp(
+        &[mk("local", 5)],
+        &[mk("remote", 5)],
+        |e| &e.id,
+        |e| e.last_modified,
+        TombstoneType::Entry,
+        &[],
+    );
     assert_eq!(m[0].title, "local");
-    let m = merge_by_timestamp(&[mk("local", 4)], &[mk("remote", 5)], |e| &e.id, |e| e.last_modified, TombstoneType::Entry, &[]);
+    let m = merge_by_timestamp(
+        &[mk("local", 4)],
+        &[mk("remote", 5)],
+        |e| &e.id,
+        |e| e.last_modified,
+        TombstoneType::Entry,
+        &[],
+    );
     assert_eq!(m[0].title, "remote");
-    let t = |ts| Tombstone { id: "same".into(), kind: "entry".into(), deleted_at: ts };
-    let dead = merge_by_timestamp(&[mk("l", 5)], &[], |e| &e.id, |e| e.last_modified, TombstoneType::Entry, &[t(6)]);
+    let t = |ts| Tombstone {
+        id: "same".into(),
+        kind: "entry".into(),
+        deleted_at: ts,
+    };
+    let dead = merge_by_timestamp(
+        &[mk("l", 5)],
+        &[],
+        |e| &e.id,
+        |e| e.last_modified,
+        TombstoneType::Entry,
+        &[t(6)],
+    );
     assert!(dead.is_empty());
-    let alive = merge_by_timestamp(&[mk("l", 7)], &[], |e| &e.id, |e| e.last_modified, TombstoneType::Entry, &[t(6)]);
+    let alive = merge_by_timestamp(
+        &[mk("l", 7)],
+        &[],
+        |e| &e.id,
+        |e| e.last_modified,
+        TombstoneType::Entry,
+        &[t(6)],
+    );
     assert_eq!(alive.len(), 1);
     let merged = merge_tombstones(&[t(1)], &[t(9), t(3)]);
     assert_eq!(merged.len(), 1);

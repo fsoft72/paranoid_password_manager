@@ -9,7 +9,9 @@ fn meta() -> serde_json::Value {
 fn fixture_key() -> KeyMaterial {
     use base64::Engine;
     let m = meta();
-    let salt = base64::engine::general_purpose::STANDARD.decode(m["salt"].as_str().unwrap()).unwrap();
+    let salt = base64::engine::general_purpose::STANDARD
+        .decode(m["salt"].as_str().unwrap())
+        .unwrap();
     let pw = expected()["password"].as_str().unwrap().to_string();
     derive_v2(&pw, &salt, m["iterations"].as_u64().unwrap() as u32)
 }
@@ -25,7 +27,10 @@ fn hkdf_matches_dart_vector() {
 #[test]
 fn derived_key_matches_dart() {
     let km = fixture_key();
-    assert_eq!(km.as_bytes().to_vec(), unhex(expected()["derivedKeyHex"].as_str().unwrap()));
+    assert_eq!(
+        km.as_bytes().to_vec(),
+        unhex(expected()["derivedKeyHex"].as_str().unwrap())
+    );
 }
 
 #[test]
@@ -71,7 +76,10 @@ fn sync_keys_match_dart() {
     let hash = hash_sync_password(e["syncPassword"].as_str().unwrap());
     assert_eq!(hash, e["syncHash"].as_str().unwrap());
     let skm = derive_sync_key(&hash).unwrap();
-    assert_eq!(skm.as_bytes().to_vec(), unhex(e["syncKeyHex"].as_str().unwrap()));
+    assert_eq!(
+        skm.as_bytes().to_vec(),
+        unhex(e["syncKeyHex"].as_str().unwrap())
+    );
     let got = dec3(&fixture("sync_vault.enc"), &skm).unwrap();
     assert_eq!(got, fixture("vault.json"));
 }

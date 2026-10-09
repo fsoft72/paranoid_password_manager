@@ -7,7 +7,12 @@ use std::process::Command;
 
 fn dart() -> Option<String> {
     let cand = std::env::var("DART").unwrap_or_else(|_| "dart".into());
-    Command::new(&cand).arg("--version").output().ok().filter(|o| o.status.success()).map(|_| cand)
+    Command::new(&cand)
+        .arg("--version")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|_| cand)
 }
 
 #[test]
@@ -38,7 +43,11 @@ fn dart_opens_vault_written_by_rust() {
         .arg(pw)
         .output()
         .unwrap();
-    assert!(out.status.success(), "dart failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "dart failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let j: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(j["vault.enc"]["entries"][0]["title"], "Zürich ☕");
     assert_eq!(j["vault.enc"]["entries"][0]["values"]["k"], "v€\n");
@@ -68,7 +77,11 @@ fn dart_opens_xzip_written_by_rust() {
             .arg(pw.unwrap_or(""))
             .output()
             .unwrap();
-        assert!(out.status.success(), "{name}: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         let j: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(j["vault"]["entries"][0]["title"], "Backup ☕", "{name}");
     }

@@ -1,4 +1,10 @@
-use crate::ui::{backup::BackupForm, entry::{EntryForm, EntryViewState}, manage::{TemplateForm, WorkspacesForm}, otp::{OtpForm, OtpToolsForm}, settings::SettingsForm};
+use crate::ui::{
+    backup::BackupForm,
+    entry::{EntryForm, EntryViewState},
+    manage::{TemplateForm, WorkspacesForm},
+    otp::{OtpForm, OtpToolsForm},
+    settings::SettingsForm,
+};
 use paranoid_core::backup::BackupData;
 
 pub enum View {

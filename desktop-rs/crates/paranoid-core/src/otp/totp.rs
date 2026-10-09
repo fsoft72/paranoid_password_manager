@@ -5,7 +5,10 @@ const B32: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 /// Uppercases, strips whitespace/dashes/padding and drops anything outside the base32 alphabet.
 fn sanitize_base32(s: &str) -> String {
-    s.to_uppercase().chars().filter(|c| B32.contains(&(*c as u8)) && c.is_ascii()).collect()
+    s.to_uppercase()
+        .chars()
+        .filter(|c| B32.contains(&(*c as u8)) && c.is_ascii())
+        .collect()
 }
 
 fn decode_base32(s: &str) -> Vec<u8> {

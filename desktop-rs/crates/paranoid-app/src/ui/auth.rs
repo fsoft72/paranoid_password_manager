@@ -54,7 +54,12 @@ fn now_ms(started: Instant) -> u64 {
 }
 
 /// Draws the screen; returns the unlocked/created vault when ready.
-pub fn auth_screen(ctx: &egui::Context, mode: Mode, st: &mut AuthState, env: &mut AuthEnv) -> Option<Vault> {
+pub fn auth_screen(
+    ctx: &egui::Context,
+    mode: Mode,
+    st: &mut AuthState,
+    env: &mut AuthEnv,
+) -> Option<Vault> {
     let mut result = None;
 
     // poll the worker
@@ -76,7 +81,9 @@ pub fn auth_screen(ctx: &egui::Context, mode: Mode, st: &mut AuthState, env: &mu
                 }
                 st.pw.zeroize();
             }
-            Err(TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(60)),
+            Err(TryRecvError::Empty) => {
+                ctx.request_repaint_after(std::time::Duration::from_millis(60))
+            }
             Err(TryRecvError::Disconnected) => {
                 st.job = None;
                 st.error = Some("Key derivation failed unexpectedly".into());
@@ -87,20 +94,24 @@ pub fn auth_screen(ctx: &egui::Context, mode: Mode, st: &mut AuthState, env: &mu
         return result;
     }
 
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::DEEP_DARK)).show(ctx, |ui| {
-        let rect = ui.max_rect();
-        let w = 420.0_f32.min(rect.width() - 32.0);
-        let area = egui::Rect::from_center_size(rect.center(), egui::vec2(w, 0.0));
-        egui::Area::new(egui::Id::new("auth")).anchor(Align2::CENTER_CENTER, [0.0, -20.0]).show(ctx, |ui| {
-            ui.set_width(area.width());
-            egui::Frame::new()
-                .fill(theme::FIELD_ROW_BG)
-                .stroke(egui::Stroke::new(1.0_f32, theme::FIELD_ROW_BORDER))
-                .corner_radius(egui::CornerRadius::same(18))
-                .inner_margin(egui::Margin::same(26))
-                .show(ui, |ui| form(ui, mode, st, env));
+    egui::CentralPanel::default()
+        .frame(egui::Frame::new().fill(theme::DEEP_DARK))
+        .show(ctx, |ui| {
+            let rect = ui.max_rect();
+            let w = 420.0_f32.min(rect.width() - 32.0);
+            let area = egui::Rect::from_center_size(rect.center(), egui::vec2(w, 0.0));
+            egui::Area::new(egui::Id::new("auth"))
+                .anchor(Align2::CENTER_CENTER, [0.0, -20.0])
+                .show(ctx, |ui| {
+                    ui.set_width(area.width());
+                    egui::Frame::new()
+                        .fill(theme::FIELD_ROW_BG)
+                        .stroke(egui::Stroke::new(1.0_f32, theme::FIELD_ROW_BORDER))
+                        .corner_radius(egui::CornerRadius::same(18))
+                        .inner_margin(egui::Margin::same(26))
+                        .show(ui, |ui| form(ui, mode, st, env));
+                });
         });
-    });
     result
 }
 
@@ -108,7 +119,14 @@ fn form(ui: &mut Ui, mode: Mode, st: &mut AuthState, env: &mut AuthEnv) {
     ui.vertical_centered(|ui| {
         ui.label(RichText::new("🔐").size(40.0));
         ui.label(RichText::new("Paranoid").size(28.0).strong());
-        ui.label(RichText::new(if mode == Mode::Create { "Create your vault" } else { "Unlock your vault" }).color(theme::MUTED));
+        ui.label(
+            RichText::new(if mode == Mode::Create {
+                "Create your vault"
+            } else {
+                "Unlock your vault"
+            })
+            .color(theme::MUTED),
+        );
     });
     ui.add_space(14.0);
 
@@ -163,8 +181,15 @@ fn form(ui: &mut Ui, mode: Mode, st: &mut AuthState, env: &mut AuthEnv) {
         ui.colored_label(theme::ERROR, e);
     }
     if locked_ms > 0 {
-        ui.colored_label(theme::TERTIARY, format!("Too many attempts. Try again in {}s", locked_ms.div_ceil(1000)));
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+        ui.colored_label(
+            theme::TERTIARY,
+            format!(
+                "Too many attempts. Try again in {}s",
+                locked_ms.div_ceil(1000)
+            ),
+        );
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(250));
     }
 
     ui.add_space(10.0);
@@ -175,9 +200,20 @@ fn form(ui: &mut Ui, mode: Mode, st: &mut AuthState, env: &mut AuthEnv) {
         });
         return;
     }
-    let label = if mode == Mode::Create { "Create vault" } else { "Unlock" };
+    let label = if mode == Mode::Create {
+        "Create vault"
+    } else {
+        "Unlock"
+    };
     let ready = !st.pw.is_empty() && locked_ms == 0;
-    let clicked = ui.add_enabled(ready, egui::Button::new(RichText::new(label).strong().color(egui::Color32::WHITE)).fill(theme::PRIMARY).min_size(egui::vec2(ui.available_width(), 36.0))).clicked();
+    let clicked = ui
+        .add_enabled(
+            ready,
+            egui::Button::new(RichText::new(label).strong().color(egui::Color32::WHITE))
+                .fill(theme::PRIMARY)
+                .min_size(egui::vec2(ui.available_width(), 36.0)),
+        )
+        .clicked();
     if (clicked || submit) && ready {
         start(mode, st, env);
     }
@@ -196,7 +232,11 @@ fn start(mode: Mode, st: &mut AuthState, env: &mut AuthEnv) {
         }
     }
     let pw = Zeroizing::new(st.pw.clone());
-    let (dir, dev, repaint) = (env.vault_dir.clone(), env.device_id.clone(), env.repaint.clone());
+    let (dir, dev, repaint) = (
+        env.vault_dir.clone(),
+        env.device_id.clone(),
+        env.repaint.clone(),
+    );
     let (tx, rx) = channel();
     std::thread::spawn(move || {
         let r = match mode {

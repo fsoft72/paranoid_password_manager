@@ -6,8 +6,15 @@ use paranoid_core::store::Vault;
 use paranoid_core::Error;
 use std::path::Path;
 
-const FILES: [&str; 7] =
-    ["vault.meta", "vault.enc", "templates.enc", "otp.enc", "workspaces.enc", "tombstones.enc", "sync_manifest.json"];
+const FILES: [&str; 7] = [
+    "vault.meta",
+    "vault.enc",
+    "templates.enc",
+    "otp.enc",
+    "workspaces.enc",
+    "tombstones.enc",
+    "sync_manifest.json",
+];
 
 fn copy_fixture(to: &Path) {
     for f in FILES {
@@ -31,7 +38,10 @@ fn unlocks_flutter_vault_and_reads_everything() {
     assert_eq!(e.value("f4"), "p@ss\"w\\ord\n€");
     assert_eq!(e.custom_fields[0].name, "pin");
     assert!(e.custom_fields[0].sensitive);
-    assert_eq!(e.workspace_ids, vec!["22222222-2222-4222-8222-222222222222"]);
+    assert_eq!(
+        e.workspace_ids,
+        vec!["22222222-2222-4222-8222-222222222222"]
+    );
     assert_eq!(e.icon.as_deref(), Some("bank"));
 
     assert_eq!(v.templates.len(), 2);
@@ -48,7 +58,10 @@ fn unlocks_flutter_vault_and_reads_everything() {
 fn wrong_password_is_rejected() {
     let tmp = tempfile::tempdir().unwrap();
     copy_fixture(tmp.path());
-    assert!(matches!(Vault::unlock(tmp.path(), "nope", "d"), Err(Error::AuthFailed)));
+    assert!(matches!(
+        Vault::unlock(tmp.path(), "nope", "d"),
+        Err(Error::AuthFailed)
+    ));
 }
 
 #[test]
@@ -65,15 +78,21 @@ fn save_then_reopen_roundtrips_and_bumps_manifest() {
     assert_eq!(v2.entries, before);
     assert_eq!(v2.manifest.version, 8);
     // no leftover temp files
-    assert!(!std::fs::read_dir(tmp.path()).unwrap().any(|f| f.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
+    assert!(!std::fs::read_dir(tmp.path()).unwrap().any(|f| f
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .ends_with(".tmp")));
 }
 
 #[test]
 fn unknown_fields_are_preserved() {
     let tmp = tempfile::tempdir().unwrap();
     let mut v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
-    let mut e: VaultEntry =
-        serde_json::from_str(r#"{"id":"x","title":"t","idTemplate":"website","futureField":{"a":1}}"#).unwrap();
+    let mut e: VaultEntry = serde_json::from_str(
+        r#"{"id":"x","title":"t","idTemplate":"website","futureField":{"a":1}}"#,
+    )
+    .unwrap();
     e.last_modified = 5;
     v.entries.push(e);
     v.save().unwrap();
@@ -89,7 +108,11 @@ fn legacy_kdf_vault_is_migrated_to_hkdf_and_current_iterations() {
     let salt = [9u8; 16];
     let km = derive_legacy("legacy-pw", &salt, 1000);
     let entries = serde_json::json!({"entries":[{"id":"a","title":"old","idTemplate":"website","values":{},"customFields":[],"lastModified":1,"workspaceIds":[]}]});
-    std::fs::write(tmp.path().join("vault.enc"), enc3(&entries.to_string(), &km)).unwrap();
+    std::fs::write(
+        tmp.path().join("vault.enc"),
+        enc3(&entries.to_string(), &km),
+    )
+    .unwrap();
     let meta = serde_json::json!({
         "version":"1.9","dt":1,"enc":make_check_token(&km),"format":4,
         "salt":base64::engine::general_purpose::STANDARD.encode(salt),"iterations":1000
@@ -110,10 +133,24 @@ fn legacy_kdf_vault_is_migrated_to_hkdf_and_current_iterations() {
 #[test]
 fn refuses_old_and_future_formats() {
     let tmp = tempfile::tempdir().unwrap();
-    std::fs::write(tmp.path().join("vault.meta"), r#"{"dt":1,"enc":"abc","format":3,"salt":"AAAA"}"#).unwrap();
-    assert!(matches!(Vault::unlock(tmp.path(), "x", "d"), Err(Error::UnsupportedFormat(3))));
-    std::fs::write(tmp.path().join("vault.meta"), r#"{"dt":1,"enc":"abc","format":5,"salt":"AAAA"}"#).unwrap();
-    assert!(matches!(Vault::unlock(tmp.path(), "x", "d"), Err(Error::UnsupportedFormat(5))));
+    std::fs::write(
+        tmp.path().join("vault.meta"),
+        r#"{"dt":1,"enc":"abc","format":3,"salt":"AAAA"}"#,
+    )
+    .unwrap();
+    assert!(matches!(
+        Vault::unlock(tmp.path(), "x", "d"),
+        Err(Error::UnsupportedFormat(3))
+    ));
+    std::fs::write(
+        tmp.path().join("vault.meta"),
+        r#"{"dt":1,"enc":"abc","format":5,"salt":"AAAA"}"#,
+    )
+    .unwrap();
+    assert!(matches!(
+        Vault::unlock(tmp.path(), "x", "d"),
+        Err(Error::UnsupportedFormat(5))
+    ));
 }
 
 #[test]
@@ -128,20 +165,38 @@ fn corrupted_file_aborts_unlock_instead_of_wiping_data() {
 fn create_has_default_templates_and_crud_with_tombstones() {
     let tmp = tempfile::tempdir().unwrap();
     let mut v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
-    assert_eq!(v.templates.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["website", "email"]);
+    assert_eq!(
+        v.templates
+            .iter()
+            .map(|t| t.id.as_str())
+            .collect::<Vec<_>>(),
+        ["website", "email"]
+    );
 
     let mut e = VaultEntry::new("GitHub", "website");
-    e.values.insert(v.template("website").unwrap().fields[0].id.clone(), "gh".into());
+    e.values.insert(
+        v.template("website").unwrap().fields[0].id.clone(),
+        "gh".into(),
+    );
     let id = v.add_entry(e);
     assert!(v.delete_entry(&id));
-    assert!(v.tombstones.iter().any(|t| t.id == id && t.is(TombstoneType::Entry)));
+    assert!(v
+        .tombstones
+        .iter()
+        .any(|t| t.id == id && t.is(TombstoneType::Entry)));
 
     let copy = v.duplicate_template("website").unwrap();
     assert_eq!(v.template(&copy).unwrap().name, "website (copy)");
     assert!(v.delete_template(&copy));
-    assert!(v.tombstones.iter().any(|t| t.id == copy && t.is(TombstoneType::Template)));
+    assert!(v
+        .tombstones
+        .iter()
+        .any(|t| t.id == copy && t.is(TombstoneType::Template)));
     assert!(Vault::exists(tmp.path()));
-    assert!(matches!(Vault::create(tmp.path(), "pw", "d"), Err(Error::VaultExists)));
+    assert!(matches!(
+        Vault::create(tmp.path(), "pw", "d"),
+        Err(Error::VaultExists)
+    ));
 }
 
 #[test]
@@ -170,7 +225,10 @@ fn workspace_rules_and_cross_cleanup() {
     assert!(v.delete_workspace(&a));
     assert_eq!(v.entries[0].workspace_ids, vec![b.clone()]);
     assert!(v.otp[0].workspace_ids.is_empty());
-    assert!(v.tombstones.iter().any(|t| t.id == a && t.is(TombstoneType::Workspace)));
+    assert!(v
+        .tombstones
+        .iter()
+        .any(|t| t.id == a && t.is(TombstoneType::Workspace)));
     assert_eq!(v.reconcile_workspace(&a), "");
     assert_eq!(v.reconcile_workspace(&b), b);
 }
@@ -190,11 +248,21 @@ fn search_ignores_sensitive_fields() {
 fn otp_import_dedupes() {
     let tmp = tempfile::tempdir().unwrap();
     let mut v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
-    let n = v.import_otp(vec![OtpEntry::new("a", "S1"), OtpEntry::new("a", "S1"), OtpEntry::new("b", "S1")]);
+    let n = v.import_otp(vec![
+        OtpEntry::new("a", "S1"),
+        OtpEntry::new("a", "S1"),
+        OtpEntry::new("b", "S1"),
+    ]);
     assert_eq!(n, 2);
     v.clear_otp();
     assert!(v.otp.is_empty());
-    assert_eq!(v.tombstones.iter().filter(|t| t.is(TombstoneType::Otp)).count(), 2);
+    assert_eq!(
+        v.tombstones
+            .iter()
+            .filter(|t| t.is(TombstoneType::Otp))
+            .count(),
+        2
+    );
 }
 
 #[test]

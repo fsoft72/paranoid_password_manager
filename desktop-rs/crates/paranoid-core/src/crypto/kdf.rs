@@ -9,9 +9,9 @@ pub struct KeyMaterial([u8; KEY_MATERIAL_LENGTH]);
 
 impl KeyMaterial {
     pub fn from_slice(b: &[u8]) -> crate::Result<Self> {
-        let arr: [u8; KEY_MATERIAL_LENGTH] = b
-            .try_into()
-            .map_err(|_| crate::Error::Format(format!("key material must be 96 bytes, got {}", b.len())))?;
+        let arr: [u8; KEY_MATERIAL_LENGTH] = b.try_into().map_err(|_| {
+            crate::Error::Format(format!("key material must be 96 bytes, got {}", b.len()))
+        })?;
         Ok(Self(arr))
     }
     pub fn as_bytes(&self) -> &[u8; KEY_MATERIAL_LENGTH] {

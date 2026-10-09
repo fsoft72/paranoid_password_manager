@@ -51,7 +51,7 @@ pub fn backup(ui: &mut Ui, env: &mut Env, f: &mut BackupForm) -> Option<Nav> {
             }
             let ext = if f.export_pw.is_empty() { "zip" } else { "xzip" };
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut f.export_path).hint_text(format!("paranoid-export.{ext}")).desired_width(ui.available_width() - 190.0));
+                ui.add(egui::TextEdit::singleline(&mut f.export_path).hint_text(format!("paranoid-export.{ext}")).desired_width(ui.available_width() - 206.0));
                 if ui.button("Browse…").clicked() {
                     f.export_slot.pick_save(&format!("paranoid-export.{ext}"), env.repaint.clone());
                 }
@@ -64,7 +64,7 @@ pub fn backup(ui: &mut Ui, env: &mut Env, f: &mut BackupForm) -> Option<Nav> {
             field_label(ui, "Import");
             muted(ui, "Replaces your passwords (and tokens / workspaces if present in the backup). Templates are merged.");
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut f.import_path).hint_text(".zip or .xzip file").desired_width(ui.available_width() - 190.0));
+                ui.add(egui::TextEdit::singleline(&mut f.import_path).hint_text(".zip or .xzip file").desired_width(ui.available_width() - 206.0));
                 if ui.button("Browse…").clicked() {
                     f.import_slot.pick_open(env.repaint.clone());
                 }
@@ -114,7 +114,10 @@ fn do_export(env: &mut Env, f: &mut BackupForm) {
         return;
     }
     let bytes = create_backup(&env.session.vault(), Some(&f.export_pw));
-    match bytes.map_err(|e| e.to_string()).and_then(|b| std::fs::write(clean_path(&f.export_path), b).map_err(|e| e.to_string())) {
+    match bytes
+        .map_err(|e| e.to_string())
+        .and_then(|b| std::fs::write(clean_path(&f.export_path), b).map_err(|e| e.to_string()))
+    {
         Ok(()) => {
             env.toasts.ok("Backup exported");
             f.export_pw.clear();

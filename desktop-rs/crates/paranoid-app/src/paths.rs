@@ -59,7 +59,10 @@ impl AppPaths {
                 .map(|p| p.config_dir().to_path_buf())
                 .unwrap_or_else(|| base.join("Paranoid"))
         });
-        AppPaths { vault_dir: paranoid_core::store::paranoid_dir(&base), settings_path: cfg.join("settings.json") }
+        AppPaths {
+            vault_dir: paranoid_core::store::paranoid_dir(&base),
+            settings_path: cfg.join("settings.json"),
+        }
     }
 }
 
@@ -79,10 +82,20 @@ mod tests {
         let other = home.join("Library/Containers/org.other.app/Data/Documents/Paranoid");
         std::fs::create_dir_all(&other).unwrap();
         std::fs::write(other.join("vault.meta"), "{}").unwrap();
-        assert_eq!(macos_container_documents(home).unwrap(), home.join("Library/Containers/org.other.app/Data/Documents"));
-        let dflt = home.join(format!("Library/Containers/{MACOS_BUNDLE_ID}/Data/Documents/Paranoid"));
+        assert_eq!(
+            macos_container_documents(home).unwrap(),
+            home.join("Library/Containers/org.other.app/Data/Documents")
+        );
+        let dflt = home.join(format!(
+            "Library/Containers/{MACOS_BUNDLE_ID}/Data/Documents/Paranoid"
+        ));
         std::fs::create_dir_all(&dflt).unwrap();
         std::fs::write(dflt.join("vault.meta"), "{}").unwrap();
-        assert_eq!(macos_container_documents(home).unwrap(), home.join(format!("Library/Containers/{MACOS_BUNDLE_ID}/Data/Documents")));
+        assert_eq!(
+            macos_container_documents(home).unwrap(),
+            home.join(format!(
+                "Library/Containers/{MACOS_BUNDLE_ID}/Data/Documents"
+            ))
+        );
     }
 }

@@ -2,7 +2,16 @@ use crate::model::{OtpAlgorithm, OtpEntry};
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 
 // Same unreserved set as Dart's Uri.encodeComponent.
-const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'!').remove(b'~').remove(b'*').remove(b'\'').remove(b'(').remove(b')');
+const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'!')
+    .remove(b'~')
+    .remove(b'*')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')');
 
 /// Parses `otpauth://totp/Issuer:account?secret=…&issuer=…&algorithm=…&digits=…&period=…`.
 pub fn parse_otpauth_uri(uri: &str) -> Option<OtpEntry> {
@@ -10,7 +19,10 @@ pub fn parse_otpauth_uri(uri: &str) -> Option<OtpEntry> {
     if u.scheme() != "otpauth" || !u.host_str()?.eq_ignore_ascii_case("totp") {
         return None;
     }
-    let q: std::collections::HashMap<String, String> = u.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    let q: std::collections::HashMap<String, String> = u
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
     let secret = q.get("secret").filter(|s| !s.is_empty())?;
 
     let raw = u.path().strip_prefix('/').unwrap_or(u.path());
@@ -32,7 +44,11 @@ pub fn parse_otpauth_uri(uri: &str) -> Option<OtpEntry> {
 
 pub fn build_otpauth_uri(e: &OtpEntry) -> String {
     let enc = |s: &str| utf8_percent_encode(s, COMPONENT).to_string();
-    let label = if e.username.is_empty() { enc(&e.service_name) } else { format!("{}:{}", enc(&e.service_name), enc(&e.username)) };
+    let label = if e.username.is_empty() {
+        enc(&e.service_name)
+    } else {
+        format!("{}:{}", enc(&e.service_name), enc(&e.username))
+    };
     format!(
         "otpauth://totp/{label}?secret={}&issuer={}&algorithm={}&digits={}&period={}",
         enc(&e.secret),

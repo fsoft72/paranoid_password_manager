@@ -27,7 +27,13 @@ pub fn apply(ctx: &egui::Context) {
     v.window_corner_radius = CornerRadius::same(14);
     v.window_stroke = Stroke::new(1.0_f32, FIELD_ROW_BORDER);
     let r = CornerRadius::same(10);
-    for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+    for w in [
+        &mut v.widgets.noninteractive,
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+        &mut v.widgets.open,
+    ] {
         w.corner_radius = r;
     }
     v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, Color32::from_gray(95));
@@ -65,8 +71,14 @@ mod tests {
     use super::*;
     #[test]
     fn hex_parse_roundtrip() {
-        assert_eq!(parse_hex_color("#3E6AE6"), Some(Color32::from_rgb(0x3E, 0x6A, 0xE6)));
-        assert_eq!(parse_hex_color("FF3E6AE6"), Some(Color32::from_rgb(0x3E, 0x6A, 0xE6)));
+        assert_eq!(
+            parse_hex_color("#3E6AE6"),
+            Some(Color32::from_rgb(0x3E, 0x6A, 0xE6))
+        );
+        assert_eq!(
+            parse_hex_color("FF3E6AE6"),
+            Some(Color32::from_rgb(0x3E, 0x6A, 0xE6))
+        );
         assert_eq!(parse_hex_color("zz"), None);
         assert_eq!(parse_hex_color("123"), None);
         assert_eq!(to_hex(Color32::from_rgb(1, 2, 255)), "0102FF");

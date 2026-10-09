@@ -15,6 +15,11 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn new(name: &str) -> Self {
-        Self { id: new_id(), name: name.to_string(), last_modified: now_ms(), extra: Extra::new() }
+        Self {
+            id: new_id(),
+            name: name.to_string(),
+            last_modified: now_ms(),
+            extra: Extra::new(),
+        }
     }
 }

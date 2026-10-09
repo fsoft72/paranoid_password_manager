@@ -34,7 +34,11 @@ pub struct Toasts(pub Vec<Toast>);
 impl Toasts {
     pub fn push(&mut self, kind: ToastKind, text: impl Into<String>) {
         let secs = if kind == ToastKind::Error { 6 } else { 3 };
-        self.0.push(Toast { text: text.into(), kind, until: Instant::now() + Duration::from_secs(secs) });
+        self.0.push(Toast {
+            text: text.into(),
+            kind,
+            until: Instant::now() + Duration::from_secs(secs),
+        });
     }
     pub fn ok(&mut self, text: impl Into<String>) {
         self.push(ToastKind::Ok, text)
@@ -62,7 +66,8 @@ pub struct Env<'a> {
 
 impl Env<'_> {
     pub fn copy(&self, text: &str, sensitive: bool) {
-        let d = (sensitive && self.settings.clipboard_clear_secs > 0).then(|| Duration::from_secs(self.settings.clipboard_clear_secs as u64));
+        let d = (sensitive && self.settings.clipboard_clear_secs > 0)
+            .then(|| Duration::from_secs(self.settings.clipboard_clear_secs as u64));
         self.clipboard.copy(text, d);
     }
 

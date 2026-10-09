@@ -44,7 +44,10 @@ pub struct ClipboardManager {
 
 impl ClipboardManager {
     pub fn new(backend: Box<dyn ClipboardBackend>) -> Self {
-        Self { backend: Arc::new(Mutex::new(backend)), generation: Arc::new(AtomicU64::new(0)) }
+        Self {
+            backend: Arc::new(Mutex::new(backend)),
+            generation: Arc::new(AtomicU64::new(0)),
+        }
     }
 
     pub fn system() -> Self {
@@ -56,7 +59,11 @@ impl ClipboardManager {
         self.backend.lock().unwrap().set_text(text);
         let gen = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let Some(d) = clear_after else { return };
-        let (backend, generation, copied) = (self.backend.clone(), self.generation.clone(), text.to_string());
+        let (backend, generation, copied) = (
+            self.backend.clone(),
+            self.generation.clone(),
+            text.to_string(),
+        );
         std::thread::spawn(move || {
             std::thread::sleep(d);
             if generation.load(Ordering::SeqCst) != gen {

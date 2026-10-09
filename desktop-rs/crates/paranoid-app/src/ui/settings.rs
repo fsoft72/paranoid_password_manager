@@ -58,8 +58,23 @@ impl SettingsForm {
     }
 }
 
-const TIMEOUTS: [(u32, &str); 8] = [(0, "Never"), (1, "1 minute"), (2, "2 minutes"), (5, "5 minutes"), (10, "10 minutes"), (15, "15 minutes"), (30, "30 minutes"), (60, "1 hour")];
-const CLIPBOARD: [(u32, &str); 5] = [(0, "Never"), (10, "10 seconds"), (30, "30 seconds"), (60, "1 minute"), (120, "2 minutes")];
+const TIMEOUTS: [(u32, &str); 8] = [
+    (0, "Never"),
+    (1, "1 minute"),
+    (2, "2 minutes"),
+    (5, "5 minutes"),
+    (10, "10 minutes"),
+    (15, "15 minutes"),
+    (30, "30 minutes"),
+    (60, "1 hour"),
+];
+const CLIPBOARD: [(u32, &str); 5] = [
+    (0, "Never"),
+    (10, "10 seconds"),
+    (30, "30 seconds"),
+    (60, "1 minute"),
+    (120, "2 minutes"),
+];
 
 pub fn settings(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) -> Option<Nav> {
     let mut nav = None;
@@ -78,22 +93,30 @@ pub fn settings(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) -> Option<Nav>
         ui.selectable_value(&mut f.tab, Tab::Misc, "⚙ Misc");
     });
     ui.separator();
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match f.tab {
-        Tab::Security => security_tab(ui, env),
-        Tab::Sync => sync_tab(ui, env, f),
-        Tab::Misc => misc_tab(ui, env),
-    });
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| match f.tab {
+            Tab::Security => security_tab(ui, env),
+            Tab::Sync => sync_tab(ui, env, f),
+            Tab::Misc => misc_tab(ui, env),
+        });
     nav
 }
 
 fn combo(ui: &mut Ui, id: &str, value: &mut u32, options: &[(u32, &str)]) -> bool {
-    let label = options.iter().find(|o| o.0 == *value).map(|o| o.1.to_string()).unwrap_or_else(|| format!("{value}"));
+    let label = options
+        .iter()
+        .find(|o| o.0 == *value)
+        .map(|o| o.1.to_string())
+        .unwrap_or_else(|| format!("{value}"));
     let mut changed = false;
-    egui::ComboBox::from_id_salt(id).selected_text(label).show_ui(ui, |ui| {
-        for (v, l) in options {
-            changed |= ui.selectable_value(value, *v, *l).changed();
-        }
-    });
+    egui::ComboBox::from_id_salt(id)
+        .selected_text(label)
+        .show_ui(ui, |ui| {
+            for (v, l) in options {
+                changed |= ui.selectable_value(value, *v, *l).changed();
+            }
+        });
     changed
 }
 
@@ -116,7 +139,13 @@ fn security_tab(ui: &mut Ui, env: &mut Env) {
     card(ui, |ui| {
         field_label(ui, "Plaintext copy");
         let mut on = env.settings.save_json;
-        if ui.checkbox(&mut on, "Also keep an UNENCRYPTED vault.json next to the vault").changed() {
+        if ui
+            .checkbox(
+                &mut on,
+                "Also keep an UNENCRYPTED vault.json next to the vault",
+            )
+            .changed()
+        {
             env.settings.save_json = on;
             env.session.vault().save_plain_json = on;
             env.session.mark_dirty();
@@ -155,7 +184,10 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
             None => {
                 let (id, secret) = google_client(env.session.secrets.as_ref());
                 if id.is_empty() || secret.is_empty() {
-                    ui.colored_label(theme::TERTIARY, "Enter your Google OAuth client ID and secret below, then sign in.");
+                    ui.colored_label(
+                        theme::TERTIARY,
+                        "Enter your Google OAuth client ID and secret below, then sign in.",
+                    );
                 }
                 if primary_button(ui, "Sign in with Google").clicked() {
                     start_sign_in(env, f);
@@ -164,7 +196,11 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
         }
         ui.add_space(6.0);
         field_label(ui, "Drive folder name");
-        let r = text_input(ui, &mut env.settings.sync_remote_path, "ParanoidPasswordManager");
+        let r = text_input(
+            ui,
+            &mut env.settings.sync_remote_path,
+            "ParanoidPasswordManager",
+        );
         if r.lost_focus() {
             env.save_settings();
         }
@@ -183,10 +219,25 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
         field_label(ui, "Sync password");
         muted(ui, "Encrypts the data stored on Drive. Every device must use the same one. If you leave it empty, the vault key is used instead (all devices then need the same master password).");
         ui.horizontal(|ui| {
-            secret_input(ui, &mut f.sync_pw, &mut f.show_sync_pw, if f.has_sync_pw { "•••• (set — type to replace)" } else { "not set" });
+            secret_input(
+                ui,
+                &mut f.sync_pw,
+                &mut f.show_sync_pw,
+                if f.has_sync_pw {
+                    "•••• (set — type to replace)"
+                } else {
+                    "not set"
+                },
+            );
         });
         ui.horizontal(|ui| {
-            if ui.add_enabled(!f.sync_pw.is_empty(), egui::Button::new("Set sync password")).clicked() {
+            if ui
+                .add_enabled(
+                    !f.sync_pw.is_empty(),
+                    egui::Button::new("Set sync password"),
+                )
+                .clicked()
+            {
                 let hash = hash_sync_password(&f.sync_pw);
                 match env.session.secrets.set(SECRET_SYNC_PASSWORD, &hash) {
                     Ok(()) => {
@@ -195,10 +246,15 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
                         env.toasts.ok("Sync password saved");
                         restart_sync(env);
                     }
-                    Err(e) => env.toasts.err(format!("Cannot store the sync password: {e}")),
+                    Err(e) => env
+                        .toasts
+                        .err(format!("Cannot store the sync password: {e}")),
                 }
             }
-            if ui.add_enabled(f.has_sync_pw, egui::Button::new("Clear")).clicked() {
+            if ui
+                .add_enabled(f.has_sync_pw, egui::Button::new("Clear"))
+                .clicked()
+            {
                 let _ = env.session.secrets.delete(SECRET_SYNC_PASSWORD);
                 f.has_sync_pw = false;
                 restart_sync(env);
@@ -210,10 +266,21 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
         field_label(ui, "Custom Google OAuth client (optional)");
         muted(ui, "Overrides the client built into this app.");
         text_input(ui, &mut f.client_id, "Client ID");
-        secret_input(ui, &mut f.client_secret, &mut f.show_client_secret, "Client secret");
+        secret_input(
+            ui,
+            &mut f.client_secret,
+            &mut f.show_client_secret,
+            "Client secret",
+        );
         if ui.button("Save client").clicked() {
-            let a = env.session.secrets.set(SECRET_GOOGLE_CLIENT_ID, f.client_id.trim());
-            let b = env.session.secrets.set(SECRET_GOOGLE_CLIENT_SECRET, f.client_secret.trim());
+            let a = env
+                .session
+                .secrets
+                .set(SECRET_GOOGLE_CLIENT_ID, f.client_id.trim());
+            let b = env
+                .session
+                .secrets
+                .set(SECRET_GOOGLE_CLIENT_SECRET, f.client_secret.trim());
             match a.and(b) {
                 Ok(()) => env.toasts.ok("Client saved"),
                 Err(e) => env.toasts.err(e.to_string()),
@@ -261,7 +328,13 @@ fn start_sign_in(env: &mut Env, f: &mut SettingsForm) {
     std::thread::spawn(move || {
         let mut backend = build_drive_backend(&settings, secrets);
         let r = backend
-            .sign_in(&|url| { let _ = open::that(url); }, Duration::from_secs(300), &c2)
+            .sign_in(
+                &|url| {
+                    let _ = open::that(url);
+                },
+                Duration::from_secs(300),
+                &c2,
+            )
             .map_err(|e| e.to_string());
         *r2.lock().unwrap() = Some(r);
         repaint();
@@ -271,7 +344,9 @@ fn start_sign_in(env: &mut Env, f: &mut SettingsForm) {
 
 fn poll_sign_in(env: &mut Env, f: &mut SettingsForm) {
     let Some(si) = &f.signin else { return };
-    let Some(res) = si.result.lock().unwrap().take() else { return };
+    let Some(res) = si.result.lock().unwrap().take() else {
+        return;
+    };
     f.signin = None;
     match res {
         Ok(()) => {
@@ -298,13 +373,21 @@ pub fn restart_sync(env: &mut Env) {
 fn misc_tab(ui: &mut Ui, env: &mut Env) {
     card(ui, |ui| {
         field_label(ui, "Vault folder");
-        ui.add(egui::Label::new(RichText::new(env.paths.vault_dir.display().to_string()).monospace()).selectable(true));
+        ui.add(
+            egui::Label::new(RichText::new(env.paths.vault_dir.display().to_string()).monospace())
+                .selectable(true),
+        );
         if ui.button("Open folder").clicked() {
             let _ = open::that(&env.paths.vault_dir);
         }
         ui.add_space(6.0);
         field_label(ui, "Settings file");
-        ui.add(egui::Label::new(RichText::new(env.paths.settings_path.display().to_string()).monospace()).selectable(true));
+        ui.add(
+            egui::Label::new(
+                RichText::new(env.paths.settings_path.display().to_string()).monospace(),
+            )
+            .selectable(true),
+        );
         ui.add_space(6.0);
         field_label(ui, "Version");
         ui.label(env!("CARGO_PKG_VERSION"));

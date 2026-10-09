@@ -96,7 +96,10 @@ pub struct FileSecrets {
 
 impl FileSecrets {
     pub fn new(vault_dir: &Path, key: KeyMaterial) -> Self {
-        Self { path: vault_dir.join("secrets.enc"), key }
+        Self {
+            path: vault_dir.join("secrets.enc"),
+            key,
+        }
     }
     fn read(&self) -> Result<BTreeMap<String, String>> {
         match std::fs::read_to_string(&self.path) {
@@ -106,7 +109,10 @@ impl FileSecrets {
         }
     }
     fn write(&self, m: &BTreeMap<String, String>) -> Result<()> {
-        atomic_write(&self.path, enc3(&serde_json::to_string(m)?, &self.key).as_bytes())
+        atomic_write(
+            &self.path,
+            enc3(&serde_json::to_string(m)?, &self.key).as_bytes(),
+        )
     }
 }
 
@@ -155,4 +161,3 @@ impl SecretStore for FallbackSecrets {
         a.and(b)
     }
 }
-

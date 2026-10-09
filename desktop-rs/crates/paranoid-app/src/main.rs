@@ -33,8 +33,15 @@ fn parse_args() -> Options {
 fn main() -> eframe::Result {
     let opts = parse_args();
     let native = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("Paranoid Password Manager").with_inner_size([1100.0, 720.0]).with_min_inner_size([760.0, 480.0]),
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Paranoid Password Manager")
+            .with_inner_size([1100.0, 720.0])
+            .with_min_inner_size([760.0, 480.0]),
         ..Default::default()
     };
-    eframe::run_native("Paranoid Password Manager", native, Box::new(move |cc| Ok(Box::new(ParanoidApp::new(&cc.egui_ctx, opts.clone())))))
+    eframe::run_native(
+        "Paranoid Password Manager",
+        native,
+        Box::new(move |cc| Ok(Box::new(ParanoidApp::new(&cc.egui_ctx, opts.clone())))),
+    )
 }

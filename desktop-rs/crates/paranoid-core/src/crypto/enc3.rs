@@ -8,16 +8,19 @@ type Gcm = AesGcm<Aes256, U12>;
 
 fn seal(key: &[u8], nonce: &[u8], pt: &[u8]) -> Vec<u8> {
     let c = Gcm::new_from_slice(key).expect("32-byte key");
-    c.encrypt(Nonce::from_slice(nonce), pt).expect("encryption cannot fail")
+    c.encrypt(Nonce::from_slice(nonce), pt)
+        .expect("encryption cannot fail")
 }
 
 fn open(key: &[u8], nonce: &[u8], ct: &[u8]) -> Result<Vec<u8>> {
     let c = Gcm::new_from_slice(key).expect("32-byte key");
-    c.decrypt(Nonce::from_slice(nonce), ct).map_err(|_| Error::AuthFailed)
+    c.decrypt(Nonce::from_slice(nonce), ct)
+        .map_err(|_| Error::AuthFailed)
 }
 
 fn b64d(s: &str) -> Result<Vec<u8>> {
-    B64.decode(s.trim()).map_err(|e| Error::Format(format!("base64: {e}")))
+    B64.decode(s.trim())
+        .map_err(|e| Error::Format(format!("base64: {e}")))
 }
 
 /// Triple AES-256-GCM over a string. Layers 2 and 3 encrypt the *base64 text*
@@ -79,7 +82,9 @@ pub fn enc_bytes3(plain: &[u8], km: &KeyMaterial) -> Vec<u8> {
 
 pub fn dec_bytes3(source: &[u8], km: &KeyMaterial) -> Result<Vec<u8>> {
     if source.len() < 40 || source[..4] != GCM_MAGIC {
-        return Err(Error::Format("unsupported or legacy (non-GCM) encrypted data".into()));
+        return Err(Error::Format(
+            "unsupported or legacy (non-GCM) encrypted data".into(),
+        ));
     }
     let (n1, n2, n3) = (&source[4..16], &source[16..28], &source[28..40]);
     let c = open(km.key(2), n3, &source[40..])?;
@@ -95,10 +100,16 @@ pub fn make_check_token(km: &KeyMaterial) -> String {
 }
 
 pub fn verify_check_token(token: &str, km: &KeyMaterial) -> bool {
-    let Some(rest) = token.strip_prefix("gcm:") else { return false };
+    let Some(rest) = token.strip_prefix("gcm:") else {
+        return false;
+    };
     let mut parts = rest.splitn(2, ':');
-    let (Some(n), Some(ct)) = (parts.next(), parts.next()) else { return false };
-    let (Ok(nonce), Ok(ct)) = (b64d(n), b64d(ct)) else { return false };
+    let (Some(n), Some(ct)) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    let (Ok(nonce), Ok(ct)) = (b64d(n), b64d(ct)) else {
+        return false;
+    };
     if nonce.len() < 12 {
         return false;
     }

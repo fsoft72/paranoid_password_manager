@@ -39,7 +39,13 @@ pub struct Timing {
 
 impl Default for Timing {
     fn default() -> Self {
-        Self { debounce: DEBOUNCE_MS, poll: POLL_MS, max_retry: MAX_RETRY_MS, offline_retry: OFFLINE_RETRY_MS, resync_delay: RESYNC_DELAY_MS }
+        Self {
+            debounce: DEBOUNCE_MS,
+            poll: POLL_MS,
+            max_retry: MAX_RETRY_MS,
+            offline_retry: OFFLINE_RETRY_MS,
+            resync_delay: RESYNC_DELAY_MS,
+        }
     }
 }
 
@@ -57,11 +63,18 @@ pub struct Scheduler {
 
 impl Scheduler {
     pub fn new() -> Self {
-        Self { stopped: true, ..Default::default() }
+        Self {
+            stopped: true,
+            ..Default::default()
+        }
     }
 
     pub fn with_timing(timing: Timing) -> Self {
-        Self { stopped: true, timing, ..Default::default() }
+        Self {
+            stopped: true,
+            timing,
+            ..Default::default()
+        }
     }
 
     pub fn is_stopped(&self) -> bool {
@@ -73,7 +86,13 @@ impl Scheduler {
 
     /// Starts after unlock: immediate check + periodic polling.
     pub fn start(&mut self, now: u64) {
-        *self = Self { stopped: false, timing: self.timing, resync_at: Some(now), poll_at: Some(now + self.timing.poll), ..Default::default() };
+        *self = Self {
+            stopped: false,
+            timing: self.timing,
+            resync_at: Some(now),
+            poll_at: Some(now + self.timing.poll),
+            ..Default::default()
+        };
     }
 
     pub fn stop(&mut self) {
@@ -147,7 +166,8 @@ impl Scheduler {
         if offline {
             self.poll_at = Some(now + self.timing.offline_retry);
         } else if self.failures >= 3 {
-            let backoff = (self.timing.poll * self.failures as u64).clamp(self.timing.poll, self.timing.max_retry);
+            let backoff = (self.timing.poll * self.failures as u64)
+                .clamp(self.timing.poll, self.timing.max_retry);
             self.poll_at = Some(now + backoff);
         }
         self.after_run(now);
@@ -165,6 +185,9 @@ impl Scheduler {
         if self.stopped {
             return None;
         }
-        [self.debounce_at, self.poll_at, self.resync_at].into_iter().flatten().min()
+        [self.debounce_at, self.poll_at, self.resync_at]
+            .into_iter()
+            .flatten()
+            .min()
     }
 }

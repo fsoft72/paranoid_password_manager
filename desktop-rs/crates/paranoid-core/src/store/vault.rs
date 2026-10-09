@@ -49,7 +49,10 @@ pub struct Vault {
 
 impl std::fmt::Debug for Vault {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Vault").field("dir", &self.dir).field("entries", &self.entries.len()).finish()
+        f.debug_struct("Vault")
+            .field("dir", &self.dir)
+            .field("entries", &self.entries.len())
+            .finish()
     }
 }
 
@@ -65,7 +68,12 @@ impl Vault {
         Self::create_with_iterations(dir, password, device_id, PBKDF2_ITERATIONS)
     }
 
-    pub fn create_with_iterations(dir: &Path, password: &str, device_id: &str, iterations: u32) -> Result<Vault> {
+    pub fn create_with_iterations(
+        dir: &Path,
+        password: &str,
+        device_id: &str,
+        iterations: u32,
+    ) -> Result<Vault> {
         if Self::exists(dir) {
             return Err(Error::VaultExists);
         }
@@ -107,7 +115,11 @@ impl Vault {
             .map_err(|e| Error::Format(format!("salt: {e}")))?;
         let iterations = meta.iterations.unwrap_or(DEFAULT_LEGACY_ITERATIONS);
         let use_hkdf = meta.kdf.as_deref() == Some(KDF_PBKDF2_HKDF);
-        let key = if use_hkdf { derive_v2(password, &salt, iterations) } else { derive_legacy(password, &salt, iterations) };
+        let key = if use_hkdf {
+            derive_v2(password, &salt, iterations)
+        } else {
+            derive_legacy(password, &salt, iterations)
+        };
         if !verify_check_token(&meta.enc, &key) {
             return Err(Error::AuthFailed);
         }
@@ -202,11 +214,28 @@ impl Vault {
     /// Serialises the collections as `(file name, plaintext JSON)`.
     pub fn plain_files(&self) -> Result<Vec<(&'static str, String)>> {
         Ok(vec![
-            ("templates.enc", serde_json::to_string(&serde_json::json!({"templates": self.templates}))?),
-            ("vault.enc", serde_json::to_string(&serde_json::json!({"entries": self.entries}))?),
-            ("tombstones.enc", serde_json::to_string(&serde_json::json!({"tombstones": self.tombstones}))?),
-            ("otp.enc", serde_json::to_string(&serde_json::json!({"otpEntries": self.otp}))?),
-            ("workspaces.enc", serde_json::to_string(&serde_json::json!({"version": 1, "workspaces": self.workspaces}))?),
+            (
+                "templates.enc",
+                serde_json::to_string(&serde_json::json!({"templates": self.templates}))?,
+            ),
+            (
+                "vault.enc",
+                serde_json::to_string(&serde_json::json!({"entries": self.entries}))?,
+            ),
+            (
+                "tombstones.enc",
+                serde_json::to_string(&serde_json::json!({"tombstones": self.tombstones}))?,
+            ),
+            (
+                "otp.enc",
+                serde_json::to_string(&serde_json::json!({"otpEntries": self.otp}))?,
+            ),
+            (
+                "workspaces.enc",
+                serde_json::to_string(
+                    &serde_json::json!({"version": 1, "workspaces": self.workspaces}),
+                )?,
+            ),
         ])
     }
 
@@ -236,9 +265,15 @@ impl Vault {
             iterations: Some(self.iterations_override.unwrap_or(PBKDF2_ITERATIONS)),
             kdf: Some(KDF_PBKDF2_HKDF.to_string()),
         };
-        stage("sync_manifest.json", &serde_json::to_string(&self.manifest)?)?;
+        stage(
+            "sync_manifest.json",
+            &serde_json::to_string(&self.manifest)?,
+        )?;
         if self.save_plain_json {
-            stage("vault.json", &serde_json::to_string(&serde_json::json!({"entries": self.entries}))?)?;
+            stage(
+                "vault.json",
+                &serde_json::to_string(&serde_json::json!({"entries": self.entries}))?,
+            )?;
         }
         // vault.meta last: it is what makes the new key authoritative.
         stage("vault.meta", &serde_json::to_string(&meta)?)?;
@@ -278,7 +313,8 @@ impl Vault {
         if self.entries.len() == before {
             return false;
         }
-        self.tombstones.push(Tombstone::new(id, TombstoneType::Entry));
+        self.tombstones
+            .push(Tombstone::new(id, TombstoneType::Entry));
         true
     }
 
@@ -290,7 +326,9 @@ impl Vault {
     pub fn search_entries(&self, query: &str, workspace: Option<&str>) -> Vec<&VaultEntry> {
         self.entries
             .iter()
-            .filter(|e| workspace.is_none_or(|w| w.is_empty() || e.workspace_ids.iter().any(|x| x == w)))
+            .filter(|e| {
+                workspace.is_none_or(|w| w.is_empty() || e.workspace_ids.iter().any(|x| x == w))
+            })
             .filter(|e| query.trim().is_empty() || e.matches(query, self.template(&e.id_template)))
             .collect()
     }
@@ -323,7 +361,10 @@ impl Vault {
 
     /// Title of the first entry using the template, if any.
     pub fn template_in_use(&self, id: &str) -> Option<&str> {
-        self.entries.iter().find(|e| e.id_template == id).map(|e| e.title.as_str())
+        self.entries
+            .iter()
+            .find(|e| e.id_template == id)
+            .map(|e| e.title.as_str())
     }
 
     pub fn delete_template(&mut self, id: &str) -> bool {
@@ -332,7 +373,8 @@ impl Vault {
         if self.templates.len() == before {
             return false;
         }
-        self.tombstones.push(Tombstone::new(id, TombstoneType::Template));
+        self.tombstones
+            .push(Tombstone::new(id, TombstoneType::Template));
         true
     }
 
@@ -361,7 +403,11 @@ impl Vault {
     pub fn clear_otp(&mut self) {
         let now = now_ms();
         for e in self.otp.drain(..) {
-            self.tombstones.push(Tombstone { id: e.id, kind: TombstoneType::Otp.as_str().into(), deleted_at: now });
+            self.tombstones.push(Tombstone {
+                id: e.id,
+                kind: TombstoneType::Otp.as_str().into(),
+                deleted_at: now,
+            });
         }
     }
 
@@ -369,7 +415,11 @@ impl Vault {
     pub fn import_otp(&mut self, entries: Vec<OtpEntry>) -> usize {
         let mut n = 0;
         for e in entries {
-            if self.otp.iter().any(|x| x.secret == e.secret && x.service_name == e.service_name) {
+            if self
+                .otp
+                .iter()
+                .any(|x| x.secret == e.secret && x.service_name == e.service_name)
+            {
                 continue;
             }
             self.add_otp(e);
@@ -394,8 +444,14 @@ impl Vault {
             return Err(Error::Invalid("Workspace name cannot be empty".into()));
         }
         let lower = t.to_lowercase();
-        if self.workspaces.iter().any(|w| Some(w.id.as_str()) != exclude && w.name.to_lowercase() == lower) {
-            return Err(Error::Invalid(format!("A workspace named \"{t}\" already exists")));
+        if self
+            .workspaces
+            .iter()
+            .any(|w| Some(w.id.as_str()) != exclude && w.name.to_lowercase() == lower)
+        {
+            return Err(Error::Invalid(format!(
+                "A workspace named \"{t}\" already exists"
+            )));
         }
         Ok(t.to_string())
     }
@@ -411,7 +467,11 @@ impl Vault {
 
     pub fn rename_workspace(&mut self, id: &str, new_name: &str) -> Result<()> {
         let name = self.validate_ws_name(new_name, Some(id))?;
-        let ws = self.workspaces.iter_mut().find(|w| w.id == id).ok_or_else(|| Error::NotFound(format!("workspace {id}")))?;
+        let ws = self
+            .workspaces
+            .iter_mut()
+            .find(|w| w.id == id)
+            .ok_or_else(|| Error::NotFound(format!("workspace {id}")))?;
         ws.name = name;
         ws.last_modified = now_ms();
         self.sort_workspaces();
@@ -425,7 +485,8 @@ impl Vault {
         if self.workspaces.len() == before {
             return false;
         }
-        self.tombstones.push(Tombstone::new(id, TombstoneType::Workspace));
+        self.tombstones
+            .push(Tombstone::new(id, TombstoneType::Workspace));
         self.strip_workspace(id);
         true
     }
@@ -441,12 +502,17 @@ impl Vault {
 
     /// Returns `current` if it still exists, otherwise "" (= All).
     pub fn reconcile_workspace(&self, current: &str) -> String {
-        if current.is_empty() || self.workspace(current).is_some() { current.to_string() } else { String::new() }
+        if current.is_empty() || self.workspace(current).is_some() {
+            current.to_string()
+        } else {
+            String::new()
+        }
     }
 
     /// Drops workspace ids that do not exist (used after a backup import).
     pub fn strip_unknown_workspaces(&mut self) {
-        let known: std::collections::HashSet<String> = self.workspaces.iter().map(|w| w.id.clone()).collect();
+        let known: std::collections::HashSet<String> =
+            self.workspaces.iter().map(|w| w.id.clone()).collect();
         for e in &mut self.entries {
             e.workspace_ids.retain(|x| known.contains(x));
         }

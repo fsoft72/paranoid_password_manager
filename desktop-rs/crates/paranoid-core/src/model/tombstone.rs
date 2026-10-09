@@ -32,7 +32,11 @@ pub struct Tombstone {
 
 impl Tombstone {
     pub fn new(id: &str, kind: TombstoneType) -> Self {
-        Self { id: id.to_string(), kind: kind.as_str().to_string(), deleted_at: super::now_ms() }
+        Self {
+            id: id.to_string(),
+            kind: kind.as_str().to_string(),
+            deleted_at: super::now_ms(),
+        }
     }
     pub fn is(&self, kind: TombstoneType) -> bool {
         self.kind == kind.as_str()

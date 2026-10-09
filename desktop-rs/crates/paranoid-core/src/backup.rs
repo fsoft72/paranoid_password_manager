@@ -23,21 +23,38 @@ pub fn is_plain_zip(bytes: &[u8]) -> bool {
 /// Creates a backup. With a non-empty `password` the result is an `.xzip`.
 pub fn create_backup(v: &Vault, password: Option<&str>) -> Result<Vec<u8>> {
     let mut zw = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let opts = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
     let mut add = |name: &str, json: String| -> Result<()> {
-        zw.start_file(name, opts).map_err(|e| Error::Zip(e.to_string()))?;
+        zw.start_file(name, opts)
+            .map_err(|e| Error::Zip(e.to_string()))?;
         zw.write_all(json.as_bytes())?;
         Ok(())
     };
-    add("vault.json", serde_json::to_string(&serde_json::json!({"entries": v.entries}))?)?;
-    add("templates.json", serde_json::to_string(&serde_json::json!({"templates": v.templates}))?)?;
+    add(
+        "vault.json",
+        serde_json::to_string(&serde_json::json!({"entries": v.entries}))?,
+    )?;
+    add(
+        "templates.json",
+        serde_json::to_string(&serde_json::json!({"templates": v.templates}))?,
+    )?;
     if !v.otp.is_empty() {
-        add("otp.json", serde_json::to_string(&serde_json::json!({"otpEntries": v.otp}))?)?;
+        add(
+            "otp.json",
+            serde_json::to_string(&serde_json::json!({"otpEntries": v.otp}))?,
+        )?;
     }
     if !v.workspaces.is_empty() {
-        add("workspaces.json", serde_json::to_string(&serde_json::json!({"version": 1, "workspaces": v.workspaces}))?)?;
+        add(
+            "workspaces.json",
+            serde_json::to_string(&serde_json::json!({"version": 1, "workspaces": v.workspaces}))?,
+        )?;
     }
-    let zip = zw.finish().map_err(|e| Error::Zip(e.to_string()))?.into_inner();
+    let zip = zw
+        .finish()
+        .map_err(|e| Error::Zip(e.to_string()))?
+        .into_inner();
 
     match password.filter(|p| !p.is_empty()) {
         None => Ok(zip),
@@ -56,14 +73,17 @@ pub fn read_backup(bytes: &[u8], password: Option<&str>) -> Result<BackupData> {
     let zip_bytes = if is_plain_zip(bytes) {
         bytes.to_vec()
     } else {
-        let p = password.filter(|p| !p.is_empty()).ok_or_else(|| Error::Invalid("Password required for encrypted backup".into()))?;
+        let p = password
+            .filter(|p| !p.is_empty())
+            .ok_or_else(|| Error::Invalid("Password required for encrypted backup".into()))?;
         if bytes.len() <= SALT_LENGTH {
             return Err(Error::Format("backup too short".into()));
         }
         let km = derive_legacy(p, &bytes[..SALT_LENGTH], PBKDF2_ITERATIONS);
         dec_bytes3(&bytes[SALT_LENGTH..], &km)?
     };
-    let mut ar = zip::ZipArchive::new(Cursor::new(zip_bytes)).map_err(|e| Error::Zip(e.to_string()))?;
+    let mut ar =
+        zip::ZipArchive::new(Cursor::new(zip_bytes)).map_err(|e| Error::Zip(e.to_string()))?;
     let mut read = |name: &str| -> Result<Option<String>> {
         match ar.by_name(name) {
             Ok(mut f) => {
@@ -79,8 +99,10 @@ pub fn read_backup(bytes: &[u8], password: Option<&str>) -> Result<BackupData> {
         let v: serde_json::Value = serde_json::from_str(json)?;
         Ok(v.get(key).cloned().unwrap_or(serde_json::json!([])))
     };
-    let vault = read("vault.json")?.ok_or_else(|| Error::Format("backup has no vault.json".into()))?;
-    let templates = read("templates.json")?.ok_or_else(|| Error::Format("backup has no templates.json".into()))?;
+    let vault =
+        read("vault.json")?.ok_or_else(|| Error::Format("backup has no vault.json".into()))?;
+    let templates = read("templates.json")?
+        .ok_or_else(|| Error::Format("backup has no templates.json".into()))?;
     let mut d = BackupData {
         entries: serde_json::from_value(list(&vault, "entries")?)?,
         templates: serde_json::from_value(list(&templates, "templates")?)?,

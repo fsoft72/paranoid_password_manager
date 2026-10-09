@@ -58,18 +58,27 @@ fn net(e: reqwest::Error) -> Error {
     Error::Network(e.to_string())
 }
 
-fn parse_token(resp: reqwest::blocking::Response, prev_refresh: Option<&str>, now_ms: i64) -> Result<Credentials> {
+fn parse_token(
+    resp: reqwest::blocking::Response,
+    prev_refresh: Option<&str>,
+    now_ms: i64,
+) -> Result<Credentials> {
     let status = resp.status();
     let text = resp.text().map_err(net)?;
     if !status.is_success() {
-        return Err(Error::Sync(format!("token endpoint returned {status}: {text}")));
+        return Err(Error::Sync(format!(
+            "token endpoint returned {status}: {text}"
+        )));
     }
     let t: TokenResponse = serde_json::from_str(&text)?;
     Ok(Credentials {
         access_token: t.access_token,
         refresh_token: t.refresh_token.or_else(|| prev_refresh.map(str::to_string)),
         expiry_ms: now_ms + t.expires_in.unwrap_or(3600) * 1000,
-        scopes: t.scope.map(|s| s.split(' ').map(str::to_string).collect()).unwrap_or_else(|| vec![DRIVE_SCOPE.into()]),
+        scopes: t
+            .scope
+            .map(|s| s.split(' ').map(str::to_string).collect())
+            .unwrap_or_else(|| vec![DRIVE_SCOPE.into()]),
     })
 }
 
@@ -81,10 +90,18 @@ pub(crate) fn refresh(
     c: &Credentials,
     now_ms: i64,
 ) -> Result<Credentials> {
-    let rt = c.refresh_token.as_deref().ok_or_else(|| Error::Sync("no refresh token; sign in again".into()))?;
+    let rt = c
+        .refresh_token
+        .as_deref()
+        .ok_or_else(|| Error::Sync("no refresh token; sign in again".into()))?;
     let resp = http
         .post(&ep.token)
-        .form(&[("client_id", client_id), ("client_secret", client_secret), ("refresh_token", rt), ("grant_type", "refresh_token")])
+        .form(&[
+            ("client_id", client_id),
+            ("client_secret", client_secret),
+            ("refresh_token", rt),
+            ("grant_type", "refresh_token"),
+        ])
         .send()
         .map_err(net)?;
     parse_token(resp, Some(rt), now_ms)
@@ -101,7 +118,13 @@ pub(crate) fn pkce_challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
-pub(crate) fn build_auth_url(ep: &Endpoints, client_id: &str, redirect: &str, challenge: &str, state: &str) -> String {
+pub(crate) fn build_auth_url(
+    ep: &Endpoints,
+    client_id: &str,
+    redirect: &str,
+    challenge: &str,
+    state: &str,
+) -> String {
     let mut u = url::Url::parse(&ep.auth).expect("valid auth endpoint");
     u.query_pairs_mut()
         .append_pair("client_id", client_id)
@@ -117,6 +140,7 @@ pub(crate) fn build_auth_url(ep: &Endpoints, client_id: &str, redirect: &str, ch
     u.to_string()
 }
 
+#[allow(clippy::too_many_arguments)]
 /// Interactive loopback sign-in (RFC 8252). Blocks until the browser redirects
 /// back, `timeout` elapses or `cancel` is set.
 pub(crate) fn interactive_sign_in(
@@ -129,12 +153,23 @@ pub(crate) fn interactive_sign_in(
     cancel: &AtomicBool,
     now_ms: i64,
 ) -> Result<Credentials> {
-    let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| Error::Sync(format!("cannot start local listener: {e}")))?;
-    let port = server.server_addr().to_ip().map(|a| a.port()).ok_or_else(|| Error::Sync("no local port".into()))?;
+    let server = tiny_http::Server::http("127.0.0.1:0")
+        .map_err(|e| Error::Sync(format!("cannot start local listener: {e}")))?;
+    let port = server
+        .server_addr()
+        .to_ip()
+        .map(|a| a.port())
+        .ok_or_else(|| Error::Sync("no local port".into()))?;
     let redirect = format!("http://127.0.0.1:{port}");
     let verifier = random_url_safe(48);
     let state = random_url_safe(16);
-    open_url(&build_auth_url(ep, client_id, &redirect, &pkce_challenge(&verifier), &state));
+    open_url(&build_auth_url(
+        ep,
+        client_id,
+        &redirect,
+        &pkce_challenge(&verifier),
+        &state,
+    ));
 
     let deadline = Instant::now() + timeout;
     loop {
@@ -144,10 +179,20 @@ pub(crate) fn interactive_sign_in(
         if Instant::now() >= deadline {
             return Err(Error::Sync("sign-in timed out".into()));
         }
-        let Some(req) = server.recv_timeout(Duration::from_millis(250)).map_err(|e| Error::Sync(e.to_string()))? else { continue };
+        let Some(req) = server
+            .recv_timeout(Duration::from_millis(250))
+            .map_err(|e| Error::Sync(e.to_string()))?
+        else {
+            continue;
+        };
         let parsed = url::Url::parse(&format!("http://localhost{}", req.url())).ok();
-        let q: std::collections::HashMap<String, String> =
-            parsed.map(|u| u.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect()).unwrap_or_default();
+        let q: std::collections::HashMap<String, String> = parsed
+            .map(|u| {
+                u.query_pairs()
+                    .map(|(k, v)| (k.into_owned(), v.into_owned()))
+                    .collect()
+            })
+            .unwrap_or_default();
         if !q.contains_key("code") && !q.contains_key("error") {
             let _ = req.respond(tiny_http::Response::from_string("").with_status_code(404));
             continue; // favicon etc.

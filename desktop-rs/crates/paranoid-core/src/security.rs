@@ -81,7 +81,10 @@ pub fn generate_password(len: usize, upper: bool, digits: bool, symbols: bool) -
     let len = len.max(classes.len());
     let mut rng = rand::rngs::OsRng;
     let all: Vec<u8> = classes.iter().flat_map(|c| c.iter().copied()).collect();
-    let mut out: Vec<u8> = classes.iter().map(|c| c[rng.gen_range(0..c.len())]).collect();
+    let mut out: Vec<u8> = classes
+        .iter()
+        .map(|c| c[rng.gen_range(0..c.len())])
+        .collect();
     while out.len() < len {
         out.push(all[rng.gen_range(0..all.len())]);
     }

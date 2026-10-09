@@ -1,0 +1,43 @@
+name: desktop-rs
+
+on:
+  push:
+    paths: ["desktop-rs/**", ".github/workflows/desktop-rs.yml"]
+  pull_request:
+    paths: ["desktop-rs/**", ".github/workflows/desktop-rs.yml"]
+
+defaults:
+  run:
+    working-directory: desktop-rs
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-rs
+      - uses: dart-lang/setup-dart@v1
+        if: matrix.os == 'ubuntu-latest'
+      - name: Prepare Dart interop tool
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: desktop-rs/tools/dart_fixtures
+        run: dart pub get
+      - name: Format
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace

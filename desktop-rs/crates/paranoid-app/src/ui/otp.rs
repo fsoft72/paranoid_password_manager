@@ -23,49 +23,80 @@ pub fn otp_list(ui: &mut Ui, env: &mut Env, search: &str) -> Option<Nav> {
             .filter(|e| search.trim().is_empty() || e.matches(search))
             .cloned()
             .collect();
-        r.sort_by(|a, b| a.order.cmp(&b.order).then(a.service_name.to_lowercase().cmp(&b.service_name.to_lowercase())));
+        r.sort_by(|a, b| {
+            a.order.cmp(&b.order).then(
+                a.service_name
+                    .to_lowercase()
+                    .cmp(&b.service_name.to_lowercase()),
+            )
+        });
         r
     };
     if rows.is_empty() {
         ui.add_space(20.0);
-        ui.vertical_centered(|ui| muted(ui, "No tokens yet. Use “+ New” to add one."));
+        ui.vertical_centered(|ui| muted(ui, "No tokens yet. Use “+ New token”."));
     }
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        for e in &rows {
-            let code = generate_totp(e);
-            let left = seconds_remaining(e.period);
-            let resp = card_resp(ui, |ui| {
-                ui.horizontal(|ui| {
-                    super::widgets::icon_badge(ui, e.icon.as_deref(), e.icon_color.as_deref(), 36.0);
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(&e.service_name).strong());
-                        if !e.username.is_empty() {
-                            muted(ui, &e.username);
-                        }
-                        ui.label(RichText::new(&code).monospace().size(22.0).color(if left <= 5 { theme::ERROR } else { theme::TERTIARY }));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if icon_button(ui, "🗑", "Delete").clicked() {
-                            *env.confirm = Some(Confirm {
-                                title: "Delete token".into(),
-                                body: format!("Delete the token for \"{}\"?", e.service_name),
-                                action: ConfirmAction::DeleteOtp(e.id.clone()),
-                            });
-                        }
-                        if icon_button(ui, "✏", "Edit").clicked() {
-                            nav = Some(Nav::To(View::EditOtp(Box::new(OtpForm::edit(e.clone())))));
-                        }
-                        ui.label(RichText::new(format!("{left}s")).color(if left <= 5 { theme::ERROR } else { theme::MUTED }));
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            for e in &rows {
+                let code = generate_totp(e);
+                let left = seconds_remaining(e.period);
+                let resp = card_resp(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        super::widgets::icon_badge(
+                            ui,
+                            e.icon.as_deref(),
+                            e.icon_color.as_deref(),
+                            36.0,
+                        );
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(&e.service_name).strong());
+                            if !e.username.is_empty() {
+                                muted(ui, &e.username);
+                            }
+                            ui.label(RichText::new(&code).monospace().size(22.0).color(
+                                if left <= 5 {
+                                    theme::ERROR
+                                } else {
+                                    theme::TERTIARY
+                                },
+                            ));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if icon_button(ui, "🗑", "Delete").clicked() {
+                                *env.confirm = Some(Confirm {
+                                    title: "Delete token".into(),
+                                    body: format!("Delete the token for \"{}\"?", e.service_name),
+                                    action: ConfirmAction::DeleteOtp(e.id.clone()),
+                                });
+                            }
+                            if icon_button(ui, "✏", "Edit").clicked() {
+                                nav = Some(Nav::To(View::EditOtp(Box::new(OtpForm::edit(
+                                    e.clone(),
+                                )))));
+                            }
+                            ui.label(RichText::new(format!("{left}s")).color(if left <= 5 {
+                                theme::ERROR
+                            } else {
+                                theme::MUTED
+                            }));
+                        });
                     });
                 });
-            });
-            if resp.response.interact(egui::Sense::click()).on_hover_text("Click to copy the code").clicked() {
-                env.copy(&code.replace(' ', ""), true);
-                env.toasts.info("Code copied");
+                if resp
+                    .response
+                    .interact(egui::Sense::click())
+                    .on_hover_text("Click to copy the code")
+                    .clicked()
+                {
+                    env.copy(&code.replace(' ', ""), true);
+                    env.toasts.info("Code copied");
+                }
             }
-        }
-    });
-    ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+        });
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(500));
     nav
 }
 
@@ -84,18 +115,45 @@ impl OtpForm {
         if !workspace.is_empty() {
             e.workspace_ids.push(workspace.to_string());
         }
-        Self { entry: e, is_new: true, show_secret: false, uri: String::new(), icon_picker: false, error: None }
+        Self {
+            entry: e,
+            is_new: true,
+            show_secret: false,
+            uri: String::new(),
+            icon_picker: false,
+            error: None,
+        }
     }
     pub fn edit(entry: OtpEntry) -> Self {
-        Self { entry, is_new: false, show_secret: false, uri: String::new(), icon_picker: false, error: None }
+        Self {
+            entry,
+            is_new: false,
+            show_secret: false,
+            uri: String::new(),
+            icon_picker: false,
+            error: None,
+        }
     }
 }
 
 pub fn edit_otp(ui: &mut Ui, env: &mut Env, form: &mut OtpForm) -> Option<Nav> {
     let mut nav = None;
-    let workspaces: Vec<(String, String)> = env.session.vault().workspaces.iter().map(|w| (w.id.clone(), w.name.clone())).collect();
+    let workspaces: Vec<(String, String)> = env
+        .session
+        .vault()
+        .workspaces
+        .iter()
+        .map(|w| (w.id.clone(), w.name.clone()))
+        .collect();
     ui.horizontal(|ui| {
-        heading(ui, if form.is_new { "New token" } else { "Edit token" });
+        heading(
+            ui,
+            if form.is_new {
+                "New token"
+            } else {
+                "Edit token"
+            },
+        );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if primary_button(ui, "Save").clicked() {
                 nav = save_otp(env, form);
@@ -108,79 +166,123 @@ pub fn edit_otp(ui: &mut Ui, env: &mut Env, form: &mut OtpForm) -> Option<Nav> {
     if let Some(e) = &form.error {
         ui.colored_label(theme::ERROR, e);
     }
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        if form.is_new {
-            card(ui, |ui| {
-                field_label(ui, "Paste an otpauth:// link");
-                ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut form.uri).hint_text("otpauth://totp/…").desired_width(ui.available_width() - 80.0));
-                    if ui.button("Fill").clicked() {
-                        match parse_otpauth_uri(&form.uri) {
-                            Some(p) => {
-                                let (id, ws, ic, col) = (form.entry.id.clone(), form.entry.workspace_ids.clone(), form.entry.icon.clone(), form.entry.icon_color.clone());
-                                form.entry = OtpEntry { id, workspace_ids: ws, icon: ic, icon_color: col, ..p };
-                                form.uri.clear();
-                                form.error = None;
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            if form.is_new {
+                card(ui, |ui| {
+                    field_label(ui, "Paste an otpauth:// link");
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut form.uri)
+                                .hint_text("otpauth://totp/…")
+                                .desired_width(ui.available_width() - 96.0),
+                        );
+                        if ui.button("Fill").clicked() {
+                            match parse_otpauth_uri(&form.uri) {
+                                Some(p) => {
+                                    let (id, ws, ic, col) = (
+                                        form.entry.id.clone(),
+                                        form.entry.workspace_ids.clone(),
+                                        form.entry.icon.clone(),
+                                        form.entry.icon_color.clone(),
+                                    );
+                                    form.entry = OtpEntry {
+                                        id,
+                                        workspace_ids: ws,
+                                        icon: ic,
+                                        icon_color: col,
+                                        ..p
+                                    };
+                                    form.uri.clear();
+                                    form.error = None;
+                                }
+                                None => form.error = Some("Not a valid otpauth://totp link".into()),
                             }
-                            None => form.error = Some("Not a valid otpauth://totp link".into()),
                         }
-                    }
+                    });
                 });
-            });
-        }
-        ui.horizontal(|ui| {
-            icon_badge(ui, form.entry.icon.as_deref(), form.entry.icon_color.as_deref(), 40.0);
-            if ui.button("Change icon…").clicked() {
-                form.icon_picker = true;
             }
-        });
-        field_label(ui, "Service");
-        text_input(ui, &mut form.entry.service_name, "e.g. GitHub");
-        field_label(ui, "Account / username");
-        text_input(ui, &mut form.entry.username, "optional");
-        field_label(ui, "Secret (base32)");
-        secret_input(ui, &mut form.entry.secret, &mut form.show_secret, "JBSWY3DPEHPK3PXP");
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                field_label(ui, "Algorithm");
-                egui::ComboBox::from_id_salt("alg").selected_text(form.entry.algorithm.as_str()).show_ui(ui, |ui| {
-                    for a in [OtpAlgorithm::Sha1, OtpAlgorithm::Sha256, OtpAlgorithm::Sha512] {
-                        ui.selectable_value(&mut form.entry.algorithm, a, a.as_str());
-                    }
+            ui.horizontal(|ui| {
+                icon_badge(
+                    ui,
+                    form.entry.icon.as_deref(),
+                    form.entry.icon_color.as_deref(),
+                    40.0,
+                );
+                if ui.button("Change icon…").clicked() {
+                    form.icon_picker = true;
+                }
+            });
+            field_label(ui, "Service");
+            text_input(ui, &mut form.entry.service_name, "e.g. GitHub");
+            field_label(ui, "Account / username");
+            text_input(ui, &mut form.entry.username, "optional");
+            field_label(ui, "Secret (base32)");
+            secret_input(
+                ui,
+                &mut form.entry.secret,
+                &mut form.show_secret,
+                "JBSWY3DPEHPK3PXP",
+            );
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    field_label(ui, "Algorithm");
+                    egui::ComboBox::from_id_salt("alg")
+                        .selected_text(form.entry.algorithm.as_str())
+                        .show_ui(ui, |ui| {
+                            for a in [
+                                OtpAlgorithm::Sha1,
+                                OtpAlgorithm::Sha256,
+                                OtpAlgorithm::Sha512,
+                            ] {
+                                ui.selectable_value(&mut form.entry.algorithm, a, a.as_str());
+                            }
+                        });
+                });
+                ui.vertical(|ui| {
+                    field_label(ui, "Digits");
+                    egui::ComboBox::from_id_salt("dig")
+                        .selected_text(form.entry.digits.to_string())
+                        .show_ui(ui, |ui| {
+                            for d in [6u32, 7, 8] {
+                                ui.selectable_value(&mut form.entry.digits, d, d.to_string());
+                            }
+                        });
+                });
+                ui.vertical(|ui| {
+                    field_label(ui, "Period (s)");
+                    ui.add(egui::DragValue::new(&mut form.entry.period).range(10..=300));
                 });
             });
-            ui.vertical(|ui| {
-                field_label(ui, "Digits");
-                egui::ComboBox::from_id_salt("dig").selected_text(form.entry.digits.to_string()).show_ui(ui, |ui| {
-                    for d in [6u32, 7, 8] {
-                        ui.selectable_value(&mut form.entry.digits, d, d.to_string());
-                    }
-                });
-            });
-            ui.vertical(|ui| {
-                field_label(ui, "Period (s)");
-                ui.add(egui::DragValue::new(&mut form.entry.period).range(10..=300));
-            });
-        });
-        if !form.entry.secret.trim().is_empty() {
-            ui.label(RichText::new(format!("Preview: {}", generate_totp(&form.entry))).monospace().color(theme::TERTIARY));
-        }
-        if !workspaces.is_empty() {
-            ui.add_space(8.0);
-            field_label(ui, "Workspaces");
-            for (id, name) in &workspaces {
-                let mut on = form.entry.workspace_ids.contains(id);
-                if ui.checkbox(&mut on, name).changed() {
-                    if on {
-                        form.entry.workspace_ids.push(id.clone());
-                    } else {
-                        form.entry.workspace_ids.retain(|x| x != id);
+            if !form.entry.secret.trim().is_empty() {
+                ui.label(
+                    RichText::new(format!("Preview: {}", generate_totp(&form.entry)))
+                        .monospace()
+                        .color(theme::TERTIARY),
+                );
+            }
+            if !workspaces.is_empty() {
+                ui.add_space(8.0);
+                field_label(ui, "Workspaces");
+                for (id, name) in &workspaces {
+                    let mut on = form.entry.workspace_ids.contains(id);
+                    if ui.checkbox(&mut on, name).changed() {
+                        if on {
+                            form.entry.workspace_ids.push(id.clone());
+                        } else {
+                            form.entry.workspace_ids.retain(|x| x != id);
+                        }
                     }
                 }
             }
-        }
-    });
-    icon_picker_window(ui.ctx(), &mut form.icon_picker, &mut form.entry.icon, &mut form.entry.icon_color);
+        });
+    icon_picker_window(
+        ui.ctx(),
+        &mut form.icon_picker,
+        &mut form.entry.icon,
+        &mut form.entry.icon_color,
+    );
     nav
 }
 
@@ -188,7 +290,11 @@ fn save_otp(env: &mut Env, form: &mut OtpForm) -> Option<Nav> {
     form.error = None;
     let e = &mut form.entry;
     e.service_name = e.service_name.trim().to_string();
-    e.secret = e.secret.split_whitespace().collect::<String>().to_uppercase();
+    e.secret = e
+        .secret
+        .split_whitespace()
+        .collect::<String>()
+        .to_uppercase();
     if e.service_name.is_empty() {
         form.error = Some("Service name is required".into());
         return None;
@@ -235,7 +341,11 @@ pub fn otp_tools(ui: &mut Ui, env: &mut Env, f: &mut OtpToolsForm) -> Option<Nav
     card(ui, |ui| {
         field_label(ui, "Add from an otpauth:// link");
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut f.uri).hint_text("otpauth://totp/…").desired_width(ui.available_width() - 80.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut f.uri)
+                    .hint_text("otpauth://totp/…")
+                    .desired_width(ui.available_width() - 96.0),
+            );
             if ui.button("Add").clicked() {
                 match parse_otpauth_uri(&f.uri) {
                     Some(mut e) => {
@@ -244,7 +354,11 @@ pub fn otp_tools(ui: &mut Ui, env: &mut Env, f: &mut OtpToolsForm) -> Option<Nav
                         }
                         let n = env.session.vault().import_otp(vec![e]);
                         env.session.mark_dirty();
-                        env.toasts.ok(if n == 1 { "Token added" } else { "Token already present" });
+                        env.toasts.ok(if n == 1 {
+                            "Token added"
+                        } else {
+                            "Token already present"
+                        });
                         f.uri.clear();
                     }
                     None => env.toasts.err("Not a valid otpauth://totp link"),
@@ -255,12 +369,19 @@ pub fn otp_tools(ui: &mut Ui, env: &mut Env, f: &mut OtpToolsForm) -> Option<Nav
     card(ui, |ui| {
         field_label(ui, "Import from a 2FAS backup (.json / .2fas)");
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut f.import_path).hint_text("path to file").desired_width(ui.available_width() - 190.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut f.import_path)
+                    .hint_text("path to file")
+                    .desired_width(ui.available_width() - 206.0),
+            );
             if ui.button("Browse…").clicked() {
                 f.import_slot.pick_open(env.repaint.clone());
             }
             if ui.button("Import").clicked() {
-                match std::fs::read_to_string(clean_path(&f.import_path)).map_err(|e| e.to_string()).and_then(|t| parse_2fas_json(&t).map_err(|e| e.to_string())) {
+                match std::fs::read_to_string(clean_path(&f.import_path))
+                    .map_err(|e| e.to_string())
+                    .and_then(|t| parse_2fas_json(&t).map_err(|e| e.to_string()))
+                {
                     Ok(list) => {
                         let total = list.len();
                         let n = env.session.vault().import_otp(list);
@@ -275,11 +396,19 @@ pub fn otp_tools(ui: &mut Ui, env: &mut Env, f: &mut OtpToolsForm) -> Option<Nav
         });
     });
     card(ui, |ui| {
-        field_label(ui, "Export all tokens as 2FAS JSON (secrets are NOT encrypted)");
+        field_label(
+            ui,
+            "Export all tokens as 2FAS JSON (secrets are NOT encrypted)",
+        );
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut f.export_path).hint_text("destination file").desired_width(ui.available_width() - 190.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut f.export_path)
+                    .hint_text("destination file")
+                    .desired_width(ui.available_width() - 206.0),
+            );
             if ui.button("Browse…").clicked() {
-                f.export_slot.pick_save("2fa_export.json", env.repaint.clone());
+                f.export_slot
+                    .pick_save("2fa_export.json", env.repaint.clone());
             }
             if ui.button("Export").clicked() {
                 let list = env.session.vault().otp.clone();

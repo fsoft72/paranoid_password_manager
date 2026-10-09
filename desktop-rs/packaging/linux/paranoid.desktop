@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Paranoid Password Manager
+GenericName=Password Manager
+Comment=The final password manager you'll ever need
+Exec=paranoid
+Icon=paranoid
+Categories=Utility;Security;
+Terminal=false
+StartupWMClass=paranoid

@@ -18,14 +18,23 @@ pub fn parse_2fas_json(text: &str) -> Result<Vec<OtpEntry>> {
         .map(|svc| {
             let otp = svc.get("otp").cloned().unwrap_or(json!({}));
             let service = s(&otp, "issuer").or_else(|| s(svc, "name")).unwrap_or("");
-            let user = s(&otp, "account").or_else(|| s(&otp, "label")).unwrap_or("");
-            let secret = svc.get("secret").and_then(Value::as_str).unwrap_or("").to_uppercase();
+            let user = s(&otp, "account")
+                .or_else(|| s(&otp, "label"))
+                .unwrap_or("");
+            let secret = svc
+                .get("secret")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_uppercase();
             let mut e = OtpEntry::new(service, &secret);
             e.username = user.to_string();
             e.algorithm = OtpAlgorithm::parse(otp.get("algorithm").and_then(Value::as_str));
             e.digits = otp.get("digits").and_then(Value::as_u64).unwrap_or(6) as u32;
             e.period = otp.get("period").and_then(Value::as_u64).unwrap_or(30) as u32;
-            e.order = svc.pointer("/order/position").and_then(Value::as_i64).unwrap_or(0);
+            e.order = svc
+                .pointer("/order/position")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
             e
         })
         .collect())

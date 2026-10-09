@@ -31,7 +31,11 @@ pub fn merge_by_timestamp<T: Clone>(
     kind: TombstoneType,
     tombstones: &[Tombstone],
 ) -> Vec<T> {
-    let dead: HashMap<&str, &Tombstone> = tombstones.iter().filter(|t| t.is(kind)).map(|t| (t.id.as_str(), t)).collect();
+    let dead: HashMap<&str, &Tombstone> = tombstones
+        .iter()
+        .filter(|t| t.is(kind))
+        .map(|t| (t.id.as_str(), t))
+        .collect();
 
     let mut ids: Vec<&str> = Vec::new();
     for x in local.iter().chain(remote) {

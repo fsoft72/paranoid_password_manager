@@ -20,7 +20,9 @@ impl SecretStore for KeyringStore {
         }
     }
     fn set(&self, key: &str, value: &str) -> Result<()> {
-        entry(key)?.set_password(value).map_err(|e| Error::Invalid(format!("keyring: {e}")))
+        entry(key)?
+            .set_password(value)
+            .map_err(|e| Error::Invalid(format!("keyring: {e}")))
     }
     fn delete(&self, key: &str) -> Result<()> {
         match entry(key)?.delete_credential() {

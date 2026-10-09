@@ -5,11 +5,24 @@ use eframe::egui::{self, Align2, Color32, FontId, Response, RichText, Sense, Ui}
 /// Round badge with the entry icon (glyph or monogram) in the chosen colour.
 pub fn icon_badge(ui: &mut Ui, icon: Option<&str>, color: Option<&str>, size: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), Sense::hover());
-    let c = color.and_then(theme::parse_hex_color).unwrap_or(theme::PRIMARY);
-    ui.painter().circle_filled(rect.center(), size / 2.0, c.gamma_multiply(0.22));
+    let c = color
+        .and_then(theme::parse_hex_color)
+        .unwrap_or(theme::PRIMARY);
+    ui.painter()
+        .circle_filled(rect.center(), size / 2.0, c.gamma_multiply(0.22));
     let g = icons::glyph(icon);
-    let fs = if g.chars().count() > 1 && g.is_ascii() { size * 0.38 } else { size * 0.5 };
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, g, FontId::proportional(fs), c);
+    let fs = if g.chars().count() > 1 && g.is_ascii() {
+        size * 0.38
+    } else {
+        size * 0.5
+    };
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        g,
+        FontId::proportional(fs),
+        c,
+    );
 }
 
 pub fn heading(ui: &mut Ui, text: &str) {
@@ -21,19 +34,34 @@ pub fn muted(ui: &mut Ui, text: &str) {
 }
 
 pub fn field_label(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text.to_uppercase()).color(theme::PRIMARY).size(11.0).strong());
+    ui.label(
+        RichText::new(text.to_uppercase())
+            .color(theme::PRIMARY)
+            .size(11.0)
+            .strong(),
+    );
 }
 
 pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
-    ui.add(egui::Button::new(RichText::new(text).color(Color32::WHITE).strong()).fill(theme::PRIMARY))
+    ui.add(
+        egui::Button::new(RichText::new(text).color(Color32::WHITE).strong()).fill(theme::PRIMARY),
+    )
 }
 
 pub fn danger_button(ui: &mut Ui, text: &str) -> Response {
-    ui.add(egui::Button::new(RichText::new(text).color(Color32::WHITE)).fill(theme::ERROR.gamma_multiply(0.75)))
+    ui.add(
+        egui::Button::new(RichText::new(text).color(Color32::WHITE))
+            .fill(theme::ERROR.gamma_multiply(0.75)),
+    )
 }
 
 pub fn icon_button(ui: &mut Ui, glyph: &str, tip: &str) -> Response {
-    ui.add(egui::Button::new(RichText::new(glyph).size(15.0)).frame(false).min_size(egui::vec2(28.0, 28.0))).on_hover_text(tip)
+    ui.add(
+        egui::Button::new(RichText::new(glyph).size(15.0))
+            .frame(false)
+            .min_size(egui::vec2(28.0, 28.0)),
+    )
+    .on_hover_text(tip)
 }
 
 pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
@@ -46,15 +74,29 @@ pub fn card_resp<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerR
         .stroke(egui::Stroke::new(1.0_f32, theme::FIELD_ROW_BORDER))
         .corner_radius(egui::CornerRadius::same(12))
         .inner_margin(egui::Margin::same(14))
-        .show(ui, add)
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            add(ui)
+        })
 }
 
 /// Single-line text input (optionally masked) with a show/hide toggle.
 pub fn secret_input(ui: &mut Ui, text: &mut String, show: &mut bool, hint: &str) -> Response {
     ui.horizontal(|ui| {
-        let w = ui.available_width() - 40.0;
-        let r = ui.add(egui::TextEdit::singleline(text).password(!*show).hint_text(hint).desired_width(w));
-        if icon_button(ui, if *show { "🙈" } else { "👁" }, if *show { "Hide" } else { "Show" }).clicked() {
+        let w = ui.available_width() - 52.0;
+        let r = ui.add(
+            egui::TextEdit::singleline(text)
+                .password(!*show)
+                .hint_text(hint)
+                .desired_width(w),
+        );
+        if icon_button(
+            ui,
+            if *show { "🙈" } else { "👁" },
+            if *show { "Hide" } else { "Show" },
+        )
+        .clicked()
+        {
             *show = !*show;
         }
         r
@@ -63,7 +105,11 @@ pub fn secret_input(ui: &mut Ui, text: &mut String, show: &mut bool, hint: &str)
 }
 
 pub fn text_input(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
-    ui.add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY))
+    ui.add(
+        egui::TextEdit::singleline(text)
+            .hint_text(hint)
+            .desired_width(f32::INFINITY),
+    )
 }
 
 /// Copy button that copies via the clipboard manager and shows a toast.
@@ -75,7 +121,11 @@ pub fn copy_button(ui: &mut Ui, env: &mut Env, value: &str, sensitive: bool, wha
         } else {
             String::new()
         };
-        env.toasts.info(format!("{what} copied{extra}"));
+        let mut w = what.to_string();
+        if let Some(c) = w.get_mut(0..1) {
+            c.make_ascii_uppercase();
+        }
+        env.toasts.info(format!("{w} copied{extra}"));
     }
 }
 
@@ -95,23 +145,26 @@ pub fn draw_toasts(ctx: &egui::Context, toasts: &mut Toasts) {
     if toasts.0.is_empty() {
         return;
     }
-    egui::Area::new(egui::Id::new("toasts")).anchor(Align2::RIGHT_BOTTOM, [-16.0, -16.0]).order(egui::Order::Foreground).show(ctx, |ui| {
-        for Toast { text, kind, .. } in &toasts.0 {
-            let c = match kind {
-                ToastKind::Ok => theme::OK,
-                ToastKind::Error => theme::ERROR,
-                ToastKind::Info => theme::PRIMARY,
-            };
-            egui::Frame::new()
-                .fill(theme::SURFACE)
-                .stroke(egui::Stroke::new(1.5_f32, c))
-                .corner_radius(egui::CornerRadius::same(10))
-                .inner_margin(egui::Margin::symmetric(14, 10))
-                .show(ui, |ui| {
-                    ui.label(RichText::new(text).color(Color32::WHITE));
-                });
-        }
-    });
+    egui::Area::new(egui::Id::new("toasts"))
+        .anchor(Align2::RIGHT_BOTTOM, [-16.0, -16.0])
+        .order(egui::Order::Foreground)
+        .show(ctx, |ui| {
+            for Toast { text, kind, .. } in &toasts.0 {
+                let c = match kind {
+                    ToastKind::Ok => theme::OK,
+                    ToastKind::Error => theme::ERROR,
+                    ToastKind::Info => theme::PRIMARY,
+                };
+                egui::Frame::new()
+                    .fill(theme::SURFACE)
+                    .stroke(egui::Stroke::new(1.5_f32, c))
+                    .corner_radius(egui::CornerRadius::same(10))
+                    .inner_margin(egui::Margin::symmetric(14, 10))
+                    .show(ui, |ui| {
+                        ui.label(RichText::new(text).color(Color32::WHITE));
+                    });
+            }
+        });
     ctx.request_repaint_after(std::time::Duration::from_millis(500));
 }
 
