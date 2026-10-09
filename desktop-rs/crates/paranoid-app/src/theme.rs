@@ -14,6 +14,7 @@ pub const TERTIARY: Color32 = Color32::from_rgb(219, 205, 8);
 pub const SURFACE: Color32 = Color32::from_rgb(0x1C, 0x1B, 0x1F);
 pub const ERROR: Color32 = Color32::from_rgb(0xCF, 0x66, 0x79);
 pub const OK: Color32 = Color32::from_rgb(0x4C, 0xAF, 0x50);
+pub const LABEL: Color32 = Color32::from_rgb(0xA9, 0xC1, 0xFF);
 pub const MUTED: Color32 = Color32::from_rgb(0x9A, 0xA0, 0xB8);
 
 pub fn apply(ctx: &egui::Context) {

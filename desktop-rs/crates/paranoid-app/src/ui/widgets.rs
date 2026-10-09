@@ -36,8 +36,8 @@ pub fn muted(ui: &mut Ui, text: &str) {
 pub fn field_label(ui: &mut Ui, text: &str) {
     ui.label(
         RichText::new(text.to_uppercase())
-            .color(theme::PRIMARY)
-            .size(11.0)
+            .color(theme::LABEL)
+            .size(12.0)
             .strong(),
     );
 }

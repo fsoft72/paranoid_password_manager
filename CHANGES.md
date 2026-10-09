@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-09 - Clearer field labels on desktop-rs
+
+`field_label` now uses the lighter `theme::LABEL` color and 12pt size for better contrast.
+
 ## 2026-10-09 - Taller password fields on desktop-rs login
 
 The master password (and repeat password) inputs in `ui/auth.rs` now use a larger vertical margin.
