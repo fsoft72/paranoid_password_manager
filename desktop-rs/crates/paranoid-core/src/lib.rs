@@ -6,6 +6,9 @@ pub mod error;
 pub mod backup;
 pub mod model;
 pub mod otp;
+pub mod security;
+pub mod settings;
 pub mod store;
+pub mod sync;
 
 pub use error::{Error, Result};
