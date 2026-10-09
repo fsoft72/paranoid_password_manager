@@ -1,0 +1,49 @@
+name: desktop-rs-release
+
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: desktop-rs
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x86_64
+          - os: macos-latest
+            name: macos-arm64
+          - os: windows-latest
+            name: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    env:
+      PARANOID_GOOGLE_CLIENT_ID: ${{ secrets.PARANOID_GOOGLE_CLIENT_ID }}
+      PARANOID_GOOGLE_CLIENT_SECRET: ${{ secrets.PARANOID_GOOGLE_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-rs
+      - name: Build
+        run: cargo build --release -p paranoid-app
+      - name: Package (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: bash packaging/linux/build_appimage.sh
+      - name: Package (macOS)
+        if: matrix.os == 'macos-latest'
+        run: bash packaging/macos/build_app.sh
+      - name: Package (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: ./packaging/windows/build_zip.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paranoid-${{ matrix.name }}
+          path: desktop-rs/dist/*

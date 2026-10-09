@@ -1,0 +1,730 @@
+use crate::clipboard::ClipboardManager;
+use crate::keyring_store::KeyringStore;
+use crate::paths::AppPaths;
+use crate::session::Session;
+use crate::tray::{Tray, TrayAction};
+use crate::ui::auth::{auth_screen, AuthEnv, AuthState, Mode};
+use crate::ui::entry::{edit_entry, show_entry, EntryForm, EntryViewState};
+use crate::ui::manage::{edit_template, templates, workspaces};
+use crate::ui::otp::{edit_otp, otp_list, otp_tools, OtpForm, OtpToolsForm};
+use crate::ui::settings::{restart_sync, settings, status_text, SettingsForm};
+use crate::ui::widgets::*;
+use crate::ui::{backup::backup, Env, Nav, Toasts};
+use crate::view::{Confirm, ConfirmAction, View};
+use crate::{icons, theme};
+use eframe::egui::{self, RichText};
+use paranoid_core::backup::apply_backup;
+use paranoid_core::model::FieldType;
+use paranoid_core::security::LoginThrottle;
+use paranoid_core::settings::{FallbackSecrets, FileSecrets, SecretStore, Settings};
+use paranoid_core::store::Vault;
+use paranoid_core::sync::SyncCommand;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+#[derive(Default, Clone)]
+pub struct Options {
+    pub data_dir: Option<std::path::PathBuf>,
+    pub config_dir: Option<std::path::PathBuf>,
+    /// Do not use the OS keyring (secrets go to the encrypted file only).
+    pub no_keyring: bool,
+    /// Do not create the tray icon (closing the window quits the app).
+    pub no_tray: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Passwords,
+    Otp,
+}
+
+enum Screen {
+    Create,
+    Unlock,
+    Main,
+}
+
+struct MainState {
+    tab: Tab,
+    prev_tab: Tab,
+    search: String,
+    view: View,
+    confirm: Option<Confirm>,
+}
+
+pub struct ParanoidApp {
+    opts: Options,
+    paths: AppPaths,
+    settings: Settings,
+    screen: Screen,
+    session: Option<Session>,
+    auth: AuthState,
+    throttle: LoginThrottle,
+    clipboard: ClipboardManager,
+    toasts: Toasts,
+    main: MainState,
+    workspace: String,
+    started: Instant,
+    last_activity: Instant,
+    was_focused: bool,
+    tray: Option<Tray>,
+    quitting: bool,
+    repaint: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl ParanoidApp {
+    pub fn new(ctx: &egui::Context, opts: Options) -> Self {
+        theme::apply(ctx);
+        let paths = AppPaths::resolve(opts.data_dir.clone(), opts.config_dir.clone());
+        let mut toasts = Toasts::default();
+        let settings = Settings::load(&paths.settings_path).unwrap_or_else(|e| {
+            toasts.err(format!("Cannot read settings: {e}"));
+            Settings::default()
+        });
+        let c = ctx.clone();
+        let repaint: Arc<dyn Fn() + Send + Sync> = Arc::new(move || c.request_repaint());
+        let screen = if Vault::exists(&paths.vault_dir) {
+            Screen::Unlock
+        } else {
+            Screen::Create
+        };
+        let tray = if opts.no_tray { None } else { Tray::start(ctx) };
+        Self {
+            opts,
+            paths,
+            settings,
+            screen,
+            session: None,
+            auth: AuthState::default(),
+            throttle: LoginThrottle::default(),
+            clipboard: ClipboardManager::system(),
+            toasts,
+            main: MainState {
+                tab: Tab::Passwords,
+                prev_tab: Tab::Passwords,
+                search: String::new(),
+                view: View::Welcome,
+                confirm: None,
+            },
+            workspace: String::new(),
+            started: Instant::now(),
+            last_activity: Instant::now(),
+            was_focused: true,
+            tray,
+            quitting: false,
+            repaint,
+        }
+    }
+
+    fn on_unlocked(&mut self, mut vault: Vault) {
+        vault.save_plain_json = self.settings.save_json;
+        let file = FileSecrets::new(vault.dir(), vault.key().clone());
+        let secrets: Arc<dyn SecretStore> = if self.opts.no_keyring {
+            Arc::new(file)
+        } else {
+            Arc::new(FallbackSecrets {
+                primary: Box::new(KeyringStore),
+                fallback: Box::new(file),
+            })
+        };
+        self.workspace = vault.reconcile_workspace(&self.settings.current_workspace_id);
+        let mut session = Session::new(vault, secrets);
+        let repaint = self.repaint.clone();
+        match session.start_sync(&self.settings, Arc::new(move || repaint())) {
+            Ok(_) => {}
+            Err(e) => self.toasts.err(format!("Cannot start sync: {e}")),
+        }
+        self.session = Some(session);
+        self.main = MainState {
+            tab: Tab::Passwords,
+            prev_tab: Tab::Passwords,
+            search: String::new(),
+            view: View::Welcome,
+            confirm: None,
+        };
+        self.screen = Screen::Main;
+        self.last_activity = Instant::now();
+    }
+
+    pub fn lock(&mut self) {
+        if let Some(s) = self.session.take() {
+            if let Err(e) = s.lock() {
+                self.toasts
+                    .err(format!("Could not save before locking: {e}"));
+            }
+        }
+        self.auth.reset();
+        self.main.view = View::Welcome;
+        self.main.confirm = None;
+        self.main.search.clear();
+        self.screen = Screen::Unlock;
+    }
+
+    /// Hides the window in the tray and locks the vault.
+    fn hide_to_tray(&mut self, ctx: &egui::Context) {
+        let Some(tray) = &self.tray else { return };
+        tray.set_hidden(true);
+        self.lock();
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+    }
+
+    /// Handles the window close button and the tray menu requests.
+    fn handle_tray(&mut self, ctx: &egui::Context) {
+        if self.tray.is_none() {
+            return;
+        }
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.hide_to_tray(ctx);
+        }
+        while let Some(action) = self.tray.as_ref().and_then(|t| t.poll()) {
+            match action {
+                TrayAction::Hide => self.hide_to_tray(ctx),
+                TrayAction::Lock => self.lock(),
+                TrayAction::Sync => {
+                    if let Some(s) = &self.session {
+                        s.sync_send(SyncCommand::ForceSync);
+                    }
+                }
+                TrayAction::Quit => {
+                    self.quitting = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+        }
+    }
+
+    fn track_activity(&mut self, ctx: &egui::Context) {
+        let active = ctx.input(|i| {
+            i.pointer.delta() != egui::Vec2::ZERO
+                || i.pointer.any_down()
+                || !i.events.is_empty()
+                || i.smooth_scroll_delta != egui::Vec2::ZERO
+        });
+        if active {
+            self.last_activity = Instant::now();
+        }
+        let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+        if focused && !self.was_focused {
+            if let Some(s) = &self.session {
+                s.sync_send(SyncCommand::Resumed);
+            }
+        }
+        self.was_focused = focused;
+        let mins = self.settings.inactivity_timeout_min;
+        if mins > 0 && self.session.is_some() {
+            if self.last_activity.elapsed() >= Duration::from_secs(mins as u64 * 60) {
+                self.lock();
+            } else {
+                ctx.request_repaint_after(Duration::from_secs(5));
+            }
+        }
+    }
+
+    fn main_ui(&mut self, ctx: &egui::Context) {
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        // debounced autosave
+        if let Err(e) = session.flush_if_due() {
+            self.toasts.err(format!("Save failed: {e}"));
+        }
+        if let Some(d) = session.save_due_in() {
+            ctx.request_repaint_after(d + Duration::from_millis(20));
+        }
+
+        let mut nav: Option<Nav> = None;
+        let mut confirm = self.main.confirm.take();
+        let mut env = Env {
+            session,
+            settings: &mut self.settings,
+            paths: &self.paths,
+            clipboard: &self.clipboard,
+            toasts: &mut self.toasts,
+            repaint: &self.repaint,
+            workspace: &mut self.workspace,
+            confirm: &mut confirm,
+        };
+        let main = &mut self.main;
+        if main.tab != main.prev_tab {
+            // leaving a tab closes the item that belongs to it
+            let stale = match main.tab {
+                Tab::Otp => matches!(main.view, View::Entry(_) | View::EditEntry(_)),
+                Tab::Passwords => matches!(main.view, View::EditOtp(_) | View::OtpTools(_)),
+            };
+            if stale {
+                main.view = View::Welcome;
+            }
+            main.prev_tab = main.tab;
+        }
+
+        // ---- top bar -------------------------------------------------------
+        egui::TopBottomPanel::top("top")
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::NAVY_DARK)
+                    .inner_margin(egui::Margin::symmetric(12, 8)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("🔐 Paranoid").size(18.0).strong());
+                    ui.add_space(12.0);
+                    ui.selectable_value(&mut main.tab, Tab::Passwords, "Passwords");
+                    ui.selectable_value(&mut main.tab, Tab::Otp, "2FA");
+                    ui.add_space(12.0);
+                    workspace_combo(ui, &mut env);
+                    ui.add(
+                        crate::ui::widgets::input(&mut main.search)
+                            .hint_text("🔍 Search")
+                            .desired_width(220.0),
+                    );
+                    if !main.search.is_empty() && icon_button(ui, "✖", "Clear").clicked() {
+                        main.search.clear();
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .button("Lock")
+                            .on_hover_text("Lock the vault (Ctrl+L)")
+                            .clicked()
+                        {
+                            nav = Some(Nav::Lock);
+                        }
+                        ui.menu_button("☰", |ui| {
+                            if ui.button("Templates").clicked() {
+                                main.view = View::Templates;
+                                ui.close_menu();
+                            }
+                            if ui.button("Workspaces").clicked() {
+                                main.view = View::Workspaces(Box::default());
+                                ui.close_menu();
+                            }
+                            if ui.button("2FA import / export").clicked() {
+                                main.tab = Tab::Otp;
+                                main.view = View::OtpTools(Box::<OtpToolsForm>::default());
+                                ui.close_menu();
+                            }
+                            if ui.button("Backup").clicked() {
+                                main.view = View::Backup(Box::default());
+                                ui.close_menu();
+                            }
+                            if ui.button("Settings").clicked() {
+                                main.view = View::Settings(Box::new(SettingsForm::load(&env)));
+                                ui.close_menu();
+                            }
+                            if env.session.sync_active() && ui.button("Sync now").clicked() {
+                                env.session.sync_send(SyncCommand::ForceSync);
+                                ui.close_menu();
+                            }
+                            ui.separator();
+                            if ui.button("About").clicked() {
+                                main.view = View::About;
+                                ui.close_menu();
+                            }
+                        });
+                        if let Some(st) = env.session.sync_state() {
+                            let (txt, c) = status_text(st.status);
+                            let r = ui.add(
+                                egui::Label::new(RichText::new(txt).color(c).size(12.0))
+                                    .sense(egui::Sense::click()),
+                            );
+                            if !st.message.is_empty() {
+                                r.clone().on_hover_text(&st.message);
+                            }
+                            if r.clicked() {
+                                let mut f = SettingsForm::load(&env);
+                                f.tab = crate::ui::settings::Tab::Sync;
+                                main.view = View::Settings(Box::new(f));
+                            }
+                        }
+                    });
+                });
+            });
+
+        // ---- list ----------------------------------------------------------
+        egui::SidePanel::left("list")
+            .resizable(true)
+            .default_width(380.0)
+            .width_range(300.0..=560.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::DEEP_DARK)
+                    .inner_margin(egui::Margin::same(10)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    let label = if main.tab == Tab::Passwords {
+                        "+ New password"
+                    } else {
+                        "+ New token"
+                    };
+                    if primary_button(ui, label).clicked() {
+                        nav = Some(Nav::To(if main.tab == Tab::Passwords {
+                            let tpl = default_template(&env);
+                            View::EditEntry(Box::new(EntryForm::new_entry(&tpl, env.workspace)))
+                        } else {
+                            View::EditOtp(Box::new(OtpForm::new_token(env.workspace)))
+                        }));
+                    }
+                    let v = env.session.vault();
+                    let (n, o) = (v.entries.len(), v.otp.len());
+                    drop(v);
+                    muted(
+                        ui,
+                        &format!(
+                            "{n} {} · {o} {}",
+                            if n == 1 { "password" } else { "passwords" },
+                            if o == 1 { "token" } else { "tokens" }
+                        ),
+                    );
+                });
+                ui.add_space(4.0);
+                let n = match main.tab {
+                    Tab::Passwords => entry_list(ui, &mut env, &main.search, &main.view),
+                    Tab::Otp => otp_list(ui, &mut env, &main.search),
+                };
+                if n.is_some() {
+                    nav = n;
+                }
+            });
+
+        // ---- detail ---------------------------------------------------------
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::DEEP_DARK)
+                    .inner_margin(egui::Margin::same(16)),
+            )
+            .show(ctx, |ui| {
+                let n = match &mut main.view {
+                    View::Welcome => welcome(ui, &mut env),
+                    View::Entry(st) => show_entry(ui, &mut env, st),
+                    View::EditEntry(f) => edit_entry(ui, &mut env, f),
+                    View::EditOtp(f) => edit_otp(ui, &mut env, f),
+                    View::OtpTools(f) => otp_tools(ui, &mut env, f),
+                    View::Templates => templates(ui, &mut env),
+                    View::EditTemplate(f) => edit_template(ui, &mut env, f),
+                    View::Workspaces(f) => workspaces(ui, &mut env, f),
+                    View::Settings(f) => settings(ui, &mut env, f),
+                    View::Backup(f) => backup(ui, &mut env, f),
+                    View::About => about(ui),
+                };
+                if n.is_some() {
+                    nav = n;
+                }
+            });
+
+        // ---- confirm dialog --------------------------------------------------
+        if let Some(c) = env.confirm.as_ref() {
+            let (mut yes, mut no) = (false, false);
+            modal(ctx, &c.title, |ui| {
+                ui.label(&c.body);
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if danger_button(ui, "Confirm").clicked() {
+                        yes = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        no = true;
+                    }
+                });
+            });
+            if yes {
+                let c = env.confirm.take().unwrap();
+                if let Some(n) = apply_confirm(&mut env, c.action) {
+                    nav = Some(n);
+                }
+            } else if no {
+                *env.confirm = None;
+            }
+        }
+
+        if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::L)) {
+            nav = Some(Nav::Lock);
+        }
+
+        self.main.confirm = confirm;
+        match nav {
+            Some(Nav::To(v)) => self.main.view = v,
+            Some(Nav::Lock) => self.lock(),
+            None => {}
+        }
+    }
+}
+
+fn default_template(env: &Env) -> String {
+    let v = env.session.vault();
+    v.templates
+        .iter()
+        .find(|t| t.preferred)
+        .or_else(|| v.template("website"))
+        .or_else(|| v.templates.first())
+        .map(|t| t.id.clone())
+        .unwrap_or_else(|| "website".into())
+}
+
+fn apply_confirm(env: &mut Env, action: ConfirmAction) -> Option<Nav> {
+    match action {
+        ConfirmAction::DeleteEntry(id) => {
+            env.session.vault().delete_entry(&id);
+            env.toasts.info("Entry deleted");
+        }
+        ConfirmAction::DeleteOtp(id) => {
+            env.session.vault().delete_otp(&id);
+            env.toasts.info("Token deleted");
+        }
+        ConfirmAction::DeleteTemplate(id) => {
+            env.session.vault().delete_template(&id);
+            env.toasts.info("Template deleted");
+        }
+        ConfirmAction::DeleteWorkspace(id) => {
+            env.session.vault().delete_workspace(&id);
+            if *env.workspace == id {
+                env.workspace.clear();
+                env.settings.current_workspace_id.clear();
+                env.save_settings();
+            }
+            env.toasts.info("Workspace deleted");
+        }
+        ConfirmAction::ClearOtp => {
+            env.session.vault().clear_otp();
+            env.toasts.info("All tokens deleted");
+        }
+        ConfirmAction::ApplyBackup(data) => {
+            apply_backup(&mut env.session.vault(), *data);
+            env.session.mark_dirty();
+            if let Err(e) = env.session.flush() {
+                env.toasts.err(format!("Save failed: {e}"));
+            } else {
+                env.toasts.ok("Backup imported");
+            }
+            let ws = env.session.vault().reconcile_workspace(env.workspace);
+            *env.workspace = ws;
+            return Some(Nav::To(View::Welcome));
+        }
+    }
+    env.session.mark_dirty();
+    Some(Nav::To(View::Welcome))
+}
+
+fn workspace_combo(ui: &mut egui::Ui, env: &mut Env) {
+    let list: Vec<(String, String)> = env
+        .session
+        .vault()
+        .workspaces
+        .iter()
+        .map(|w| (w.id.clone(), w.name.clone()))
+        .collect();
+    if list.is_empty() {
+        return;
+    }
+    let current = list
+        .iter()
+        .find(|w| w.0 == *env.workspace)
+        .map(|w| w.1.clone())
+        .unwrap_or_else(|| "All".into());
+    let before = env.workspace.clone();
+    egui::ComboBox::from_id_salt("ws")
+        .selected_text(current)
+        .width(150.0)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(env.workspace, String::new(), "All");
+            for (id, name) in &list {
+                ui.selectable_value(env.workspace, id.clone(), name);
+            }
+        });
+    if *env.workspace != before {
+        env.settings.current_workspace_id = env.workspace.clone();
+        env.save_settings();
+    }
+}
+
+fn entry_list(ui: &mut egui::Ui, env: &mut Env, search: &str, view: &View) -> Option<Nav> {
+    struct Row {
+        id: String,
+        title: String,
+        sub: String,
+        icon: Option<String>,
+        color: Option<String>,
+    }
+    let rows: Vec<Row> = {
+        let v = env.session.vault();
+        let ws = env.workspace.clone();
+        let mut r: Vec<Row> = v
+            .search_entries(search, Some(&ws))
+            .into_iter()
+            .map(|e| {
+                let t = v.template(&e.id_template);
+                let sub = t
+                    .and_then(|t| {
+                        t.fields
+                            .iter()
+                            .filter(|f| {
+                                !f.sensitive
+                                    && f.field_type != FieldType::SECTION
+                                    && f.field_type != FieldType::FILE
+                            })
+                            .find_map(|f| {
+                                Some(e.value(&f.id).to_string())
+                                    .filter(|s| !s.is_empty() && *s != e.title)
+                            })
+                    })
+                    .unwrap_or_default();
+                let (icon, color) = match (&e.icon, t) {
+                    (None, Some(t)) => (t.icon.clone(), t.icon_color.clone()),
+                    _ => (e.icon.clone(), e.icon_color.clone()),
+                };
+                Row {
+                    id: e.id.clone(),
+                    title: e.title.clone(),
+                    sub,
+                    icon,
+                    color,
+                }
+            })
+            .collect();
+        r.sort_by_key(|r| r.title.to_lowercase());
+        r
+    };
+    let selected = match view {
+        View::Entry(s) => Some(s.id.as_str()),
+        View::EditEntry(f) if !f.is_new => Some(f.entry.id.as_str()),
+        _ => None,
+    };
+    if rows.is_empty() {
+        ui.add_space(24.0);
+        ui.vertical_centered(|ui| {
+            muted(
+                ui,
+                if search.is_empty() {
+                    "Nothing here yet. Use “+ New password”."
+                } else {
+                    "No matches."
+                },
+            )
+        });
+    }
+    let mut nav = None;
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            for r in &rows {
+                let is_sel = selected == Some(r.id.as_str());
+                let fill = if is_sel {
+                    theme::INPUT_FILL_BLUE
+                } else {
+                    theme::FIELD_ROW_BG
+                };
+                let resp = egui::Frame::new()
+                    .fill(fill)
+                    .stroke(egui::Stroke::new(
+                        1.0_f32,
+                        if is_sel {
+                            theme::PRIMARY
+                        } else {
+                            theme::FIELD_ROW_BORDER
+                        },
+                    ))
+                    .corner_radius(egui::CornerRadius::same(10))
+                    .inner_margin(egui::Margin::symmetric(10, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            icon_badge(ui, r.icon.as_deref(), r.color.as_deref(), 34.0);
+                            ui.vertical(|ui| {
+                                ui.label(RichText::new(&r.title).strong());
+                                if !r.sub.is_empty() {
+                                    muted(ui, &r.sub);
+                                }
+                            });
+                        });
+                    })
+                    .response
+                    .interact(egui::Sense::click());
+                if resp.clicked() {
+                    nav = Some(Nav::To(View::Entry(EntryViewState::new(&r.id))));
+                }
+            }
+        });
+    nav
+}
+
+fn welcome(ui: &mut egui::Ui, env: &mut Env) -> Option<Nav> {
+    ui.add_space(40.0);
+    ui.vertical_centered(|ui| {
+        ui.label(RichText::new("🔐").size(48.0));
+        heading(ui, "Your vault is unlocked");
+        muted(ui, "Select an item on the left or create a new one.");
+        ui.add_space(12.0);
+        let v = env.session.vault();
+        muted(
+            ui,
+            &format!(
+                "{} passwords · {} tokens · {} templates · {} workspaces",
+                v.entries.len(),
+                v.otp.len(),
+                v.templates.len(),
+                v.workspaces.len()
+            ),
+        );
+        let _ = icons::ICONS.len();
+    });
+    None
+}
+
+fn about(ui: &mut egui::Ui) -> Option<Nav> {
+    heading(ui, "Paranoid Password Manager");
+    ui.label(format!(
+        "Desktop edition (Rust + egui) v{}",
+        env!("CARGO_PKG_VERSION")
+    ));
+    muted(
+        ui,
+        "Compatible with the Flutter app's vault format 4 (PBKDF2 + HKDF, triple AES-256-GCM).",
+    );
+    ui.hyperlink_to(
+        "Project on GitHub",
+        "https://github.com/fsoft72/paranoid_password_manager",
+    );
+    None
+}
+
+impl eframe::App for ParanoidApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.handle_tray(ctx);
+        self.track_activity(ctx);
+        match self.screen {
+            Screen::Main => self.main_ui(ctx),
+            Screen::Create | Screen::Unlock => {
+                let mode = if matches!(self.screen, Screen::Create) {
+                    Mode::Create
+                } else {
+                    Mode::Unlock
+                };
+                let mut aenv = AuthEnv {
+                    vault_dir: self.paths.vault_dir.clone(),
+                    device_id: self.settings.device_id.clone(),
+                    throttle: &mut self.throttle,
+                    started: self.started,
+                    repaint: self.repaint.clone(),
+                };
+                if let Some(v) = auth_screen(ctx, mode, &mut self.auth, &mut aenv) {
+                    if let Err(e) = self.settings.save(&self.paths.settings_path) {
+                        self.toasts.err(format!("Cannot save settings: {e}"));
+                    }
+                    self.on_unlocked(v);
+                    ctx.request_repaint();
+                }
+            }
+        }
+        draw_toasts(ctx, &mut self.toasts);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.lock();
+    }
+}
+
+#[allow(dead_code)]
+fn _keep(_: fn(&mut Env)) {
+    let _ = restart_sync;
+}

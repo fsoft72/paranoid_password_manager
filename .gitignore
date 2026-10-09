@@ -70,5 +70,7 @@ work/linux/AppImage/lib/libflutter_secure_storage_linux_plugin.so
 work/linux/AppImage/lib/liburl_launcher_linux_plugin.so
 work/linux/Paranoid-Password-Manager-x86_64.AppImage
 
+# Output of script/build-paranoid.sh
+/bin/
 .codegraph/
 .claude/

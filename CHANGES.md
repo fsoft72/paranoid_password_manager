@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-10-09 - System tray for desktop-rs
+
+New `tray.rs`: tray icon with Show / Hide, Lock now, Sync now, Quit. Closing the window hides it to the tray and locks the vault; left click on the icon toggles the window. Linux uses `ksni` (StatusNotifierItem, no native libs), Windows/macOS use `tray-icon` (not tested on those platforms). Without a tray host the app quits on close. `--no-tray` disables it.
+
+## 2026-10-09 - Taller text inputs everywhere in desktop-rs
+
+Added `widgets::input()` (single-line `TextEdit` with a larger inner margin) and replaced every direct `TextEdit::singleline` call with it, so all input fields share the same taller size.
+
+## 2026-10-09 - Clearer field labels on desktop-rs
+
+`field_label` now uses the lighter `theme::LABEL` color and 12pt size for better contrast.
+
+## 2026-10-09 - Taller password fields on desktop-rs login
+
+The master password (and repeat password) inputs in `ui/auth.rs` now use a larger vertical margin.
+
+## 2026-10-09 - Build script for desktop-rs
+
+Added `script/build-paranoid.sh`: builds the release version of `desktop-rs`
+(`paranoid-app`) and installs the binary into `bin/paranoid`. `/bin/` is git-ignored.
 ## 2026-10-09 - Fix: Linux build on current Flutter beta
 
 ### Fixed

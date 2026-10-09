@@ -1,0 +1,298 @@
+//! An unlocked vault session: shared vault handle, debounced saving and the sync worker.
+
+use paranoid_core::crypto::KeyMaterial;
+use paranoid_core::settings::*;
+use paranoid_core::store::Vault;
+use paranoid_core::sync::{sync_key_for, SyncBackend, SyncCommand, SyncRuntime, SyncState, Timing};
+use paranoid_core::Result;
+use paranoid_gdrive::GoogleDriveBackend;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+pub const SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
+
+/// Client id/secret compiled into the binary (CI secrets); the user can override them in Settings.
+pub const BUILTIN_GOOGLE_CLIENT_ID: &str = match option_env!("PARANOID_GOOGLE_CLIENT_ID") {
+    Some(v) => v,
+    None => "",
+};
+pub const BUILTIN_GOOGLE_CLIENT_SECRET: &str = match option_env!("PARANOID_GOOGLE_CLIENT_SECRET") {
+    Some(v) => v,
+    None => "",
+};
+
+pub struct Session {
+    vault: Arc<Mutex<Vault>>,
+    pub secrets: Arc<dyn SecretStore>,
+    sync: Option<SyncRuntime>,
+    dirty_since: Option<Instant>,
+}
+
+impl Session {
+    pub fn new(vault: Vault, secrets: Arc<dyn SecretStore>) -> Self {
+        Self {
+            vault: Arc::new(Mutex::new(vault)),
+            secrets,
+            sync: None,
+            dirty_since: None,
+        }
+    }
+
+    pub fn vault(&self) -> MutexGuard<'_, Vault> {
+        self.vault.lock().unwrap()
+    }
+
+    /// Schedules a save 500 ms after the last change (coalesces bursts of edits).
+    pub fn mark_dirty(&mut self) {
+        self.dirty_since = Some(Instant::now());
+    }
+
+    /// Call every frame; saves when the debounce elapsed. Returns true if a save happened.
+    pub fn flush_if_due(&mut self) -> Result<bool> {
+        match self.dirty_since {
+            Some(t) if t.elapsed() >= SAVE_DEBOUNCE => self.flush().map(|_| true),
+            _ => Ok(false),
+        }
+    }
+
+    /// Saves immediately and tells the sync worker that local data changed.
+    pub fn flush(&mut self) -> Result<()> {
+        if self.dirty_since.take().is_none() {
+            return Ok(());
+        }
+        self.vault().save()?;
+        if let Some(s) = &self.sync {
+            s.send(SyncCommand::LocalChange);
+        }
+        Ok(())
+    }
+
+    /// Time until a pending save is due (for repaint scheduling).
+    pub fn save_due_in(&self) -> Option<Duration> {
+        self.dirty_since
+            .map(|t| SAVE_DEBOUNCE.saturating_sub(t.elapsed()))
+    }
+
+    // ---- sync --------------------------------------------------------------
+
+    pub fn sync_state(&self) -> Option<SyncState> {
+        self.sync.as_ref().map(|s| s.state())
+    }
+
+    pub fn sync_active(&self) -> bool {
+        self.sync.is_some()
+    }
+
+    pub fn sync_send(&self, cmd: SyncCommand) {
+        if let Some(s) = &self.sync {
+            s.send(cmd);
+        }
+    }
+
+    /// Starts the background worker with an arbitrary backend (used by tests and by Drive).
+    pub fn start_sync_with(
+        &mut self,
+        backend: Box<dyn SyncBackend>,
+        key: KeyMaterial,
+        timing: Timing,
+        on_change: Arc<dyn Fn() + Send + Sync>,
+    ) {
+        self.stop_sync();
+        self.sync = Some(SyncRuntime::start(
+            self.vault.clone(),
+            backend,
+            key,
+            timing,
+            on_change,
+        ));
+    }
+
+    /// Builds the Drive backend from settings + secrets and starts syncing.
+    /// Does nothing when sync is disabled or Drive is not signed in.
+    pub fn start_sync(
+        &mut self,
+        settings: &Settings,
+        on_change: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<bool> {
+        if !settings.sync_enabled {
+            return Ok(false);
+        }
+        let backend = build_drive_backend(settings, self.secrets.clone());
+        if !paranoid_core::sync::SyncBackend::is_authenticated(&backend) {
+            return Ok(false);
+        }
+        let hash = self.secrets.get(SECRET_SYNC_PASSWORD)?;
+        let key = sync_key_for(&self.vault(), hash.as_deref())?;
+        self.start_sync_with(Box::new(backend), key, Timing::default(), on_change);
+        Ok(true)
+    }
+
+    pub fn stop_sync(&mut self) {
+        if let Some(s) = self.sync.take() {
+            s.stop();
+        }
+    }
+
+    /// Locks: flushes pending edits, stops sync and drops the vault (key material is zeroized on drop).
+    pub fn lock(mut self) -> Result<()> {
+        self.dirty_since = Some(Instant::now());
+        let r = self.flush();
+        self.stop_sync();
+        r
+    }
+}
+
+/// Effective Google OAuth client: user override from secrets, else the built-in one.
+pub fn google_client(secrets: &dyn SecretStore) -> (String, String) {
+    let id = secrets
+        .get(SECRET_GOOGLE_CLIENT_ID)
+        .ok()
+        .flatten()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| BUILTIN_GOOGLE_CLIENT_ID.to_string());
+    let secret = secrets
+        .get(SECRET_GOOGLE_CLIENT_SECRET)
+        .ok()
+        .flatten()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| BUILTIN_GOOGLE_CLIENT_SECRET.to_string());
+    (id, secret)
+}
+
+pub fn build_drive_backend(
+    settings: &Settings,
+    secrets: Arc<dyn SecretStore>,
+) -> GoogleDriveBackend {
+    let (id, secret) = google_client(secrets.as_ref());
+    GoogleDriveBackend::new(&id, &secret, &settings.sync_remote_path, secrets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use paranoid_core::crypto::{derive_sync_key, hash_sync_password};
+    use paranoid_core::model::VaultEntry;
+    use paranoid_core::sync::MemoryBackend;
+
+    fn session(dir: &std::path::Path) -> Session {
+        let v = Vault::create_with_iterations(dir, "pw", "dev", 1000).unwrap();
+        Session::new(v, Arc::new(MemorySecrets::default()))
+    }
+
+    #[test]
+    fn autosave_is_debounced_and_flush_persists() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut s = session(tmp.path());
+        s.vault().add_entry(VaultEntry::new("A", "website"));
+        s.mark_dirty();
+        assert!(
+            !s.flush_if_due().unwrap(),
+            "must not save before the debounce elapsed"
+        );
+        assert!(s.save_due_in().is_some());
+        std::thread::sleep(SAVE_DEBOUNCE + Duration::from_millis(50));
+        assert!(s.flush_if_due().unwrap());
+        assert!(s.save_due_in().is_none());
+        assert!(!s.flush_if_due().unwrap(), "nothing left to save");
+        let v = Vault::unlock(tmp.path(), "pw", "dev").unwrap();
+        assert_eq!(v.entries[0].title, "A");
+    }
+
+    #[test]
+    fn lock_saves_pending_edits_and_stops_sync() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut s = session(tmp.path());
+        let remote = MemoryBackend::new();
+        let key = derive_sync_key(&hash_sync_password("s")).unwrap();
+        s.start_sync_with(
+            Box::new(remote.clone()),
+            key,
+            Timing {
+                debounce: 30,
+                poll: 200,
+                max_retry: 500,
+                offline_retry: 100,
+                resync_delay: 10,
+            },
+            Arc::new(|| {}),
+        );
+        assert!(s.sync_active());
+        s.vault().add_entry(VaultEntry::new("pending", "website"));
+        s.mark_dirty();
+        s.lock().unwrap(); // flushes immediately
+        let v = Vault::unlock(tmp.path(), "pw", "dev").unwrap();
+        assert_eq!(v.entries[0].title, "pending");
+    }
+
+    #[test]
+    fn local_changes_reach_the_remote_through_the_worker() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut s = session(tmp.path());
+        let remote = MemoryBackend::new();
+        let key = derive_sync_key(&hash_sync_password("s")).unwrap();
+        s.start_sync_with(
+            Box::new(remote.clone()),
+            key.clone(),
+            Timing {
+                debounce: 30,
+                poll: 150,
+                max_retry: 500,
+                offline_retry: 100,
+                resync_delay: 10,
+            },
+            Arc::new(|| {}),
+        );
+        s.vault().add_entry(VaultEntry::new("synced", "website"));
+        s.mark_dirty();
+        s.flush().unwrap();
+        let end = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(p) = remote.remote.lock().unwrap().clone() {
+                if paranoid_core::crypto::dec3(&p.encrypted_vault, &key)
+                    .unwrap()
+                    .contains("synced")
+                {
+                    break;
+                }
+            }
+            assert!(Instant::now() < end, "entry never reached the remote");
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        s.stop_sync();
+        assert!(!s.sync_active());
+    }
+
+    #[test]
+    fn google_client_prefers_user_override() {
+        let secrets = MemorySecrets::default();
+        assert_eq!(
+            google_client(&secrets),
+            (
+                BUILTIN_GOOGLE_CLIENT_ID.to_string(),
+                BUILTIN_GOOGLE_CLIENT_SECRET.to_string()
+            )
+        );
+        secrets.set(SECRET_GOOGLE_CLIENT_ID, "my-id").unwrap();
+        secrets
+            .set(SECRET_GOOGLE_CLIENT_SECRET, "my-secret")
+            .unwrap();
+        assert_eq!(
+            google_client(&secrets),
+            ("my-id".to_string(), "my-secret".to_string())
+        );
+    }
+
+    #[test]
+    fn start_sync_is_a_noop_when_disabled_or_signed_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut s = session(tmp.path());
+        let mut st = Settings::default();
+        assert!(!s.start_sync(&st, Arc::new(|| {})).unwrap());
+        st.sync_enabled = true;
+        assert!(
+            !s.start_sync(&st, Arc::new(|| {})).unwrap(),
+            "no Drive credentials → not started"
+        );
+        assert!(!s.sync_active());
+    }
+}

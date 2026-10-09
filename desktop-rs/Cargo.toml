@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = ["crates/paranoid-core", "crates/paranoid-gdrive", "crates/paranoid-app"]
+
+[workspace.package]
+version = "2.0.1"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+aes-gcm = "0.10"
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+hmac = "0.12"
+sha1 = "0.10"
+sha2 = "0.10"
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+zeroize = { version = "1", features = ["derive"] }
+rand = "0.8"
+thiserror = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+indexmap = { version = "2", features = ["serde"] }
+tempfile = "3"
+url = "2"
+percent-encoding = "2"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+tiny_http = "0.12"
+
+# PBKDF2 at 210k iterations is slow in debug builds; optimise crypto deps for tests/dev.
+[profile.dev.package."*"]
+opt-level = 3
+[profile.dev.package.paranoid-core]
+opt-level = 1
+
+[profile.release]
+panic = "abort"
+strip = true
+lto = "thin"
