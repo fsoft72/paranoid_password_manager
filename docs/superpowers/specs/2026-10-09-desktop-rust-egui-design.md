@@ -40,7 +40,7 @@ Flutter resta in uso per Android/iOS. Le due app devono poter coesistere sullo s
 | 4 | Layout repo | Cartella `desktop-rs/` nello stesso repo, workspace Cargo |
 | 5 | Biometria / fast unlock | Fuori scope v1 |
 | 6 | Crypto | Crate RustCrypto (`aes-gcm`, `pbkdf2`, `hkdf`, `sha2`, `hmac`) |
-| 7 | Segreti locali (token OAuth, sync password) | Keyring di sistema via crate `keyring` (da confermare, vedi §14) |
+| 7 | Segreti locali (token OAuth, sync password) | Keyring di sistema via crate `keyring`, fallback `secrets.enc` (vedi §14) |
 
 ## 5. Formato dati (contratto di compatibilità)
 
@@ -279,12 +279,15 @@ Version in un unico punto (`Cargo.toml` workspace) e allineata a `pubspec.yaml` 
 7. **Sync** — backend Drive, OAuth loopback, engine, scheduler, banner stato.
 8. **Packaging, CI, documentazione, release.**
 
-## 14. Domande aperte / rischi
+## 14. Decisioni prese sulle domande aperte e rischi residui
 
-1. **Archiviazione segreti locali** (token OAuth Drive, sync password hash, deviceId): proposta `keyring` (libsecret / Keychain / Credential Manager). Su Linux senza Secret Service serve un fallback (file cifrato con chiave derivata dalla master password?). *Da confermare.*
-2. **macOS sandbox:** l'app Flutter usa il container sandboxato. Per aprire lo stesso vault l'app Rust deve puntare a quel container o l'utente deve esportare/importare. *Da confermare il comportamento voluto.*
-3. **`_migrateKdf` non ri-cifra `templates.enc`:** verificare con una fixture se è un bug reale in Flutter (dopo la migrazione i template risulterebbero illeggibili). Se sì, correggerlo anche lato Dart.
-4. **`templates.json`/`tombstones.json` in chiaro su Drive:** mantenerli per compat o coordinare un cambio di formato di sync su entrambi i client?
-5. **Credenziali Google OAuth:** embedded nel binario o fornite dall'utente?
-6. **Icone:** serve l'elenco completo dei nomi usati in `lib/icons.dart` e il font; verificare la licenza di redistribuzione del font.
-7. **Convivenza Flutter desktop / Rust:** mantenere le cartelle `linux/ macos/ windows/` di Flutter finché la parità non è raggiunta?
+1. **Segreti locali:** keyring di sistema (`keyring`: libsecret / Keychain / Credential Manager). **Fallback** se non disponibile (es. Linux senza Secret Service): file `secrets.enc` cifrato con `enc3` usando la chiave derivata dalla master password; disponibile solo a vault sbloccato.
+2. **macOS:** l'app Rust legge e scrive il vault nel **container sandboxato** di Flutter (`~/Library/Containers/<bundle-id>/Data/Documents/Paranoid`), con override `--data-dir`.
+3. **Credenziali Google OAuth:** stesso comportamento di Flutter. Default incorporato a build-time (`option_env!("GOOGLE_CLIENT_ID")`/`GOOGLE_CLIENT_SECRET`, da secrets CI, mai nel repo) con override dell'utente nelle impostazioni Sync, salvato nel keyring e prioritario sul default.
+4. **Sync in chiaro:** `templates.json` e `tombstones.json` remoti restano **in chiaro** per compatibilità con Flutter. Rischio noto, da risolvere con un cambio di formato coordinato su entrambi i client.
+
+### Rischi residui
+
+- **`_migrateKdf` non ri-cifra `templates.enc`:** verificare con una fixture se è un bug reale in Flutter; se sì correggerlo anche lato Dart.
+- **Icone:** serve l'elenco dei nomi in `lib/icons.dart` e il font; verificare la licenza di redistribuzione.
+- **Convivenza:** mantenere le cartelle `linux/ macos/ windows/` di Flutter finché la parità non è raggiunta.
