@@ -2,6 +2,7 @@ use crate::clipboard::ClipboardManager;
 use crate::keyring_store::KeyringStore;
 use crate::paths::AppPaths;
 use crate::session::Session;
+use crate::tray::{Tray, TrayAction};
 use crate::ui::auth::{auth_screen, AuthEnv, AuthState, Mode};
 use crate::ui::entry::{edit_entry, show_entry, EntryForm, EntryViewState};
 use crate::ui::manage::{edit_template, templates, workspaces};
@@ -27,6 +28,8 @@ pub struct Options {
     pub config_dir: Option<std::path::PathBuf>,
     /// Do not use the OS keyring (secrets go to the encrypted file only).
     pub no_keyring: bool,
+    /// Do not create the tray icon (closing the window quits the app).
+    pub no_tray: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,6 +67,8 @@ pub struct ParanoidApp {
     started: Instant,
     last_activity: Instant,
     was_focused: bool,
+    tray: Option<Tray>,
+    quitting: bool,
     repaint: Arc<dyn Fn() + Send + Sync>,
 }
 
@@ -83,6 +88,7 @@ impl ParanoidApp {
         } else {
             Screen::Create
         };
+        let tray = if opts.no_tray { None } else { Tray::start(ctx) };
         Self {
             opts,
             paths,
@@ -104,6 +110,8 @@ impl ParanoidApp {
             started: Instant::now(),
             last_activity: Instant::now(),
             was_focused: true,
+            tray,
+            quitting: false,
             repaint,
         }
     }
@@ -150,6 +158,40 @@ impl ParanoidApp {
         self.main.confirm = None;
         self.main.search.clear();
         self.screen = Screen::Unlock;
+    }
+
+    /// Hides the window in the tray and locks the vault.
+    fn hide_to_tray(&mut self, ctx: &egui::Context) {
+        let Some(tray) = &self.tray else { return };
+        tray.set_hidden(true);
+        self.lock();
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+    }
+
+    /// Handles the window close button and the tray menu requests.
+    fn handle_tray(&mut self, ctx: &egui::Context) {
+        if self.tray.is_none() {
+            return;
+        }
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.hide_to_tray(ctx);
+        }
+        while let Some(action) = self.tray.as_ref().and_then(|t| t.poll()) {
+            match action {
+                TrayAction::Hide => self.hide_to_tray(ctx),
+                TrayAction::Lock => self.lock(),
+                TrayAction::Sync => {
+                    if let Some(s) = &self.session {
+                        s.sync_send(SyncCommand::ForceSync);
+                    }
+                }
+                TrayAction::Quit => {
+                    self.quitting = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+        }
     }
 
     fn track_activity(&mut self, ctx: &egui::Context) {
@@ -648,6 +690,7 @@ fn about(ui: &mut egui::Ui) -> Option<Nav> {
 
 impl eframe::App for ParanoidApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.handle_tray(ctx);
         self.track_activity(ctx);
         match self.screen {
             Screen::Main => self.main_ui(ctx),

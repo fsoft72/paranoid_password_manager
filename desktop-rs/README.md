@@ -16,6 +16,13 @@ apps can share one vault folder and one Google Drive remote.
 - Auto-lock on inactivity, clipboard auto-clear, login throttling, password generator/strength meter
 - Secrets (OAuth tokens, sync password) in the OS keyring, with an encrypted-file fallback
 
+## System tray
+
+The app keeps running in the tray when the window is closed: closing the window hides it **and locks
+the vault**. Tray menu: Show / Hide (also left click), Lock now, Sync now, Quit. On Linux it uses the
+StatusNotifierItem protocol (GNOME needs the AppIndicator extension); without a tray host closing the
+window quits the app.
+
 ## Build & run
 
 ```bash
@@ -33,6 +40,7 @@ Options:
 |---|---|
 | `--data-dir DIR` | folder that contains the `Paranoid/` vault folder (default: your Documents folder; on macOS the Flutter sandbox container if present) |
 | `--config-dir DIR` | where `settings.json` lives |
+| `--no-tray` | no tray icon: closing the window quits the app |
 | `--no-keyring` | never touch the OS keyring (secrets only in `Paranoid/secrets.enc`) |
 
 Google Drive: build with `PARANOID_GOOGLE_CLIENT_ID` / `PARANOID_GOOGLE_CLIENT_SECRET` set to embed
