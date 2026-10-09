@@ -21,6 +21,8 @@ zeroize = { version = "1", features = ["derive"] }
 rand = "0.8"
 thiserror = "1"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+indexmap = { version = "2", features = ["serde"] }
+tempfile = "3"
 
 # PBKDF2 at 210k iterations is slow in debug builds; optimise crypto deps for tests/dev.
 [profile.dev.package."*"]

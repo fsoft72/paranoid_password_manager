@@ -18,3 +18,7 @@ zeroize.workspace = true
 rand.workspace = true
 thiserror.workspace = true
 zip.workspace = true
+indexmap.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
