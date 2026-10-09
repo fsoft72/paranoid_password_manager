@@ -26,6 +26,8 @@ pub enum Error {
     Invalid(String),
     #[error("not found: {0}")]
     NotFound(String),
+    #[error("network error: {0}")]
+    Network(String),
     #[error("sync error: {0}")]
     Sync(String),
 }
