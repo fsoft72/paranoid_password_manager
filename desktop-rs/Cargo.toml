@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/paranoid-core", "crates/paranoid-gdrive"]
+members = ["crates/paranoid-core", "crates/paranoid-gdrive", "crates/paranoid-app"]
 
 [workspace.package]
 version = "2.0.1"

@@ -27,8 +27,25 @@ pub enum SchedAction {
     AutoPush,
 }
 
+/// Tunable intervals (milliseconds); the defaults mirror the Flutter app.
+#[derive(Debug, Clone, Copy)]
+pub struct Timing {
+    pub debounce: u64,
+    pub poll: u64,
+    pub max_retry: u64,
+    pub offline_retry: u64,
+    pub resync_delay: u64,
+}
+
+impl Default for Timing {
+    fn default() -> Self {
+        Self { debounce: DEBOUNCE_MS, poll: POLL_MS, max_retry: MAX_RETRY_MS, offline_retry: OFFLINE_RETRY_MS, resync_delay: RESYNC_DELAY_MS }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Scheduler {
+    timing: Timing,
     stopped: bool,
     running: bool,
     pending_resync: bool,
@@ -43,6 +60,10 @@ impl Scheduler {
         Self { stopped: true, ..Default::default() }
     }
 
+    pub fn with_timing(timing: Timing) -> Self {
+        Self { stopped: true, timing, ..Default::default() }
+    }
+
     pub fn is_stopped(&self) -> bool {
         self.stopped
     }
@@ -52,23 +73,23 @@ impl Scheduler {
 
     /// Starts after unlock: immediate check + periodic polling.
     pub fn start(&mut self, now: u64) {
-        *self = Self { stopped: false, resync_at: Some(now), poll_at: Some(now + POLL_MS), ..Default::default() };
+        *self = Self { stopped: false, timing: self.timing, resync_at: Some(now), poll_at: Some(now + self.timing.poll), ..Default::default() };
     }
 
     pub fn stop(&mut self) {
-        *self = Self::new();
+        *self = Self::with_timing(self.timing);
     }
 
     pub fn notify_local_change(&mut self, now: u64) {
         if !self.stopped {
-            self.debounce_at = Some(now + DEBOUNCE_MS);
+            self.debounce_at = Some(now + self.timing.debounce);
         }
     }
 
     pub fn on_app_resumed(&mut self, now: u64) {
         if !self.stopped {
             self.resync_at = Some(now);
-            self.poll_at = Some(now + POLL_MS);
+            self.poll_at = Some(now + self.timing.poll);
         }
     }
 
@@ -93,7 +114,7 @@ impl Scheduler {
                 self.debounce_at = None;
                 self.resync_at = None;
                 if due(self.poll_at) {
-                    self.poll_at = Some(now + POLL_MS);
+                    self.poll_at = Some(now + self.timing.poll);
                 }
             }
             return None;
@@ -106,7 +127,7 @@ impl Scheduler {
         if due(self.resync_at) || due(self.poll_at) {
             self.resync_at = None;
             if due(self.poll_at) {
-                self.poll_at = Some(now + POLL_MS);
+                self.poll_at = Some(now + self.timing.poll);
             }
             self.running = true;
             return Some(SchedAction::CheckAndSync);
@@ -124,9 +145,9 @@ impl Scheduler {
         self.running = false;
         self.failures += 1;
         if offline {
-            self.poll_at = Some(now + OFFLINE_RETRY_MS);
+            self.poll_at = Some(now + self.timing.offline_retry);
         } else if self.failures >= 3 {
-            let backoff = (POLL_MS * self.failures as u64).clamp(POLL_MS, MAX_RETRY_MS);
+            let backoff = (self.timing.poll * self.failures as u64).clamp(self.timing.poll, self.timing.max_retry);
             self.poll_at = Some(now + backoff);
         }
         self.after_run(now);
@@ -135,7 +156,7 @@ impl Scheduler {
     fn after_run(&mut self, now: u64) {
         if self.pending_resync && !self.stopped {
             self.pending_resync = false;
-            self.resync_at = Some(now + RESYNC_DELAY_MS);
+            self.resync_at = Some(now + self.timing.resync_delay);
         }
     }
 

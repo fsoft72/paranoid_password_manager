@@ -23,7 +23,7 @@ fn two_devices_converge_with_a_shared_sync_password() {
     let (_ta, mut a) = vault("pw-a", "A");
     let (_tb, mut b) = vault("pw-b", "B"); // different master password, same sync password
 
-    assert_eq!(check_for_updates(&mut remote.clone(), &a).unwrap(), SyncCheckResult::FirstSync);
+    assert_eq!(check_for_updates(&mut remote.clone(), &a.manifest).unwrap(), SyncCheckResult::FirstSync);
     a.add_entry(VaultEntry::new("from A", "website"));
     a.add_otp(OtpEntry::new("otp-a", "JBSWY3DPEHPK3PXP"));
     let ws = a.create_workspace("Work").unwrap();
@@ -31,12 +31,12 @@ fn two_devices_converge_with_a_shared_sync_password() {
     let out = perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
     assert!(out.first_sync);
 
-    assert_eq!(check_for_updates(&mut remote.clone(), &b).unwrap(), SyncCheckResult::RemoteNewer);
+    assert_eq!(check_for_updates(&mut remote.clone(), &b.manifest).unwrap(), SyncCheckResult::RemoteNewer);
     perform_sync(&mut remote.clone(), &mut b, &k).unwrap();
     assert_eq!(b.entries.len(), 1);
     assert_eq!(b.otp[0].service_name, "otp-a");
     assert_eq!(b.workspaces[0].id, ws);
-    assert_eq!(check_for_updates(&mut remote.clone(), &b).unwrap(), SyncCheckResult::UpToDate);
+    assert_eq!(check_for_updates(&mut remote.clone(), &b.manifest).unwrap(), SyncCheckResult::UpToDate);
 
     // B edits, A picks it up
     let id = b.entries[0].id.clone();
@@ -46,7 +46,7 @@ fn two_devices_converge_with_a_shared_sync_password() {
     b.add_entry(e);
     b.save().unwrap();
     perform_sync(&mut remote.clone(), &mut b, &k).unwrap();
-    assert_eq!(check_for_updates(&mut remote.clone(), &a).unwrap(), SyncCheckResult::RemoteNewer);
+    assert_eq!(check_for_updates(&mut remote.clone(), &a.manifest).unwrap(), SyncCheckResult::RemoteNewer);
     perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
     assert_eq!(a.entry(&id).unwrap().title, "edited on B");
 }
@@ -121,7 +121,7 @@ fn network_errors_surface() {
     let remote = MemoryBackend::new();
     *remote.fail.lock().unwrap() = true;
     let (_t, mut a) = vault("a", "A");
-    assert!(check_for_updates(&mut remote.clone(), &a).is_err());
+    assert!(check_for_updates(&mut remote.clone(), &a.manifest).is_err());
     assert!(perform_sync(&mut remote.clone(), &mut a, &key(&hash_sync_password("s"))).is_err());
 }
 

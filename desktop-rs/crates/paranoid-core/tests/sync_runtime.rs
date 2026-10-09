@@ -1,0 +1,99 @@
+use paranoid_core::crypto::*;
+use paranoid_core::model::*;
+use paranoid_core::store::Vault;
+use paranoid_core::sync::*;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+fn fast() -> Timing {
+    Timing { debounce: 50, poll: 300, max_retry: 1_000, offline_retry: 200, resync_delay: 20 }
+}
+
+fn wait_for(what: &str, mut f: impl FnMut() -> bool) {
+    let end = Instant::now() + Duration::from_secs(15);
+    while Instant::now() < end {
+        if f() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    panic!("timed out waiting for: {what}");
+}
+
+#[test]
+fn background_workers_converge_and_report_status() {
+    let remote = MemoryBackend::new();
+    let key = derive_sync_key(&hash_sync_password("s")).unwrap();
+    let (ta, tb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let a = Arc::new(Mutex::new(Vault::create_with_iterations(ta.path(), "a", "A", 1000).unwrap()));
+    let b = Arc::new(Mutex::new(Vault::create_with_iterations(tb.path(), "b", "B", 1000).unwrap()));
+    let repaints = Arc::new(Mutex::new(0u32));
+    let r = repaints.clone();
+    let cb: Arc<dyn Fn() + Send + Sync> = Arc::new(move || *r.lock().unwrap() += 1);
+
+    let ra = SyncRuntime::start(a.clone(), Box::new(remote.clone()), key.clone(), fast(), cb.clone());
+    let rb = SyncRuntime::start(b.clone(), Box::new(remote.clone()), key.clone(), fast(), cb);
+
+    // A creates data and notifies; B picks it up through polling.
+    {
+        let mut v = a.lock().unwrap();
+        v.add_entry(VaultEntry::new("hello from A", "website"));
+        v.save().unwrap();
+    }
+    ra.send(SyncCommand::LocalChange);
+    wait_for("B receives entry", || b.lock().unwrap().entries.iter().any(|e| e.title == "hello from A"));
+    assert!(rb.state().revision >= 1);
+    assert!(*repaints.lock().unwrap() > 0);
+
+    // B deletes it; A converges.
+    {
+        let mut v = b.lock().unwrap();
+        let id = v.entries[0].id.clone();
+        v.delete_entry(&id);
+        v.save().unwrap();
+    }
+    rb.send(SyncCommand::LocalChange);
+    wait_for("A sees deletion", || a.lock().unwrap().entries.is_empty());
+
+    ra.stop();
+    rb.stop();
+}
+
+#[test]
+fn offline_then_recovers_and_force_sync_works() {
+    let remote = MemoryBackend::new();
+    *remote.fail.lock().unwrap() = true;
+    let key = derive_sync_key(&hash_sync_password("s")).unwrap();
+    let t = tempfile::tempdir().unwrap();
+    let v = Arc::new(Mutex::new(Vault::create_with_iterations(t.path(), "a", "A", 1000).unwrap()));
+    let rt = SyncRuntime::start(v.clone(), Box::new(remote.clone()), key, fast(), Arc::new(|| {}));
+
+    wait_for("offline status", || rt.state().status == SyncStatus::Offline);
+    assert_eq!(rt.state().message, "No network connection");
+
+    *remote.fail.lock().unwrap() = false;
+    rt.send(SyncCommand::ForceSync);
+    wait_for("recovered", || rt.state().revision >= 1);
+    assert!(remote.remote.lock().unwrap().is_some()); // first sync pushed local data
+    wait_for("auto-clear to idle", || rt.state().status == SyncStatus::Idle);
+    rt.stop();
+}
+
+#[test]
+fn wrong_sync_password_shows_error_without_losing_local_data() {
+    let remote = MemoryBackend::new();
+    let good = derive_sync_key(&hash_sync_password("good")).unwrap();
+    let bad = derive_sync_key(&hash_sync_password("bad")).unwrap();
+    let (ta, tb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut a = Vault::create_with_iterations(ta.path(), "a", "A", 1000).unwrap();
+    a.add_entry(VaultEntry::new("A data", "website"));
+    perform_sync(&mut remote.clone(), &mut a, &good).unwrap();
+
+    let b = Arc::new(Mutex::new(Vault::create_with_iterations(tb.path(), "b", "B", 1000).unwrap()));
+    b.lock().unwrap().add_entry(VaultEntry::new("B data", "website"));
+    let rt = SyncRuntime::start(b.clone(), Box::new(remote), bad, fast(), Arc::new(|| {}));
+    wait_for("error status", || rt.state().status == SyncStatus::Error);
+    assert!(rt.state().message.contains("wrong sync password"));
+    assert_eq!(b.lock().unwrap().entries.len(), 1);
+    rt.stop();
+}

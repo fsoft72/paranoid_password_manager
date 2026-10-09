@@ -29,11 +29,10 @@ pub fn sync_key_for(vault: &Vault, sync_hash: Option<&str>) -> Result<KeyMateria
     }
 }
 
-pub fn check_for_updates(backend: &mut dyn SyncBackend, vault: &Vault) -> Result<SyncCheckResult> {
+pub fn check_for_updates(backend: &mut dyn SyncBackend, local: &SyncManifest) -> Result<SyncCheckResult> {
     let Some(remote) = backend.fetch_remote_manifest()? else {
         return Ok(SyncCheckResult::FirstSync);
     };
-    let local = &vault.manifest;
     Ok(if local.is_older_than(&remote) {
         SyncCheckResult::RemoteNewer
     } else if remote.is_older_than(local) {
@@ -52,10 +51,21 @@ fn parse<T: serde::de::DeserializeOwned>(json: &str, key: &str) -> Result<Vec<T>
 }
 
 /// Download → merge → save locally → upload. Returns what changed.
+///
+/// Convenience wrapper over the three phases below; the background worker calls
+/// the phases separately so the vault lock is not held during network I/O.
 pub fn perform_sync(backend: &mut dyn SyncBackend, vault: &mut Vault, sync_key: &KeyMaterial) -> Result<SyncOutcome> {
-    let Some(remote) = backend.fetch_remote_data()? else {
-        push(backend, vault, sync_key)?;
-        return Ok(SyncOutcome { first_sync: true, ..Default::default() });
+    let remote = backend.fetch_remote_data()?;
+    let (outcome, payload) = merge_remote(vault, remote, sync_key)?;
+    backend.upload_data(&payload)?;
+    Ok(outcome)
+}
+
+/// Phase 2 (no network): merges `remote` into `vault`, saves it and builds the
+/// payload to upload. With no remote data the local data is simply pushed.
+pub fn merge_remote(vault: &mut Vault, remote: Option<SyncPayload>, sync_key: &KeyMaterial) -> Result<(SyncOutcome, SyncPayload)> {
+    let Some(remote) = remote else {
+        return Ok((SyncOutcome { first_sync: true, ..Default::default() }, build_payload(vault, sync_key)?));
     };
 
     let decrypt_err = |_| Error::Sync("cannot decrypt remote data: wrong sync password?".into());
@@ -104,14 +114,15 @@ pub fn perform_sync(backend: &mut dyn SyncBackend, vault: &mut Vault, sync_key: 
     }
 
     vault.save()?;
-    push(backend, vault, sync_key)?;
-    Ok(SyncOutcome { first_sync: false, deleted_workspaces: deleted })
+    let payload = build_payload(vault, sync_key)?;
+    Ok((SyncOutcome { first_sync: false, deleted_workspaces: deleted }, payload))
 }
 
-fn push(backend: &mut dyn SyncBackend, vault: &Vault, sync_key: &KeyMaterial) -> Result<()> {
+/// Builds the upload payload from the current vault state.
+pub fn build_payload(vault: &Vault, sync_key: &KeyMaterial) -> Result<SyncPayload> {
     let files = vault.plain_files()?;
     let get = |name: &str| files.iter().find(|(n, _)| *n == name).map(|(_, j)| j.clone()).unwrap();
-    let payload = SyncPayload {
+    Ok(SyncPayload {
         encrypted_vault: enc3(&get("vault.enc"), sync_key),
         // Kept in plaintext for compatibility with the Flutter client.
         templates_json: get("templates.enc"),
@@ -119,6 +130,5 @@ fn push(backend: &mut dyn SyncBackend, vault: &Vault, sync_key: &KeyMaterial) ->
         manifest: vault.manifest.clone(),
         encrypted_otp: (!vault.otp.is_empty()).then(|| enc3(&get("otp.enc"), sync_key)),
         encrypted_workspaces: (!vault.workspaces.is_empty()).then(|| enc3(&get("workspaces.enc"), sync_key)),
-    };
-    backend.upload_data(&payload)
+    })
 }

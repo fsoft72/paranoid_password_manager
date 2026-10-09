@@ -1,0 +1,190 @@
+//! Background sync worker. Network I/O happens without holding the vault lock;
+//! the lock is taken only for the (CPU-bound) merge + save phase.
+
+use super::{check_for_updates, merge_remote, SchedAction, Scheduler, SyncBackend, SyncCheckResult, SyncOutcome, SyncStatus, Timing};
+use crate::crypto::KeyMaterial;
+use crate::store::Vault;
+use crate::Error;
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SyncCommand {
+    /// Local data changed (debounced auto-push).
+    LocalChange,
+    /// "Sync now" from the UI.
+    ForceSync,
+    /// Window regained focus.
+    Resumed,
+    Stop,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SyncState {
+    pub status: SyncStatus,
+    pub message: String,
+    pub last_outcome: Option<SyncOutcome>,
+    /// Incremented every time a sync finished successfully (UI can refresh on change).
+    pub revision: u64,
+}
+
+pub struct SyncRuntime {
+    tx: Sender<SyncCommand>,
+    state: Arc<Mutex<SyncState>>,
+    join: Option<JoinHandle<()>>,
+}
+
+impl SyncRuntime {
+    pub fn start(
+        vault: Arc<Mutex<Vault>>,
+        backend: Box<dyn SyncBackend>,
+        sync_key: KeyMaterial,
+        timing: Timing,
+        on_change: Arc<dyn Fn() + Send + Sync>,
+    ) -> Self {
+        let (tx, rx) = channel();
+        let state = Arc::new(Mutex::new(SyncState::default()));
+        let st = state.clone();
+        let join = std::thread::Builder::new()
+            .name("paranoid-sync".into())
+            .spawn(move || Worker { vault, backend, key: sync_key, state: st, on_change, sched: Scheduler::with_timing(timing), t0: Instant::now(), clear_at: None }.run(rx))
+            .expect("spawn sync worker");
+        Self { tx, state, join: Some(join) }
+    }
+
+    pub fn send(&self, cmd: SyncCommand) {
+        let _ = self.tx.send(cmd);
+    }
+
+    pub fn state(&self) -> SyncState {
+        self.state.lock().unwrap().clone()
+    }
+
+    /// Stops the worker and waits for it to finish the current operation.
+    pub fn stop(mut self) {
+        let _ = self.tx.send(SyncCommand::Stop);
+        if let Some(j) = self.join.take() {
+            let _ = j.join();
+        }
+    }
+}
+
+impl Drop for SyncRuntime {
+    fn drop(&mut self) {
+        let _ = self.tx.send(SyncCommand::Stop);
+    }
+}
+
+struct Worker {
+    vault: Arc<Mutex<Vault>>,
+    backend: Box<dyn SyncBackend>,
+    key: KeyMaterial,
+    state: Arc<Mutex<SyncState>>,
+    on_change: Arc<dyn Fn() + Send + Sync>,
+    sched: Scheduler,
+    t0: Instant,
+    clear_at: Option<u64>,
+}
+
+impl Worker {
+    fn now(&self) -> u64 {
+        self.t0.elapsed().as_millis() as u64
+    }
+
+    fn set(&self, status: SyncStatus, msg: &str) {
+        let mut s = self.state.lock().unwrap();
+        s.status = status;
+        s.message = msg.to_string();
+        drop(s);
+        (self.on_change)();
+    }
+
+    fn run(mut self, rx: std::sync::mpsc::Receiver<SyncCommand>) {
+        let now = self.now();
+        self.sched.start(now);
+        loop {
+            let now = self.now();
+            let wait = self.sched.next_due().map(|d| d.saturating_sub(now)).unwrap_or(200).clamp(5, 200);
+            match rx.recv_timeout(Duration::from_millis(wait)) {
+                Ok(SyncCommand::Stop) | Err(RecvTimeoutError::Disconnected) => break,
+                Ok(SyncCommand::LocalChange) => {
+                    let n = self.now();
+                    self.sched.notify_local_change(n);
+                    self.set(SyncStatus::PendingPush, "");
+                }
+                Ok(SyncCommand::ForceSync) => {
+                    let n = self.now();
+                    self.sched.force_sync(n);
+                }
+                Ok(SyncCommand::Resumed) => {
+                    let n = self.now();
+                    self.sched.on_app_resumed(n);
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            loop {
+                let n = self.now();
+                let Some(action) = self.sched.poll(n) else { break };
+                self.execute(action);
+            }
+            if self.clear_at.is_some_and(|t| self.now() >= t) {
+                self.clear_at = None;
+                let cur = self.state.lock().unwrap().status;
+                if matches!(cur, SyncStatus::Synced | SyncStatus::Error) {
+                    self.set(SyncStatus::Idle, "");
+                }
+            }
+        }
+    }
+
+    fn execute(&mut self, action: SchedAction) {
+        let result = self.run_action(action);
+        let n = self.now();
+        match result {
+            Ok(Some(outcome)) => {
+                self.sched.finish_ok(n);
+                {
+                    let mut s = self.state.lock().unwrap();
+                    s.last_outcome = Some(outcome);
+                    s.revision += 1;
+                }
+                self.set(SyncStatus::Synced, "");
+                self.clear_at = Some(n + 3_000);
+            }
+            Ok(None) => {
+                self.sched.finish_ok(n);
+                self.set(SyncStatus::Idle, "");
+            }
+            Err(Error::Network(_)) => {
+                self.sched.finish_err(n, true);
+                self.set(SyncStatus::Offline, "No network connection");
+            }
+            Err(e) => {
+                self.sched.finish_err(n, false);
+                self.set(SyncStatus::Error, &e.to_string());
+                self.clear_at = Some(n + 8_000);
+            }
+        }
+    }
+
+    /// `Ok(None)` = nothing to do (already up to date).
+    fn run_action(&mut self, action: SchedAction) -> crate::Result<Option<SyncOutcome>> {
+        if action == SchedAction::CheckAndSync {
+            self.set(SyncStatus::Checking, "");
+            let local = self.vault.lock().unwrap().manifest.clone();
+            if check_for_updates(self.backend.as_mut(), &local)? == SyncCheckResult::UpToDate {
+                return Ok(None);
+            }
+        }
+        self.set(SyncStatus::Syncing, "");
+        let remote = self.backend.fetch_remote_data()?; // network, no lock held
+        let (outcome, payload) = {
+            let mut v = self.vault.lock().unwrap();
+            merge_remote(&mut v, remote, &self.key)?
+        };
+        self.backend.upload_data(&payload)?; // network, no lock held
+        Ok(Some(outcome))
+    }
+}

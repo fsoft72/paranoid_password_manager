@@ -5,10 +5,12 @@ mod backend;
 mod engine;
 mod memory;
 mod merge;
+mod runtime;
 mod schedule;
 
 pub use backend::{SyncBackend, SyncPayload};
-pub use engine::{check_for_updates, perform_sync, sync_key_for, SyncCheckResult, SyncOutcome};
+pub use engine::{build_payload, check_for_updates, merge_remote, perform_sync, sync_key_for, SyncCheckResult, SyncOutcome};
 pub use memory::MemoryBackend;
 pub use merge::{merge_by_timestamp, merge_tombstones};
-pub use schedule::{SchedAction, Scheduler, SyncStatus};
+pub use runtime::{SyncCommand, SyncRuntime, SyncState};
+pub use schedule::{SchedAction, Scheduler, SyncStatus, Timing};

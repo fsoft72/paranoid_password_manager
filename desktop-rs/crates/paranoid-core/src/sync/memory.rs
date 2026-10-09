@@ -16,7 +16,7 @@ impl MemoryBackend {
     }
     fn check(&self) -> Result<()> {
         if *self.fail.lock().unwrap() {
-            return Err(crate::Error::Sync("network down".into()));
+            return Err(crate::Error::Network("network down".into()));
         }
         Ok(())
     }

@@ -160,9 +160,9 @@ fn oauth_pkce_sign_in_persists_credentials_and_syncs_roundtrip() {
     v.add_otp(OtpEntry::new("o", "JBSWY3DPEHPK3PXP"));
     v.create_workspace("W").unwrap();
     let k = derive_sync_key(&hash_sync_password("sync")).unwrap();
-    assert_eq!(check_for_updates(&mut b, &v).unwrap(), SyncCheckResult::FirstSync);
+    assert_eq!(check_for_updates(&mut b, &v.manifest).unwrap(), SyncCheckResult::FirstSync);
     perform_sync(&mut b, &mut v, &k).unwrap();
-    assert_eq!(check_for_updates(&mut b, &v).unwrap(), SyncCheckResult::UpToDate);
+    assert_eq!(check_for_updates(&mut b, &v.manifest).unwrap(), SyncCheckResult::UpToDate);
 
     let names: Vec<String> = state.lock().unwrap().files.iter().filter(|f| !f.4).map(|f| f.1.clone()).collect();
     for n in ["vault.enc", "templates.json", "tombstones.json", "otp.enc", "workspaces.enc", "sync_manifest.json"] {
