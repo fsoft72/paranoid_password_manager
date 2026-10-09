@@ -1,7 +1,7 @@
 # Desktop Port to Rust + egui — Design Spec
 
 **Date:** 2026-10-09
-**Status:** Draft (da approvare prima del piano di implementazione)
+**Status:** Implemented in `desktop-rs/` (see `desktop-rs/README.md`); decisions of §14 applied
 **Project:** Paranoid Password Manager
 **Source app:** Flutter 2.0.1 (`lib/`, ~12k LOC Dart)
 
