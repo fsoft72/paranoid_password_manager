@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-10-09 - Build script for desktop-rs
+
+Added `script/build-paranoid.sh`: builds the release version of `desktop-rs`
+(`paranoid-app`) and installs the binary into `bin/paranoid`. `/bin/` is git-ignored.
+
 ## 2026-04-27 — Fast unlock: gate cached-key unwrap behind biometric prompt
 
 Fast unlock was bypassing biometric login entirely: when the user had
