@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-09 - Taller password fields on desktop-rs login
+
+The master password (and repeat password) inputs in `ui/auth.rs` now use a larger vertical margin.
+
 ## 2026-10-09 - Build script for desktop-rs
 
 Added `script/build-paranoid.sh`: builds the release version of `desktop-rs`

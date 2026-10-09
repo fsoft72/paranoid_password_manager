@@ -137,7 +137,7 @@ fn form(ui: &mut Ui, mode: Mode, st: &mut AuthState, env: &mut AuthEnv) {
 
     ui.add_enabled_ui(!busy, |ui| {
         field_label(ui, "Master password");
-        let r1 = ui.add(egui::TextEdit::singleline(&mut st.pw).password(!st.show).desired_width(f32::INFINITY).hint_text("Master password"));
+        let r1 = ui.add(egui::TextEdit::singleline(&mut st.pw).password(!st.show).desired_width(f32::INFINITY).margin(egui::vec2(8.0, 10.0)).hint_text("Master password"));
         if !st.focused_once {
             r1.request_focus();
             st.focused_once = true;
@@ -145,7 +145,7 @@ fn form(ui: &mut Ui, mode: Mode, st: &mut AuthState, env: &mut AuthEnv) {
         let enter1 = r1.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if mode == Mode::Create {
             ui.add_space(4.0);
-            let r2 = ui.add(egui::TextEdit::singleline(&mut st.pw2).password(!st.show).hint_text("Repeat password").desired_width(f32::INFINITY));
+            let r2 = ui.add(egui::TextEdit::singleline(&mut st.pw2).password(!st.show).hint_text("Repeat password").desired_width(f32::INFINITY).margin(egui::vec2(8.0, 10.0)));
             if enter1 {
                 r2.request_focus();
             }
