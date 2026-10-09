@@ -168,7 +168,24 @@ void verify(String dir, String pwd) {
   stdout.writeln(jsonEncode(out));
 }
 
+/// Opens a .zip/.xzip backup exactly like Vault.backupImport and prints the file names + vault.json.
+void verifyBackup(String file, String pwd) {
+  var bytes = File(file).readAsBytesSync();
+  if (!(bytes[0] == 0x50 && bytes[1] == 0x4b)) {
+    final salt = Uint8List.fromList(bytes.sublist(0, SALT_LENGTH));
+    final km = deriveKeyMaterial(pwd, salt);
+    bytes = Uint8List.fromList(decBytes3(bytes.sublist(SALT_LENGTH), km));
+  }
+  final zip = ZipDecoder().decodeBytes(bytes);
+  final vault = zip.firstWhere((f) => f.name == 'vault.json');
+  stdout.writeln(jsonEncode({
+    'files': zip.map((f) => f.name).toList(),
+    'vault': jsonDecode(utf8.decode(vault.content as List<int>)),
+  }));
+}
+
 void main(List<String> args) {
+  if (args.length >= 3 && args[0] == 'verify-backup') return verifyBackup(args[1], args[2]);
   if (args.length >= 2 && args[0] == 'gen') return gen(args[1]);
   if (args.length >= 3 && args[0] == 'verify') return verify(args[1], args[2]);
   stderr.writeln('usage: gen <outdir> | verify <dir> <password>');

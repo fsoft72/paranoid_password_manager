@@ -19,6 +19,8 @@ rand.workspace = true
 thiserror.workspace = true
 zip.workspace = true
 indexmap.workspace = true
+url.workspace = true
+percent-encoding.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

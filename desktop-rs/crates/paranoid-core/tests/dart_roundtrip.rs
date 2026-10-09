@@ -46,3 +46,30 @@ fn dart_opens_vault_written_by_rust() {
     assert_eq!(j["workspaces.enc"]["workspaces"][0]["name"], "Work");
     assert_eq!(j["templates.enc"]["templates"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn dart_opens_xzip_written_by_rust() {
+    use paranoid_core::backup::create_backup;
+    let Some(dart) = dart() else { return };
+    let tool = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/dart_fixtures");
+    if !tool.join(".dart_tool").exists() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let mut v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
+    v.add_entry(VaultEntry::new("Backup ☕", "website"));
+    for (name, pw) in [("b.zip", None), ("b.xzip", Some("bäckup"))] {
+        let f = tmp.path().join(name);
+        std::fs::write(&f, create_backup(&v, pw).unwrap()).unwrap();
+        let out = Command::new(&dart)
+            .current_dir(&tool)
+            .args(["run", "bin/main.dart", "verify-backup"])
+            .arg(&f)
+            .arg(pw.unwrap_or(""))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{name}: {}", String::from_utf8_lossy(&out.stderr));
+        let j: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(j["vault"]["entries"][0]["title"], "Backup ☕", "{name}");
+    }
+}
