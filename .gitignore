@@ -72,3 +72,5 @@ work/linux/Paranoid-Password-Manager-x86_64.AppImage
 
 # Output of script/build-paranoid.sh
 /bin/
+.codegraph/
+.claude/
