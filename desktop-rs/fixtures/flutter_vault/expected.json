@@ -1,0 +1,22 @@
+{
+  "password": "correct horse battery staple ☕",
+  "backupPassword": "backup-pässword-1",
+  "syncPassword": "sync secret",
+  "iterations": 210000,
+  "derivedKeyHex": "2dcbaa680ed370d93bd82da1893793b14b06dd95abbac68fffd3bbe0e0b67eaa4d8d727f8ac1ff0728052a859c4d422210ad135a2d4b6178757edc77d2879fbbf467dc4f8d7e196fb9606c71305e845b883fa806ae80ae1fb8cdf40de5bd9150",
+  "syncHash": "4INYE07A8HWALNT39ib2iF6eUiPUwuvkz6rbtVrzbOTjetUE1i+AZmbtlP4D1z3/XkK+2NhvcAytZTDCU0OcZetxTHZ4PhZTee17ntzOaG8yYuDliiXclWO1I2dSOJCa",
+  "syncKeyHex": "d0efb35cf4311bbb2a38882a537f0cbc475a1e38170b38dd901335464c83b113834372ddb9ce92b4ed68c8684d4c007178d078edd82d7e6bdf953169612417a88f998e2c7be026fdfe60ec438a8f0b983de1ae415c139afac94033614f772ea6",
+  "hkdfVector": {
+    "prkHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "okmHex": "79884ca673e92b813cf5244c87467f1a8eb4a8ef6e74bc160c73da8c5c4f7731ba170c8c810afd74dcb304032724feced220d374b13be3e407d0f66e92917353c77d962bc35b273c87cad0b2b52a2e8be4ee18ab2c92e1953b4b0c0863061fae"
+  },
+  "totpTimeMs": 1700000000000,
+  "totp": {
+    "SHA1/6/30": "324550",
+    "SHA1/8/60": "15895298",
+    "SHA256/6/30": "049486",
+    "SHA256/8/60": "34855935",
+    "SHA512/6/30": "045688",
+    "SHA512/8/60": "22560896"
+  }
+}
