@@ -172,7 +172,7 @@ pub fn edit_template(ui: &mut Ui, env: &mut Env, f: &mut TemplateForm) -> Option
                 card(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.add(
-                            egui::TextEdit::singleline(&mut fd.name)
+                            crate::ui::widgets::input(&mut fd.name)
                                 .hint_text("field name")
                                 .desired_width(170.0),
                         );
@@ -257,7 +257,7 @@ pub fn workspaces(ui: &mut Ui, env: &mut Env, f: &mut WorkspacesForm) -> Option<
     card(ui, |ui| {
         ui.horizontal(|ui| {
             let r = ui.add(
-                egui::TextEdit::singleline(&mut f.new_name)
+                crate::ui::widgets::input(&mut f.new_name)
                     .hint_text("New workspace name")
                     .desired_width(ui.available_width() - 106.0),
             );
@@ -284,7 +284,7 @@ pub fn workspaces(ui: &mut Ui, env: &mut Env, f: &mut WorkspacesForm) -> Option<
                     let renaming_this = f.renaming.as_ref().is_some_and(|(id, _)| *id == w.id);
                     if renaming_this {
                         let (_, text) = f.renaming.as_mut().unwrap();
-                        ui.add(egui::TextEdit::singleline(text).desired_width(220.0));
+                        ui.add(crate::ui::widgets::input(text).desired_width(220.0));
                         if primary_button(ui, "Save").clicked() {
                             let (id, name) = f.renaming.clone().unwrap();
                             let renamed = env.session.vault().rename_workspace(&id, &name);

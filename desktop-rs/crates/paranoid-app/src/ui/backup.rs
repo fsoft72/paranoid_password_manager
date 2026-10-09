@@ -46,12 +46,12 @@ pub fn backup(ui: &mut Ui, env: &mut Env, f: &mut BackupForm) -> Option<Nav> {
             secret_input(ui, &mut f.export_pw, &mut f.show, "Backup password (optional)");
             if !f.export_pw.is_empty() {
                 let mut hidden = f.export_pw2.clone();
-                ui.add(egui::TextEdit::singleline(&mut hidden).password(!f.show).hint_text("Repeat password").desired_width(f32::INFINITY));
+                ui.add(crate::ui::widgets::input(&mut hidden).password(!f.show).hint_text("Repeat password").desired_width(f32::INFINITY));
                 f.export_pw2 = hidden;
             }
             let ext = if f.export_pw.is_empty() { "zip" } else { "xzip" };
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut f.export_path).hint_text(format!("paranoid-export.{ext}")).desired_width(ui.available_width() - 206.0));
+                ui.add(crate::ui::widgets::input(&mut f.export_path).hint_text(format!("paranoid-export.{ext}")).desired_width(ui.available_width() - 206.0));
                 if ui.button("Browse…").clicked() {
                     f.export_slot.pick_save(&format!("paranoid-export.{ext}"), env.repaint.clone());
                 }
@@ -64,12 +64,12 @@ pub fn backup(ui: &mut Ui, env: &mut Env, f: &mut BackupForm) -> Option<Nav> {
             field_label(ui, "Import");
             muted(ui, "Replaces your passwords (and tokens / workspaces if present in the backup). Templates are merged.");
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut f.import_path).hint_text(".zip or .xzip file").desired_width(ui.available_width() - 206.0));
+                ui.add(crate::ui::widgets::input(&mut f.import_path).hint_text(".zip or .xzip file").desired_width(ui.available_width() - 206.0));
                 if ui.button("Browse…").clicked() {
                     f.import_slot.pick_open(env.repaint.clone());
                 }
             });
-            ui.add(egui::TextEdit::singleline(&mut f.import_pw).password(true).hint_text("Password (for .xzip)").desired_width(f32::INFINITY));
+            ui.add(crate::ui::widgets::input(&mut f.import_pw).password(true).hint_text("Password (for .xzip)").desired_width(f32::INFINITY));
             if ui.button("Read backup").clicked() {
                 match std::fs::read(clean_path(&f.import_path)).map_err(|e| e.to_string()).and_then(|b| read_backup(&b, Some(&f.import_pw)).map_err(|e| e.to_string())) {
                     Ok(d) => {

@@ -383,7 +383,7 @@ pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Na
                 field_label(ui, "Add custom field");
                 ui.horizontal(|ui| {
                     ui.add(
-                        egui::TextEdit::singleline(&mut form.new_field.name)
+                        crate::ui::widgets::input(&mut form.new_field.name)
                             .hint_text("Field name")
                             .desired_width(160.0),
                     );
@@ -494,7 +494,7 @@ fn edit_field(
         ui.horizontal(|ui| {
             let w = ui.available_width() - 92.0;
             ui.add(
-                egui::TextEdit::singleline(val)
+                crate::ui::widgets::input(val)
                     .password(!show)
                     .desired_width(w),
             );

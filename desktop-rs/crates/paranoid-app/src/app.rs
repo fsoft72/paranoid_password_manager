@@ -232,7 +232,7 @@ impl ParanoidApp {
                     ui.add_space(12.0);
                     workspace_combo(ui, &mut env);
                     ui.add(
-                        egui::TextEdit::singleline(&mut main.search)
+                        crate::ui::widgets::input(&mut main.search)
                             .hint_text("🔍 Search")
                             .desired_width(220.0),
                     );

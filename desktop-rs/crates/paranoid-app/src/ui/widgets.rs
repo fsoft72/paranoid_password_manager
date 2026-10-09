@@ -2,6 +2,9 @@ use super::{Env, Toast, ToastKind, Toasts};
 use crate::{icons, theme};
 use eframe::egui::{self, Align2, Color32, FontId, Response, RichText, Sense, Ui};
 
+/// Vertical inner margin of every text input.
+const INPUT_V_MARGIN: f32 = 9.0;
+
 /// Round badge with the entry icon (glyph or monogram) in the chosen colour.
 pub fn icon_badge(ui: &mut Ui, icon: Option<&str>, color: Option<&str>, size: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), Sense::hover());
@@ -80,12 +83,17 @@ pub fn card_resp<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerR
         })
 }
 
+/// Single-line `TextEdit` with the app-wide taller input size.
+pub fn input(text: &mut String) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(text).margin(egui::vec2(8.0, INPUT_V_MARGIN))
+}
+
 /// Single-line text input (optionally masked) with a show/hide toggle.
 pub fn secret_input(ui: &mut Ui, text: &mut String, show: &mut bool, hint: &str) -> Response {
     ui.horizontal(|ui| {
         let w = ui.available_width() - 52.0;
         let r = ui.add(
-            egui::TextEdit::singleline(text)
+            input(text)
                 .password(!*show)
                 .hint_text(hint)
                 .desired_width(w),
@@ -106,7 +114,7 @@ pub fn secret_input(ui: &mut Ui, text: &mut String, show: &mut bool, hint: &str)
 
 pub fn text_input(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
     ui.add(
-        egui::TextEdit::singleline(text)
+        input(text)
             .hint_text(hint)
             .desired_width(f32::INFINITY),
     )

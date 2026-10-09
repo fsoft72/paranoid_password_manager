@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-09 - Taller text inputs everywhere in desktop-rs
+
+Added `widgets::input()` (single-line `TextEdit` with a larger inner margin) and replaced every direct `TextEdit::singleline` call with it, so all input fields share the same taller size.
+
 ## 2026-10-09 - Clearer field labels on desktop-rs
 
 `field_label` now uses the lighter `theme::LABEL` color and 12pt size for better contrast.

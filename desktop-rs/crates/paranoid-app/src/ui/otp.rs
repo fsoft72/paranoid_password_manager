@@ -174,7 +174,7 @@ pub fn edit_otp(ui: &mut Ui, env: &mut Env, form: &mut OtpForm) -> Option<Nav> {
                     field_label(ui, "Paste an otpauth:// link");
                     ui.horizontal(|ui| {
                         ui.add(
-                            egui::TextEdit::singleline(&mut form.uri)
+                            crate::ui::widgets::input(&mut form.uri)
                                 .hint_text("otpauth://totp/…")
                                 .desired_width(ui.available_width() - 96.0),
                         );
@@ -342,7 +342,7 @@ pub fn otp_tools(ui: &mut Ui, env: &mut Env, f: &mut OtpToolsForm) -> Option<Nav
         field_label(ui, "Add from an otpauth:// link");
         ui.horizontal(|ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut f.uri)
+                crate::ui::widgets::input(&mut f.uri)
                     .hint_text("otpauth://totp/…")
                     .desired_width(ui.available_width() - 96.0),
             );
@@ -370,7 +370,7 @@ pub fn otp_tools(ui: &mut Ui, env: &mut Env, f: &mut OtpToolsForm) -> Option<Nav
         field_label(ui, "Import from a 2FAS backup (.json / .2fas)");
         ui.horizontal(|ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut f.import_path)
+                crate::ui::widgets::input(&mut f.import_path)
                     .hint_text("path to file")
                     .desired_width(ui.available_width() - 206.0),
             );
@@ -402,7 +402,7 @@ pub fn otp_tools(ui: &mut Ui, env: &mut Env, f: &mut OtpToolsForm) -> Option<Nav
         );
         ui.horizontal(|ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut f.export_path)
+                crate::ui::widgets::input(&mut f.export_path)
                     .hint_text("destination file")
                     .desired_width(ui.available_width() - 206.0),
             );
