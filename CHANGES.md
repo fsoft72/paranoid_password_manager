@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-10-09 - Docs: Google Drive sync audit checklist
+
+### Added
+- `VAULT-FIX.md`: checklist of robustness and security issues found while
+  auditing the Google Drive sync (scheduler lifecycle, startup race,
+  plaintext templates/tombstones on Drive, sync password KDF salt, merge and
+  upload concurrency, missing tests).
+
 ## 2026-05-29 - Fix: sync only worked after closing/reopening the app
 
 ### Fixed
