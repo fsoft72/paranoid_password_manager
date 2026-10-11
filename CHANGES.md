@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-11 - Re-sync Drive after the master key changes (no sync password)
+
+Without a sync password, sync encrypts with the master-derived key. Changing the master password (`changeMasterPassword`) or the automatic KDF migration at login (`_migrateKdf`) both use a new salt, so the remote stayed under the old key and every later sync failed at decrypt. `performSync` now replaces the remote with local data when the remote cannot be decrypted, no sync password is set, and the remote manifest `deviceId` is this device. Any other case (sync password set, remote written by another device) still throws the "can't be decrypted" error. Rule is in `SyncEngine.canOverwriteStaleRemote`, tested in `test/sync/sync_engine_test.dart`.
+
 ## 2026-10-11 - Fix Google Drive sync issues (Flutter)
 
 - Remote folder name field now saves on submit or focus loss, not on every keystroke. Before, each typed character reset the backend, restarted sync and created a Drive folder per prefix (`x`, `xp`, ...). Saving is skipped when the name is empty or unchanged.

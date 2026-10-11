@@ -46,6 +46,23 @@ class SyncEngine {
 
   SyncEngine();
 
+  /// Returns true when an undecryptable remote may be overwritten with local data.
+  ///
+  /// Without a sync password the remote is encrypted with the master-derived key,
+  /// which changes whenever the master password changes or the KDF is migrated
+  /// (both use a new salt). If the remote was last written by this same device,
+  /// it is only our own backup under an old key, so replacing it loses nothing.
+  /// With a sync password, or a remote written by another device, never overwrite.
+  static bool canOverwriteStaleRemote({
+    required bool hasSyncPassword,
+    required String remoteDeviceId,
+    required String localDeviceId,
+  }) {
+    if (hasSyncPassword) return false;
+    if (localDeviceId.isEmpty) return false;
+    return remoteDeviceId == localDeviceId;
+  }
+
   /// Sets the active sync backend.
   void setBackend(SyncBackend backend) {
     _backend = backend;
@@ -146,6 +163,18 @@ class SyncEngine {
       remoteEntries = _parseEntries(remoteEntriesJson);
     } catch (e) {
       zprint('=== SyncEngine: decrypt/parse remote vault failed: type=${e.runtimeType}');
+
+      final canOverwrite = canOverwriteStaleRemote(
+        hasSyncPassword: syncPasswordHash.isNotEmpty,
+        remoteDeviceId: remotePayload.manifest.deviceId,
+        localDeviceId: appStore.deviceId.value,
+      );
+      if (canOverwrite) {
+        zprint('=== SyncEngine: remote written by this device under an old key, replacing it');
+        await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
+        return true;
+      }
+
       throw const SyncException(
         "Remote data can't be decrypted: wrong sync password, or encrypted with a different key. "
         'Check the sync password or use a new remote folder.',
