@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-11 - desktop-rs: "Quit" in the main menu
+
+The ☰ menu has a "Quit" entry (`Nav::Quit`). It shares `ParanoidApp::quit` with the tray "Quit": it closes the window for real instead of hiding it to the tray, and the vault is locked in `on_exit`.
+
 ## 2026-10-11 - desktop-rs: stale secrets.enc no longer shows "Wrong current password"
 
 A `secrets.enc` left under an older vault key (password changed before the previous fix) made `FileSecrets::rekey` fail with `Error::AuthFailed` (from `dec3`), so the master password change was rolled back and reported as "Wrong current password". `FileSecrets` now reports an undecryptable file as `Error::Format` with the file path, and `rekey` moves such a file to `secrets.enc.stale` instead of failing (the sync password and Drive sign-in must then be entered again). Test: `file_secrets_rekey_moves_an_undecryptable_file_aside`.

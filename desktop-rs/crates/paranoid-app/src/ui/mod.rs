@@ -84,4 +84,6 @@ impl Env<'_> {
 pub enum Nav {
     To(crate::view::View),
     Lock,
+    /// Quit the application (bypasses hide-to-tray).
+    Quit,
 }

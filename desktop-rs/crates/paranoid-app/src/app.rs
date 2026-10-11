@@ -169,6 +169,13 @@ impl ParanoidApp {
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
     }
 
+    /// Closes the window for real: with a tray the close request is not
+    /// turned into hide-to-tray. The vault is locked in `on_exit`.
+    fn quit(&mut self, ctx: &egui::Context) {
+        self.quitting = true;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
     /// Handles the window close button and the tray menu requests.
     fn handle_tray(&mut self, ctx: &egui::Context) {
         if self.tray.is_none() {
@@ -187,10 +194,7 @@ impl ParanoidApp {
                         s.sync_send(SyncCommand::ForceSync);
                     }
                 }
-                TrayAction::Quit => {
-                    self.quitting = true;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
+                TrayAction::Quit => self.quit(ctx),
             }
         }
     }
@@ -329,6 +333,10 @@ impl ParanoidApp {
                                 main.view = View::About;
                                 ui.close_menu();
                             }
+                            if ui.button("Quit").clicked() {
+                                nav = Some(Nav::Quit);
+                                ui.close_menu();
+                            }
                         });
                         if let Some(st) = env.session.sync_state() {
                             let (txt, c) = status_text(st.status);
@@ -457,6 +465,7 @@ impl ParanoidApp {
         match nav {
             Some(Nav::To(v)) => self.main.view = v,
             Some(Nav::Lock) => self.lock(),
+            Some(Nav::Quit) => self.quit(ctx),
             None => {}
         }
     }
