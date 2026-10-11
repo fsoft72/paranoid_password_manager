@@ -11,7 +11,7 @@ import '../utils.dart';
 import 'home.dart';
 
 /// Minimum master password length enforced in production builds.
-const _MIN_PASSWORD_LENGTH = 12;
+const _MIN_PASSWORD_LENGTH = 5;
 
 /// Returns a strength score 0–4 for [password].
 ///

@@ -67,6 +67,17 @@ impl Session {
         Ok(())
     }
 
+    /// Re-encrypts the vault under a new master password and tells the sync
+    /// worker (the remote is encrypted with the independent sync key).
+    pub fn change_master_password(&mut self, old: &str, new: &str) -> Result<()> {
+        self.vault().change_password(old, new)?;
+        self.dirty_since = None;
+        if let Some(s) = &self.sync {
+            s.send(SyncCommand::LocalChange);
+        }
+        Ok(())
+    }
+
     /// Time until a pending save is due (for repaint scheduling).
     pub fn save_due_in(&self) -> Option<Duration> {
         self.dirty_since

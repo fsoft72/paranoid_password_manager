@@ -293,3 +293,24 @@ fn plain_json_copy_is_optional_and_removed_when_disabled() {
     v.save().unwrap();
     assert!(!tmp.path().join("vault.json").exists());
 }
+
+#[test]
+fn change_password_reencrypts_and_rejects_wrong_old_password() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut v = Vault::create_with_iterations(tmp.path(), "old-pw", "dev", 1000).unwrap();
+    v.add_entry(VaultEntry::new("t", "tpl"));
+
+    assert!(matches!(
+        v.change_password("wrong", "new-pw"),
+        Err(Error::AuthFailed)
+    ));
+    assert!(Vault::unlock(tmp.path(), "old-pw", "dev").is_ok());
+
+    v.change_password("old-pw", "new-pw").unwrap();
+    assert!(matches!(
+        Vault::unlock(tmp.path(), "old-pw", "dev"),
+        Err(Error::AuthFailed)
+    ));
+    let reopened = Vault::unlock(tmp.path(), "new-pw", "dev").unwrap();
+    assert_eq!(reopened.entries.len(), 1);
+}

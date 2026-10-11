@@ -2,10 +2,11 @@
 //! the lock is taken only for the (CPU-bound) merge + save phase.
 
 use super::{
-    build_payload, check_for_updates, merge_remote, SchedAction, Scheduler, SyncBackend,
-    SyncCheckResult, SyncOutcome, SyncStatus, Timing,
+    build_payload, merge_remote, plan_sync, SchedAction, Scheduler, SyncBackend, SyncOutcome,
+    SyncPlan, SyncStatus, Timing,
 };
 use crate::crypto::KeyMaterial;
+use crate::model::SyncManifest;
 use crate::store::Vault;
 use crate::Error;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
@@ -95,6 +96,7 @@ impl SyncRuntime {
                     sched: Scheduler::with_timing(timing),
                     t0: Instant::now(),
                     clear_at: None,
+                    base: None,
                 }
                 .run(rx)
             })
@@ -140,6 +142,8 @@ struct Worker {
     sched: Scheduler,
     t0: Instant,
     clear_at: Option<u64>,
+    /// Remote manifest this device last synced with (see [`plan_sync`]).
+    base: Option<SyncManifest>,
 }
 
 impl Worker {
@@ -231,29 +235,58 @@ impl Worker {
     }
 
     /// `Ok(None)` = nothing to do (already up to date).
+    ///
+    /// Every cycle starts from the remote manifest only (one small download);
+    /// the full remote data is downloaded only when another device wrote it,
+    /// and uploaded only when the remote is missing something local.
     fn run_action(&mut self, action: SchedAction) -> crate::Result<Option<SyncOutcome>> {
         if let Some(done) = self.on_replaced.clone() {
             self.set(SyncStatus::Syncing, "");
             let payload = build_payload(&self.vault.lock().unwrap(), &self.key)?;
             self.backend.upload_data(&payload)?; // network, no lock held
+            self.base = Some(payload.manifest);
             self.on_replaced = None;
             done();
             return Ok(Some(SyncOutcome::default()));
         }
         if action == SchedAction::CheckAndSync {
             self.set(SyncStatus::Checking, "");
-            let local = self.vault.lock().unwrap().manifest.clone();
-            if check_for_updates(self.backend.as_mut(), &local)? == SyncCheckResult::UpToDate {
-                return Ok(None);
+        }
+        let remote = self.backend.fetch_remote_manifest()?; // network, no lock held
+        let local = self.vault.lock().unwrap().manifest.clone();
+        match plan_sync(&local, remote.as_ref(), self.base.as_ref()) {
+            SyncPlan::UpToDate => {
+                self.base = remote;
+                Ok(None)
+            }
+            SyncPlan::PushOnly => {
+                self.set(SyncStatus::Syncing, "");
+                let payload = build_payload(&self.vault.lock().unwrap(), &self.key)?;
+                self.backend.upload_data(&payload)?; // network, no lock held
+                self.base = Some(payload.manifest);
+                Ok(Some(SyncOutcome {
+                    first_sync: remote.is_none(),
+                    ..Default::default()
+                }))
+            }
+            SyncPlan::Merge => {
+                self.set(SyncStatus::Syncing, "");
+                let remote = self.backend.fetch_remote_data()?; // network, no lock held
+                let (outcome, payload) = {
+                    let mut v = self.vault.lock().unwrap();
+                    merge_remote(&mut v, remote, &self.key)?
+                };
+                // Without an upload the vault adopted the remote manifest.
+                let synced = match payload {
+                    Some(p) => {
+                        self.backend.upload_data(&p)?; // network, no lock held
+                        p.manifest
+                    }
+                    None => self.vault.lock().unwrap().manifest.clone(),
+                };
+                self.base = Some(synced);
+                Ok(Some(outcome))
             }
         }
-        self.set(SyncStatus::Syncing, "");
-        let remote = self.backend.fetch_remote_data()?; // network, no lock held
-        let (outcome, payload) = {
-            let mut v = self.vault.lock().unwrap();
-            merge_remote(&mut v, remote, &self.key)?
-        };
-        self.backend.upload_data(&payload)?; // network, no lock held
-        Ok(Some(outcome))
     }
 }

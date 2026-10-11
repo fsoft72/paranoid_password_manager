@@ -3,6 +3,7 @@ use crate::crypto::*;
 use crate::model::*;
 use crate::store::Vault;
 use crate::{Error, Result};
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncCheckResult {
@@ -48,6 +49,62 @@ pub fn check_for_updates(
     })
 }
 
+/// What a sync cycle has to do, decided from the manifests alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SyncPlan {
+    /// Local and remote are the same version: nothing to transfer.
+    UpToDate,
+    /// The remote is still the one this device last synced with (or there is
+    /// no remote yet): upload local data without downloading anything.
+    PushOnly,
+    /// The remote changed: download, merge and upload only if needed.
+    Merge,
+}
+
+/// Picks the cheapest safe plan.
+///
+/// `base` is the remote manifest this device last synced with (in memory, so
+/// `None` after a restart): when the remote still equals it, nobody else wrote
+/// in the meantime and the local data can be pushed without a merge.
+pub fn plan_sync(
+    local: &SyncManifest,
+    remote: Option<&SyncManifest>,
+    base: Option<&SyncManifest>,
+) -> SyncPlan {
+    let Some(remote) = remote else {
+        return SyncPlan::PushOnly;
+    };
+    // Full equality (device id included): two devices can save the same
+    // version in the same millisecond.
+    if local == remote {
+        return SyncPlan::UpToDate;
+    }
+    if base == Some(remote) {
+        return SyncPlan::PushOnly;
+    }
+    SyncPlan::Merge
+}
+
+/// `(id, lastModified)` of every item, to compare two lists cheaply.
+fn keys<T>(
+    items: &[T],
+    id_of: impl Fn(&T) -> &str,
+    ts_of: impl Fn(&T) -> i64,
+) -> BTreeSet<(String, i64)> {
+    items
+        .iter()
+        .map(|i| (id_of(i).to_string(), ts_of(i)))
+        .collect()
+}
+
+/// `(type, id, deletedAt)` of every tombstone.
+fn tomb_keys(tombs: &[Tombstone]) -> BTreeSet<(String, String, i64)> {
+    tombs
+        .iter()
+        .map(|t| (t.kind.clone(), t.id.clone(), t.deleted_at))
+        .collect()
+}
+
 fn parse<T: serde::de::DeserializeOwned>(json: &str, key: &str) -> Result<Vec<T>> {
     let v: serde_json::Value = serde_json::from_str(json)?;
     match v.get(key) {
@@ -67,24 +124,29 @@ pub fn perform_sync(
 ) -> Result<SyncOutcome> {
     let remote = backend.fetch_remote_data()?;
     let (outcome, payload) = merge_remote(vault, remote, sync_key)?;
-    backend.upload_data(&payload)?;
+    if let Some(p) = payload {
+        backend.upload_data(&p)?;
+    }
     Ok(outcome)
 }
 
 /// Phase 2 (no network): merges `remote` into `vault`, saves it and builds the
 /// payload to upload. With no remote data the local data is simply pushed.
+///
+/// The payload is `None` when the merge result equals the remote data: the
+/// vault then adopts the remote manifest and nothing has to be uploaded.
 pub fn merge_remote(
     vault: &mut Vault,
     remote: Option<SyncPayload>,
     sync_key: &KeyMaterial,
-) -> Result<(SyncOutcome, SyncPayload)> {
+) -> Result<(SyncOutcome, Option<SyncPayload>)> {
     let Some(remote) = remote else {
         return Ok((
             SyncOutcome {
                 first_sync: true,
                 ..Default::default()
             },
-            build_payload(vault, sync_key)?,
+            Some(build_payload(vault, sync_key)?),
         ));
     };
 
@@ -118,41 +180,39 @@ pub fn merge_remote(
 
     // OTP / workspaces: an absent remote file means "empty" (tombstones still apply);
     // a file that cannot be decrypted or parsed is skipped (non-fatal, like Flutter).
-    let remote_list = |enc: &Option<String>| -> Option<String> {
+    fn remote_list<T: serde::de::DeserializeOwned>(
+        enc: &Option<String>,
+        key: &str,
+        sync_key: &KeyMaterial,
+    ) -> Option<Vec<T>> {
         match enc.as_deref().filter(|s| !s.is_empty()) {
-            None => Some(String::new()),
-            Some(e) => dec3(e, sync_key).ok(),
+            None => Some(vec![]),
+            Some(e) => parse::<T>(&dec3(e, sync_key).ok()?, key).ok(),
         }
-    };
-    let otp = remote_list(&remote.encrypted_otp).and_then(|j| {
-        let r = if j.is_empty() {
-            vec![]
-        } else {
-            parse::<OtpEntry>(&j, "otpEntries").ok()?
-        };
-        Some(merge_by_timestamp(
+    }
+    let remote_otp: Option<Vec<OtpEntry>> =
+        remote_list(&remote.encrypted_otp, "otpEntries", sync_key);
+    let remote_workspaces: Option<Vec<Workspace>> =
+        remote_list(&remote.encrypted_workspaces, "workspaces", sync_key);
+    let otp = remote_otp.as_ref().map(|r| {
+        merge_by_timestamp(
             &vault.otp,
-            &r,
+            r,
             |e| &e.id,
             |e| e.last_modified,
             TombstoneType::Otp,
             &tombs,
-        ))
+        )
     });
-    let workspaces = remote_list(&remote.encrypted_workspaces).and_then(|j| {
-        let r = if j.is_empty() {
-            vec![]
-        } else {
-            parse::<Workspace>(&j, "workspaces").ok()?
-        };
-        Some(merge_by_timestamp(
+    let workspaces = remote_workspaces.as_ref().map(|r| {
+        merge_by_timestamp(
             &vault.workspaces,
-            &r,
+            r,
             |w| &w.id,
             |w| w.last_modified,
             TombstoneType::Workspace,
             &tombs,
-        ))
+        )
     });
 
     vault.entries = entries;
@@ -177,15 +237,34 @@ pub fn merge_remote(
         vault.strip_workspace(id);
     }
 
+    let outcome = SyncOutcome {
+        first_sync: false,
+        deleted_workspaces: deleted,
+    };
+
+    // Pure pull: the remote already holds everything we have, so there is
+    // nothing to upload. Adopting its manifest makes the next check "up to date".
+    let same_as_remote = keys(&vault.entries, |e| &e.id, |e| e.last_modified)
+        == keys(&remote_entries, |e| &e.id, |e| e.last_modified)
+        && keys(&vault.templates, |t| &t.id, |t| t.last_modified)
+            == keys(&remote_templates, |t| &t.id, |t| t.last_modified)
+        && tomb_keys(&vault.tombstones) == tomb_keys(&remote_tombs)
+        && remote_otp.is_some_and(|r| {
+            keys(&vault.otp, |e| &e.id, |e| e.last_modified)
+                == keys(&r, |e| &e.id, |e| e.last_modified)
+        })
+        && remote_workspaces.is_some_and(|r| {
+            keys(&vault.workspaces, |w| &w.id, |w| w.last_modified)
+                == keys(&r, |w| &w.id, |w| w.last_modified)
+        });
+    if same_as_remote {
+        vault.save_with_manifest(remote.manifest)?;
+        return Ok((outcome, None));
+    }
+
     vault.save()?;
     let payload = build_payload(vault, sync_key)?;
-    Ok((
-        SyncOutcome {
-            first_sync: false,
-            deleted_workspaces: deleted,
-        },
-        payload,
-    ))
+    Ok((outcome, Some(payload)))
 }
 
 /// Builds the upload payload from the current vault state.

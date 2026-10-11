@@ -5,6 +5,7 @@ use crate::session::Session;
 use crate::tray::{Tray, TrayAction};
 use crate::ui::auth::{auth_screen, AuthEnv, AuthState, Mode};
 use crate::ui::entry::{edit_entry, show_entry, EntryForm, EntryViewState};
+use crate::ui::password::{change_password, PasswordForm};
 use crate::ui::manage::{edit_template, templates, workspaces};
 use crate::ui::otp::{edit_otp, otp_list, otp_tools, OtpForm, OtpToolsForm};
 use crate::ui::settings::{restart_sync, settings, status_text, SettingsForm};
@@ -311,6 +312,10 @@ impl ParanoidApp {
                                 main.view = View::Import(Box::default());
                                 ui.close_menu();
                             }
+                            if ui.button("Change master password").clicked() {
+                                main.view = View::ChangePassword(Box::<PasswordForm>::default());
+                                ui.close_menu();
+                            }
                             if ui.button("Settings").clicked() {
                                 main.view = View::Settings(Box::new(SettingsForm::load(&env)));
                                 ui.close_menu();
@@ -411,6 +416,7 @@ impl ParanoidApp {
                     View::Settings(f) => settings(ui, &mut env, f),
                     View::Backup(f) => backup(ui, &mut env, f),
                     View::Import(f) => import(ui, &mut env, f),
+                    View::ChangePassword(f) => change_password(ui, &mut env, f),
                     View::About => about(ui),
                 };
                 if n.is_some() {

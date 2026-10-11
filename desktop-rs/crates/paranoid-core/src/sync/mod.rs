@@ -10,8 +10,8 @@ mod schedule;
 
 pub use backend::{SyncBackend, SyncPayload};
 pub use engine::{
-    build_payload, check_for_updates, merge_remote, perform_sync, sync_key_for, SyncCheckResult,
-    SyncOutcome,
+    build_payload, check_for_updates, merge_remote, perform_sync, plan_sync, sync_key_for,
+    SyncCheckResult, SyncOutcome, SyncPlan,
 };
 pub use memory::MemoryBackend;
 pub use merge::{merge_by_timestamp, merge_tombstones};

@@ -4,6 +4,7 @@ use paranoid_core::settings::{SecretStore, SECRET_GOOGLE_CREDENTIALS};
 use paranoid_core::sync::{SyncBackend, SyncPayload};
 use paranoid_core::{Error, Result};
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,6 +16,15 @@ const TOMBSTONES_FILE: &str = "tombstones.json";
 const OTP_FILE: &str = "otp.enc";
 const WORKSPACES_FILE: &str = "workspaces.enc";
 const FOLDER_MIME: &str = "application/vnd.google-apps.folder";
+/// Every file a sync can read, manifest first.
+const ALL_FILES: [&str; 6] = [
+    MANIFEST_FILE,
+    VAULT_FILE,
+    TEMPLATES_FILE,
+    TOMBSTONES_FILE,
+    OTP_FILE,
+    WORKSPACES_FILE,
+];
 
 /// Escapes a value for a Drive query string literal (`\` and `'`).
 pub fn escape_query_value(v: &str) -> String {
@@ -29,6 +39,43 @@ struct FileList {
 #[derive(Deserialize)]
 struct DriveFile {
     id: String,
+    #[serde(default)]
+    name: String,
+}
+
+/// Builds one request given the HTTP client and a bearer token.
+type Build<'a> = Box<
+    dyn Fn(&reqwest::blocking::Client, &str) -> reqwest::blocking::RequestBuilder
+        + Send
+        + Sync
+        + 'a,
+>;
+
+/// A fully read HTTP response.
+struct Reply {
+    status: u16,
+    body: String,
+}
+
+impl Reply {
+    fn is_success(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+
+    fn is_not_found(&self) -> bool {
+        self.status == 404
+    }
+
+    /// The body, or a descriptive error for a non-2xx status.
+    fn into_body(self) -> Result<String> {
+        if !self.is_success() {
+            return Err(Error::Sync(format!(
+                "Google Drive returned {}: {}",
+                self.status, self.body
+            )));
+        }
+        Ok(self.body)
+    }
 }
 
 pub struct GoogleDriveBackend {
@@ -38,6 +85,10 @@ pub struct GoogleDriveBackend {
     client_secret: String,
     folder_name: String,
     folder_id: Option<String>,
+    /// File name → id inside the app folder. Ids are stable (uploads update in
+    /// place), so a cached id is reused until a 404 shows it is stale; a missing
+    /// name is never trusted and triggers a fresh listing.
+    file_ids: Option<HashMap<String, String>>,
     creds: Option<Credentials>,
     secrets: Arc<dyn SecretStore>,
 }
@@ -84,6 +135,7 @@ impl GoogleDriveBackend {
             client_secret: client_secret.to_string(),
             folder_name: name.to_string(),
             folder_id: None,
+            file_ids: None,
             creds: None,
             secrets,
         };
@@ -134,6 +186,7 @@ impl GoogleDriveBackend {
         )?;
         self.creds = Some(c);
         self.folder_id = None;
+        self.file_ids = None;
         self.persist_credentials()
     }
 
@@ -168,35 +221,45 @@ impl GoogleDriveBackend {
     }
 
     /// Sends a request, refreshing the token and retrying once on 401.
-    fn send(
-        &mut self,
-        build: &dyn Fn(&reqwest::blocking::Client, &str) -> reqwest::blocking::RequestBuilder,
-    ) -> Result<reqwest::blocking::Response> {
-        let t = self.token()?;
-        let mut r = build(&self.http, &t).send().map_err(net)?;
-        if r.status().as_u16() == 401 {
-            let t = self.force_refresh()?;
-            r = build(&self.http, &t).send().map_err(net)?;
+    fn send(&mut self, build: Build) -> Result<String> {
+        let reply = self.send_parallel(vec![build])?.remove(0);
+        reply.into_body()
+    }
+
+    /// Sends the requests concurrently and returns the replies in input order
+    /// (status not checked). Requests answered 401 are resent once with a
+    /// refreshed token.
+    fn send_parallel(&mut self, builds: Vec<Build>) -> Result<Vec<Reply>> {
+        let all: Vec<usize> = (0..builds.len()).collect();
+        let token = self.token()?;
+        let mut replies = run_parallel(&self.http, &token, &builds, &all)?;
+        let unauthorized: Vec<usize> = all
+            .into_iter()
+            .filter(|&i| replies[i].status == 401)
+            .collect();
+        if unauthorized.is_empty() {
+            return Ok(replies);
         }
-        if !r.status().is_success() {
-            let s = r.status();
-            let body = r.text().unwrap_or_default();
-            return Err(Error::Sync(format!("Google Drive returned {s}: {body}")));
+        let token = self.force_refresh()?;
+        let retried = run_parallel(&self.http, &token, &builds, &unauthorized)?;
+        for (i, r) in unauthorized.into_iter().zip(retried) {
+            replies[i] = r;
         }
-        Ok(r)
+        Ok(replies)
     }
 
     fn list(&mut self, q: &str) -> Result<Vec<DriveFile>> {
-        let api = self.ep.api.clone();
+        let url = format!("{}/files", self.ep.api);
         let q = q.to_string();
-        let r = self.send(&|h, t| {
-            h.get(format!("{api}/files")).bearer_auth(t).query(&[
+        let body = self.send(Box::new(move |h, t| {
+            h.get(&url).bearer_auth(t).query(&[
                 ("q", q.as_str()),
                 ("spaces", "drive"),
                 ("fields", "files(id,name)"),
+                ("pageSize", "100"),
             ])
-        })?;
-        Ok(r.json::<FileList>().map_err(net)?.files)
+        }))?;
+        Ok(serde_json::from_str::<FileList>(&body)?.files)
     }
 
     fn ensure_folder(&mut self) -> Result<String> {
@@ -211,58 +274,157 @@ impl GoogleDriveBackend {
             self.folder_id = Some(f.id.clone());
             return Ok(f.id);
         }
-        let api = self.ep.api.clone();
+        let url = format!("{}/files", self.ep.api);
         let meta = serde_json::json!({"name": self.folder_name, "mimeType": FOLDER_MIME});
-        let r = self.send(&|h, t| h.post(format!("{api}/files")).bearer_auth(t).json(&meta))?;
-        let f: DriveFile = r.json().map_err(net)?;
+        let body = self.send(Box::new(move |h, t| {
+            h.post(&url).bearer_auth(t).json(&meta)
+        }))?;
+        let f: DriveFile = serde_json::from_str(&body)?;
         self.folder_id = Some(f.id.clone());
         Ok(f.id)
     }
 
-    fn find_file(&mut self, name: &str) -> Result<Option<String>> {
+    /// Lists the whole app folder in one request and caches the file ids.
+    fn refresh_file_ids(&mut self) -> Result<()> {
         let folder = self.ensure_folder()?;
         let q = format!(
-            "name = '{}' and '{}' in parents and trashed = false",
-            escape_query_value(name),
+            "'{}' in parents and trashed = false",
             escape_query_value(&folder)
         );
-        Ok(self.list(&q)?.into_iter().next().map(|f| f.id))
-    }
-
-    fn download(&mut self, id: &str) -> Result<String> {
-        let api = self.ep.api.clone();
-        let id = id.to_string();
-        let r = self.send(&|h, t| {
-            h.get(format!("{api}/files/{id}"))
-                .bearer_auth(t)
-                .query(&[("alt", "media")])
-        })?;
-        Ok(r.text().map_err(net)?.trim().to_string())
-    }
-
-    fn upload_file(&mut self, name: &str, content: &str) -> Result<()> {
-        let existing = self.find_file(name)?;
-        let folder = self.ensure_folder()?;
-        let boundary = format!("paranoid{}", now_ms());
-        let meta = match &existing {
-            Some(_) => serde_json::json!({ "name": name }),
-            None => serde_json::json!({ "name": name, "parents": [folder] }),
-        };
-        let body = multipart_related(&boundary, &meta.to_string(), content);
-        let ctype = format!("multipart/related; boundary={boundary}");
-        let upload = self.ep.upload.clone();
-        self.send(&|h, t| {
-            let req = match &existing {
-                Some(id) => h.patch(format!("{upload}/files/{id}")),
-                None => h.post(format!("{upload}/files")),
-            };
-            req.bearer_auth(t)
-                .query(&[("uploadType", "multipart")])
-                .header("Content-Type", &ctype)
-                .body(body.clone())
-        })?;
+        let mut ids = HashMap::new();
+        for f in self.list(&q)? {
+            ids.entry(f.name).or_insert(f.id); // first match wins, as before
+        }
+        self.file_ids = Some(ids);
         Ok(())
     }
+
+    /// Ids of `names` (in order). Lists the folder again when any name is not
+    /// cached: another device may have created it since the last listing.
+    fn file_ids_of(&mut self, names: &[&str]) -> Result<Vec<Option<String>>> {
+        let complete = self
+            .file_ids
+            .as_ref()
+            .is_some_and(|m| names.iter().all(|n| m.contains_key(*n)));
+        if !complete {
+            self.refresh_file_ids()?;
+        }
+        let m = self.file_ids.as_ref().expect("file ids listed");
+        Ok(names.iter().map(|n| m.get(*n).cloned()).collect())
+    }
+
+    /// Downloads the files concurrently; `None` when an id is stale (404).
+    fn download_all(&mut self, ids: &[String]) -> Result<Option<Vec<String>>> {
+        let builds: Vec<Build> = ids
+            .iter()
+            .map(|id| {
+                let url = format!("{}/files/{id}", self.ep.api);
+                Box::new(move |h: &reqwest::blocking::Client, t: &str| {
+                    h.get(&url).bearer_auth(t).query(&[("alt", "media")])
+                }) as Build
+            })
+            .collect();
+        let replies = self.send_parallel(builds)?;
+        if replies.iter().any(Reply::is_not_found) {
+            self.file_ids = None;
+            return Ok(None);
+        }
+        replies
+            .into_iter()
+            .map(|r| Ok(r.into_body()?.trim().to_string()))
+            .collect::<Result<Vec<_>>>()
+            .map(Some)
+    }
+
+    /// Uploads (creates or updates in place) the files concurrently.
+    fn upload_files(&mut self, files: &[(&str, &str)]) -> Result<()> {
+        let mut pending: Vec<(&str, &str)> = files.to_vec();
+        for _ in 0..2 {
+            let names: Vec<&str> = pending.iter().map(|(n, _)| *n).collect();
+            let ids = self.file_ids_of(&names)?;
+            let folder = self.ensure_folder()?;
+            let upload = self.ep.upload.clone();
+            let builds: Vec<Build> = pending
+                .iter()
+                .zip(&ids)
+                .enumerate()
+                .map(|(i, ((name, content), id))| {
+                    let boundary = format!("paranoid{}x{i}", now_ms());
+                    let meta = match id {
+                        Some(_) => serde_json::json!({ "name": name }),
+                        None => serde_json::json!({ "name": name, "parents": [folder] }),
+                    };
+                    let body = multipart_related(&boundary, &meta.to_string(), content);
+                    let ctype = format!("multipart/related; boundary={boundary}");
+                    let url = match id {
+                        Some(id) => format!("{upload}/files/{id}"),
+                        None => format!("{upload}/files"),
+                    };
+                    let patch = id.is_some();
+                    Box::new(move |h: &reqwest::blocking::Client, t: &str| {
+                        let req = if patch { h.patch(&url) } else { h.post(&url) };
+                        req.bearer_auth(t)
+                            .query(&[("uploadType", "multipart")])
+                            .header("Content-Type", &ctype)
+                            .body(body.clone())
+                    }) as Build
+                })
+                .collect();
+            let replies = self.send_parallel(builds)?;
+
+            let mut stale = Vec::new();
+            for ((file, id), reply) in pending.iter().zip(&ids).zip(replies) {
+                if id.is_some() && reply.is_not_found() {
+                    stale.push(*file); // deleted elsewhere: list again and recreate
+                    continue;
+                }
+                let body = reply.into_body()?;
+                if id.is_none() {
+                    let f: DriveFile = serde_json::from_str(&body)?;
+                    if let Some(m) = self.file_ids.as_mut() {
+                        m.insert(file.0.to_string(), f.id);
+                    }
+                }
+            }
+            if stale.is_empty() {
+                return Ok(());
+            }
+            self.file_ids = None;
+            pending = stale;
+        }
+        Err(Error::Sync(
+            "Google Drive files keep disappearing during upload".into(),
+        ))
+    }
+}
+
+/// Runs the requests at `idx` on scoped threads and reads every body.
+fn run_parallel(
+    http: &reqwest::blocking::Client,
+    token: &str,
+    builds: &[Build],
+    idx: &[usize],
+) -> Result<Vec<Reply>> {
+    std::thread::scope(|s| {
+        let handles: Vec<_> = idx
+            .iter()
+            .map(|&i| {
+                let build = &builds[i];
+                s.spawn(move || -> Result<Reply> {
+                    let r = build(http, token).send().map_err(net)?;
+                    let status = r.status().as_u16();
+                    Ok(Reply {
+                        status,
+                        body: r.text().map_err(net)?,
+                    })
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("drive request thread panicked"))
+            .collect()
+    })
 }
 
 pub(crate) fn multipart_related(boundary: &str, meta_json: &str, content: &str) -> Vec<u8> {
@@ -285,56 +447,65 @@ impl SyncBackend for GoogleDriveBackend {
     }
 
     fn fetch_remote_manifest(&mut self) -> Result<Option<SyncManifest>> {
-        match self.find_file(MANIFEST_FILE)? {
-            None => Ok(None),
-            Some(id) => Ok(Some(serde_json::from_str(&self.download(&id)?)?)),
+        for _ in 0..2 {
+            let Some(id) = self.file_ids_of(&[MANIFEST_FILE])?.remove(0) else {
+                return Ok(None);
+            };
+            if let Some(mut body) = self.download_all(&[id])? {
+                return Ok(Some(serde_json::from_str(&body.remove(0))?));
+            }
         }
+        Err(Error::Sync(
+            "Google Drive manifest id keeps changing".into(),
+        ))
     }
 
     fn fetch_remote_data(&mut self) -> Result<Option<SyncPayload>> {
-        let Some(manifest_id) = self.find_file(MANIFEST_FILE)? else {
-            return Ok(None);
-        };
-        let (Some(vault_id), Some(templates_id)) =
-            (self.find_file(VAULT_FILE)?, self.find_file(TEMPLATES_FILE)?)
-        else {
-            return Ok(None); // incomplete remote data → treated as first sync
-        };
-        let manifest: SyncManifest = serde_json::from_str(&self.download(&manifest_id)?)?;
-        let encrypted_vault = self.download(&vault_id)?;
-        let templates_json = self.download(&templates_id)?;
-        let tombstones_json = match self.find_file(TOMBSTONES_FILE)? {
-            Some(id) => self.download(&id)?,
-            None => r#"{"tombstones":[]}"#.to_string(),
-        };
-        let mut opt = |name: &str| -> Result<Option<String>> {
-            match self.find_file(name)? {
-                Some(id) => Ok(Some(self.download(&id)?).filter(|s| !s.is_empty())),
-                None => Ok(None),
+        for _ in 0..2 {
+            let ids = self.file_ids_of(&ALL_FILES)?;
+            // [manifest, vault, templates] are required; without them → first sync
+            if ids[..3].iter().any(Option::is_none) {
+                return Ok(None);
             }
-        };
-        Ok(Some(SyncPayload {
-            encrypted_vault,
-            templates_json,
-            tombstones_json,
-            manifest,
-            encrypted_otp: opt(OTP_FILE)?,
-            encrypted_workspaces: opt(WORKSPACES_FILE)?,
-        }))
+            let present: Vec<String> = ids.iter().flatten().cloned().collect();
+            let Some(bodies) = self.download_all(&present)? else {
+                continue; // a stale id: the folder was listed again
+            };
+            let mut bodies = bodies.into_iter();
+            let mut files: Vec<Option<String>> = ids
+                .iter()
+                .map(|id| id.as_ref().and_then(|_| bodies.next()))
+                .collect();
+            let mut take = |i: usize| files[i].take();
+            let manifest: SyncManifest = serde_json::from_str(&take(0).unwrap_or_default())?;
+            return Ok(Some(SyncPayload {
+                manifest,
+                encrypted_vault: take(1).unwrap_or_default(),
+                templates_json: take(2).unwrap_or_default(),
+                tombstones_json: take(3).unwrap_or_else(|| r#"{"tombstones":[]}"#.to_string()),
+                encrypted_otp: take(4).filter(|s| !s.is_empty()),
+                encrypted_workspaces: take(5).filter(|s| !s.is_empty()),
+            }));
+        }
+        Err(Error::Sync("Google Drive file ids keep changing".into()))
     }
 
     fn upload_data(&mut self, p: &SyncPayload) -> Result<()> {
-        self.upload_file(VAULT_FILE, &p.encrypted_vault)?;
-        self.upload_file(TEMPLATES_FILE, &p.templates_json)?;
-        self.upload_file(TOMBSTONES_FILE, &p.tombstones_json)?;
+        let mut files = vec![
+            (VAULT_FILE, p.encrypted_vault.as_str()),
+            (TEMPLATES_FILE, p.templates_json.as_str()),
+            (TOMBSTONES_FILE, p.tombstones_json.as_str()),
+        ];
         if let Some(o) = &p.encrypted_otp {
-            self.upload_file(OTP_FILE, o)?;
+            files.push((OTP_FILE, o));
         }
         if let Some(w) = &p.encrypted_workspaces {
-            self.upload_file(WORKSPACES_FILE, w)?;
+            files.push((WORKSPACES_FILE, w));
         }
+        self.upload_files(&files)?;
         // Manifest last, so a reader never sees a new manifest with old data.
-        self.upload_file(MANIFEST_FILE, &serde_json::to_string(&p.manifest)?)
+        let manifest = serde_json::to_string(&p.manifest)?;
+        self.upload_files(&[(MANIFEST_FILE, &manifest)])
     }
 
     fn test_connection(&mut self) -> Result<bool> {
@@ -347,6 +518,7 @@ impl SyncBackend for GoogleDriveBackend {
     fn disconnect(&mut self) -> Result<()> {
         self.creds = None;
         self.folder_id = None;
+        self.file_ids = None;
         self.persist_credentials()
     }
 }

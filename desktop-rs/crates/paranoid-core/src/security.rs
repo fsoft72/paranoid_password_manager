@@ -1,8 +1,8 @@
 //! Password strength, login throttling and a password generator.
 
-pub const MIN_PASSWORD_LENGTH: usize = 12;
+pub const MIN_PASSWORD_LENGTH: usize = 5;
 
-/// Strength score 0–5 (one point each: length ≥ 12, upper, lower, digit, symbol).
+/// Strength score 0–5 (one point each: length ≥ 5, upper, lower, digit, symbol).
 /// A master password is accepted when the score is at least 5 (all criteria).
 pub fn password_strength(p: &str) -> u8 {
     if p.is_empty() {

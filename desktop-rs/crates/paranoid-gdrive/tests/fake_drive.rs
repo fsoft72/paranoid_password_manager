@@ -20,6 +20,7 @@ struct State {
     last_challenge: String,
     verifier_ok: bool,
     queries: Vec<String>,
+    downloads: u32,
 }
 
 fn unquote(q: &str) -> Vec<String> {
@@ -53,128 +54,147 @@ fn start(state: Arc<Mutex<State>>) -> String {
     );
     std::thread::spawn(move || {
         for mut req in server.incoming_requests() {
-            let url = url::Url::parse(&format!("http://h{}", req.url())).unwrap();
-            let q: HashMap<String, String> = url
-                .query_pairs()
-                .map(|(k, v)| (k.into_owned(), v.into_owned()))
-                .collect();
-            let mut body = String::new();
-            req.as_reader().read_to_string(&mut body).unwrap();
-            let auth = req
-                .headers()
-                .iter()
-                .find(|h| h.field.equiv("Authorization"))
-                .map(|h| h.value.to_string())
-                .unwrap_or_default();
-            let ctype = req
-                .headers()
-                .iter()
-                .find(|h| h.field.equiv("Content-Type"))
-                .map(|h| h.value.to_string())
-                .unwrap_or_default();
-            let mut st = state.lock().unwrap();
-            let path = url.path().to_string();
-            let method = req.method().as_str().to_string();
-            let json = |v: serde_json::Value| {
-                tiny_http::Response::from_string(v.to_string()).with_header(
-                    tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"application/json"[..])
-                        .unwrap(),
-                )
-            };
-            let resp = if path == "/token" {
-                let f: HashMap<String, String> = url::form_urlencoded::parse(body.as_bytes())
-                    .into_owned()
+            // One thread per request: the client sends uploads concurrently.
+            let state = state.clone();
+            std::thread::spawn(move || {
+                let url = url::Url::parse(&format!("http://h{}", req.url())).unwrap();
+                let q: HashMap<String, String> = url
+                    .query_pairs()
+                    .map(|(k, v)| (k.into_owned(), v.into_owned()))
                     .collect();
-                if f["grant_type"] == "authorization_code" {
-                    st.auth_codes += 1;
-                    use base64::Engine;
-                    use sha2::Digest;
-                    let ch = base64::engine::general_purpose::URL_SAFE_NO_PAD
-                        .encode(sha2::Sha256::digest(f["code_verifier"].as_bytes()));
-                    st.verifier_ok = f["code"] == "the-code" && ch == st.last_challenge;
-                    st.valid_token = "AT1".into();
-                    json(
-                        serde_json::json!({"access_token":"AT1","refresh_token":"RT","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive.file"}),
-                    )
-                } else {
-                    st.refreshes += 1;
-                    st.valid_token = format!("AT-refreshed-{}", st.refreshes);
-                    json(serde_json::json!({"access_token":st.valid_token,"expires_in":3600}))
-                }
-            } else if auth != format!("Bearer {}", st.valid_token) {
-                json(serde_json::json!({"error":"unauthorized"})).with_status_code(401)
-            } else if method == "GET" && path == "/drive/files" {
-                let lits = unquote(&q["q"]);
-                st.queries.push(q["q"].clone());
-                let is_folder_q = q["q"].contains("mimeType");
-                let res: Vec<_> = st
-                    .files
+                let mut body = String::new();
+                req.as_reader().read_to_string(&mut body).unwrap();
+                let auth = req
+                    .headers()
                     .iter()
-                    .filter(|f| {
-                        if is_folder_q {
-                            f.4 && f.1 == lits[0]
-                        } else {
-                            !f.4 && f.1 == lits[0] && f.2.as_deref() == Some(lits[1].as_str())
-                        }
-                    })
-                    .map(|f| serde_json::json!({"id":f.0,"name":f.1}))
-                    .collect();
-                json(serde_json::json!({"files":res}))
-            } else if method == "POST" && path == "/drive/files" {
-                let m: serde_json::Value = serde_json::from_str(&body).unwrap();
-                st.next += 1;
-                let id = format!("id{}", st.next);
-                st.files.push((
-                    id.clone(),
-                    m["name"].as_str().unwrap().into(),
-                    None,
-                    String::new(),
-                    true,
-                ));
-                json(serde_json::json!({"id":id}))
-            } else if method == "GET" && path.starts_with("/drive/files/") {
-                let id = path.trim_start_matches("/drive/files/");
-                let f = st.files.iter().find(|f| f.0 == id).unwrap();
-                tiny_http::Response::from_string(format!("  {}\n", f.3))
-            } else if path.starts_with("/upload/files")
-                && q.get("uploadType").map(String::as_str) == Some("multipart")
-            {
-                let b = ctype.split("boundary=").nth(1).unwrap().to_string();
-                let parts: Vec<&str> = body
-                    .split(&format!("--{b}"))
-                    .filter(|p| p.contains("\r\n\r\n"))
-                    .collect();
-                let meta: serde_json::Value =
-                    serde_json::from_str(parts[0].split("\r\n\r\n").nth(1).unwrap().trim_end())
-                        .unwrap();
-                let content = parts[1]
-                    .split_once("\r\n\r\n")
-                    .unwrap()
-                    .1
-                    .strip_suffix("\r\n")
-                    .unwrap()
-                    .to_string();
-                if method == "PATCH" {
-                    let id = path.trim_start_matches("/upload/files/");
-                    st.files.iter_mut().find(|f| f.0 == id).unwrap().3 = content;
-                    json(serde_json::json!({"id":id}))
-                } else {
+                    .find(|h| h.field.equiv("Authorization"))
+                    .map(|h| h.value.to_string())
+                    .unwrap_or_default();
+                let ctype = req
+                    .headers()
+                    .iter()
+                    .find(|h| h.field.equiv("Content-Type"))
+                    .map(|h| h.value.to_string())
+                    .unwrap_or_default();
+                let mut st = state.lock().unwrap();
+                let path = url.path().to_string();
+                let method = req.method().as_str().to_string();
+                let json = |v: serde_json::Value| {
+                    tiny_http::Response::from_string(v.to_string()).with_header(
+                        tiny_http::Header::from_bytes(
+                            &b"Content-Type"[..],
+                            &b"application/json"[..],
+                        )
+                        .unwrap(),
+                    )
+                };
+                let resp = if path == "/token" {
+                    let f: HashMap<String, String> = url::form_urlencoded::parse(body.as_bytes())
+                        .into_owned()
+                        .collect();
+                    if f["grant_type"] == "authorization_code" {
+                        st.auth_codes += 1;
+                        use base64::Engine;
+                        use sha2::Digest;
+                        let ch = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                            .encode(sha2::Sha256::digest(f["code_verifier"].as_bytes()));
+                        st.verifier_ok = f["code"] == "the-code" && ch == st.last_challenge;
+                        st.valid_token = "AT1".into();
+                        json(
+                            serde_json::json!({"access_token":"AT1","refresh_token":"RT","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive.file"}),
+                        )
+                    } else {
+                        st.refreshes += 1;
+                        st.valid_token = format!("AT-refreshed-{}", st.refreshes);
+                        json(serde_json::json!({"access_token":st.valid_token,"expires_in":3600}))
+                    }
+                } else if auth != format!("Bearer {}", st.valid_token) {
+                    json(serde_json::json!({"error":"unauthorized"})).with_status_code(401)
+                } else if method == "GET" && path == "/drive/files" {
+                    let lits = unquote(&q["q"]);
+                    st.queries.push(q["q"].clone());
+                    let is_folder_q = q["q"].contains("mimeType");
+                    let is_name_q = q["q"].contains("name =");
+                    let res: Vec<_> = st
+                        .files
+                        .iter()
+                        .filter(|f| {
+                            if is_folder_q {
+                                f.4 && f.1 == lits[0]
+                            } else if is_name_q {
+                                !f.4 && f.1 == lits[0] && f.2.as_deref() == Some(lits[1].as_str())
+                            } else {
+                                // whole-folder listing: '<folder id>' in parents
+                                !f.4 && f.2.as_deref() == Some(lits[0].as_str())
+                            }
+                        })
+                        .map(|f| serde_json::json!({"id":f.0,"name":f.1}))
+                        .collect();
+                    json(serde_json::json!({"files":res}))
+                } else if method == "POST" && path == "/drive/files" {
+                    let m: serde_json::Value = serde_json::from_str(&body).unwrap();
                     st.next += 1;
                     let id = format!("id{}", st.next);
                     st.files.push((
                         id.clone(),
-                        meta["name"].as_str().unwrap().into(),
-                        Some(meta["parents"][0].as_str().unwrap().into()),
-                        content,
-                        false,
+                        m["name"].as_str().unwrap().into(),
+                        None,
+                        String::new(),
+                        true,
                     ));
                     json(serde_json::json!({"id":id}))
-                }
-            } else {
-                json(serde_json::json!({})).with_status_code(404)
-            };
-            drop(st);
-            let _ = req.respond(resp);
+                } else if method == "GET" && path.starts_with("/drive/files/") {
+                    let id = path.trim_start_matches("/drive/files/").to_string();
+                    st.downloads += 1;
+                    match st.files.iter().find(|f| f.0 == id) {
+                        Some(f) => tiny_http::Response::from_string(format!("  {}\n", f.3)),
+                        None => json(serde_json::json!({})).with_status_code(404),
+                    }
+                } else if path.starts_with("/upload/files")
+                    && q.get("uploadType").map(String::as_str) == Some("multipart")
+                {
+                    let b = ctype.split("boundary=").nth(1).unwrap().to_string();
+                    let parts: Vec<&str> = body
+                        .split(&format!("--{b}"))
+                        .filter(|p| p.contains("\r\n\r\n"))
+                        .collect();
+                    let meta: serde_json::Value =
+                        serde_json::from_str(parts[0].split("\r\n\r\n").nth(1).unwrap().trim_end())
+                            .unwrap();
+                    let content = parts[1]
+                        .split_once("\r\n\r\n")
+                        .unwrap()
+                        .1
+                        .strip_suffix("\r\n")
+                        .unwrap()
+                        .to_string();
+                    if method == "PATCH" {
+                        let id = path.trim_start_matches("/upload/files/");
+                        match st.files.iter_mut().find(|f| f.0 == id) {
+                            Some(f) => {
+                                f.3 = content;
+                                json(serde_json::json!({"id":id}))
+                            }
+                            None => json(serde_json::json!({})).with_status_code(404),
+                        }
+                    } else {
+                        st.next += 1;
+                        let id = format!("id{}", st.next);
+                        st.files.push((
+                            id.clone(),
+                            meta["name"].as_str().unwrap().into(),
+                            Some(meta["parents"][0].as_str().unwrap().into()),
+                            content,
+                            false,
+                        ));
+                        json(serde_json::json!({"id":id}))
+                    }
+                } else {
+                    json(serde_json::json!({})).with_status_code(404)
+                };
+                drop(st);
+                let _ = req.respond(resp.with_header(tiny_http::Header::from_bytes(&b"Connection"[..], &b"close"[..]).unwrap()));
+            });
         }
     });
     base
@@ -306,6 +326,65 @@ fn oauth_pkce_sign_in_persists_credentials_and_syncs_roundtrip() {
     // sign-out removes stored credentials
     b.disconnect().unwrap();
     assert!(secrets.get(SECRET_GOOGLE_CREDENTIALS).unwrap().is_none());
+}
+
+/// Signed-in backend with stored credentials (no browser flow).
+fn signed_in(base: &str, state: &Arc<Mutex<State>>) -> GoogleDriveBackend {
+    state.lock().unwrap().valid_token = "AT".into();
+    let secrets: Arc<dyn SecretStore> = Arc::new(MemorySecrets::default());
+    let c = Credentials {
+        access_token: "AT".into(),
+        refresh_token: Some("RT".into()),
+        expiry_ms: now_ms() + 3_600_000,
+        scopes: vec![DRIVE_SCOPE.into()],
+    };
+    secrets
+        .set(
+            SECRET_GOOGLE_CREDENTIALS,
+            &serde_json::to_string(&c).unwrap(),
+        )
+        .unwrap();
+    backend(base, secrets, "F")
+}
+
+#[test]
+fn checks_reuse_cached_ids_and_recover_from_stale_ones() {
+    let state = Arc::new(Mutex::new(State::default()));
+    let base = start(state.clone());
+    let mut b = signed_in(&base, &state);
+    let tmp = tempfile::tempdir().unwrap();
+    let mut v = Vault::create_with_iterations(tmp.path(), "pw", "dev", 1000).unwrap();
+    v.add_entry(VaultEntry::new("x", "website"));
+    let k = derive_sync_key(&hash_sync_password("sync")).unwrap();
+    perform_sync(&mut b, &mut v, &k).unwrap();
+
+    // A warm check is a single request: the manifest download.
+    let before = state.lock().unwrap().queries.len();
+    assert_eq!(
+        check_for_updates(&mut b, &v.manifest).unwrap(),
+        SyncCheckResult::UpToDate
+    );
+    assert_eq!(state.lock().unwrap().queries.len(), before);
+
+    // Another device deleted and recreated every file: ids are stale → relist.
+    {
+        let mut st = state.lock().unwrap();
+        for f in st.files.iter_mut().filter(|f| !f.4) {
+            f.0 = format!("new-{}", f.0);
+        }
+    }
+    let remote = b.fetch_remote_data().unwrap().unwrap();
+    assert_eq!(remote.manifest, v.manifest);
+    v.add_entry(VaultEntry::new("y", "website"));
+    v.save().unwrap();
+    b.upload_data(&build_payload(&v, &k).unwrap()).unwrap();
+    let st = state.lock().unwrap();
+    assert_eq!(st.files.iter().filter(|f| f.1 == "vault.enc").count(), 1);
+    assert!(st
+        .files
+        .iter()
+        .filter(|f| !f.4)
+        .all(|f| f.0.starts_with("new-")));
 }
 
 #[test]

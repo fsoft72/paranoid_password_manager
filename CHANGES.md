@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-10-11 - desktop-rs: change master password, min length 5
+
+New menu entry "Change master password" (`ui/password.rs`). `Vault::change_password(old, new)` checks the old password, picks a new salt, re-derives the key and re-saves every file (rolls back the in-memory key if the write fails). `Session::change_master_password` then notifies the sync worker; the remote is unaffected (it uses the independent sync key). Test: `change_password_reencrypts_and_rejects_wrong_old_password`.
+
+Minimum master password length lowered from 12 to 5 in both desktop-rs (`MIN_PASSWORD_LENGTH`) and Flutter (`_MIN_PASSWORD_LENGTH`); upper, lower, digit and symbol are still required.
+
 ## 2026-10-11 - desktop-rs search matches field labels
 
 `VaultEntry::matches` also matches the label (name) of every template or custom field that holds a non-empty value. Labels of sensitive fields match too (a label is not secret); sensitive values still never match. Labels of empty fields are ignored, so a query like "notes" does not return every entry of a template. Test: `search_matches_labels_of_filled_fields_only`.

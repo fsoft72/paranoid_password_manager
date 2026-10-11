@@ -287,3 +287,73 @@ fn scheduler_debounce_poll_backoff() {
     assert_eq!(o.poll(99_999_999), None);
     assert_eq!(o.next_due(), None);
 }
+
+#[test]
+fn plan_sync_picks_the_cheapest_safe_plan() {
+    let m = |version, last_modified, dev: &str| SyncManifest {
+        version,
+        last_modified,
+        device_id: dev.into(),
+    };
+    let local = m(5, 50, "A");
+    // no remote yet → push
+    assert_eq!(plan_sync(&local, None, None), SyncPlan::PushOnly);
+    // same version → nothing to do
+    assert_eq!(
+        plan_sync(&local, Some(&local.clone()), None),
+        SyncPlan::UpToDate
+    );
+    // remote unchanged since the last sync → push without downloading
+    let base = m(4, 40, "A");
+    assert_eq!(
+        plan_sync(&local, Some(&base), Some(&base)),
+        SyncPlan::PushOnly
+    );
+    // remote written by someone else (or unknown base after a restart) → merge
+    let other = m(4, 45, "B");
+    assert_eq!(
+        plan_sync(&local, Some(&other), Some(&base)),
+        SyncPlan::Merge
+    );
+    assert_eq!(plan_sync(&local, Some(&base), None), SyncPlan::Merge);
+}
+
+#[test]
+fn pure_pull_adopts_the_remote_manifest_without_uploading() {
+    let k = key(&hash_sync_password("s"));
+    let remote = MemoryBackend::new();
+    let (_ta, mut a) = vault("a", "A");
+    let (_tb, mut b) = vault("b", "B");
+    a.add_entry(VaultEntry::new("from A", "website"));
+    a.add_otp(OtpEntry::new("otp-a", "JBSWY3DPEHPK3PXP"));
+    a.create_workspace("Work").unwrap();
+    perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
+    // First contact: B uploads its own built-in templates, A picks them up.
+    perform_sync(&mut remote.clone(), &mut b, &k).unwrap();
+    perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    a.add_entry(VaultEntry::new("from A", "website"));
+    perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
+    let pushed = remote.remote.lock().unwrap().clone().unwrap();
+
+    // B changed nothing: it pulls, and the remote stays as A wrote it.
+    let (_, payload) = merge_remote(&mut b, Some(pushed.clone()), &k).unwrap();
+    assert!(payload.is_none());
+    assert_eq!(b.manifest, pushed.manifest);
+    assert_eq!(b.entries.len(), 2);
+    assert_eq!(
+        check_for_updates(&mut remote.clone(), &b.manifest).unwrap(),
+        SyncCheckResult::UpToDate
+    );
+    // the adopted manifest survives a reload from disk
+    let on_disk: SyncManifest = serde_json::from_str(
+        &std::fs::read_to_string(_tb.path().join("sync_manifest.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(on_disk, pushed.manifest);
+
+    // B with an extra local entry must upload the merge.
+    b.add_entry(VaultEntry::new("from B", "website"));
+    let (_, payload) = merge_remote(&mut b, Some(pushed), &k).unwrap();
+    assert!(payload.is_some());
+}

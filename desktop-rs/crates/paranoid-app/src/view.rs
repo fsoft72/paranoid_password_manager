@@ -4,6 +4,7 @@ use crate::ui::{
     import::ImportForm,
     manage::{TemplateForm, WorkspacesForm},
     otp::{OtpForm, OtpToolsForm},
+    password::PasswordForm,
     settings::SettingsForm,
 };
 use paranoid_core::backup::BackupData;
@@ -20,6 +21,7 @@ pub enum View {
     Settings(Box<SettingsForm>),
     Backup(Box<BackupForm>),
     Import(Box<ImportForm>),
+    ChangePassword(Box<PasswordForm>),
     About,
 }
 

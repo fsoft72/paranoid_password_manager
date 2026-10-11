@@ -156,6 +156,26 @@ impl Vault {
         Ok(v)
     }
 
+    /// Re-encrypts the vault under `new_password` (new salt, current KDF).
+    /// Fails with [`Error::AuthFailed`] when `old_password` is wrong; the vault
+    /// is left untouched in that case, and also when writing the files fails.
+    pub fn change_password(&mut self, old_password: &str, new_password: &str) -> Result<()> {
+        let iterations = self.iterations_override.unwrap_or(PBKDF2_ITERATIONS);
+        let candidate = derive_v2(old_password, &self.salt, iterations);
+        if !verify_check_token(&make_check_token(&self.key), &candidate) {
+            return Err(Error::AuthFailed);
+        }
+        let old = (self.key.clone(), self.salt.clone(), self.iterations_override);
+        self.salt = random_bytes::<SALT_LENGTH>().to_vec();
+        self.key = derive_v2(new_password, &self.salt, PBKDF2_ITERATIONS);
+        self.iterations_override = Some(PBKDF2_ITERATIONS);
+        if let Err(e) = self.save() {
+            (self.key, self.salt, self.iterations_override) = old;
+            return Err(e);
+        }
+        Ok(())
+    }
+
     pub fn dir(&self) -> &Path {
         &self.dir
     }
@@ -242,8 +262,21 @@ impl Vault {
     /// Writes every file (all `.tmp` first, then renames, `vault.meta` last) and
     /// bumps the sync manifest.
     pub fn save(&mut self) -> Result<()> {
-        std::fs::create_dir_all(&self.dir)?;
         self.manifest.bump(&self.device_id);
+        self.write_files()
+    }
+
+    /// Writes every file like [`Vault::save`], but adopts `manifest` instead of
+    /// bumping it: used after a pull whose result equals the remote data, so
+    /// the local copy is marked as identical to the remote.
+    pub fn save_with_manifest(&mut self, manifest: SyncManifest) -> Result<()> {
+        self.manifest = manifest;
+        self.write_files()
+    }
+
+    /// Writes every file (all `.tmp` first, then renames, `vault.meta` last).
+    fn write_files(&mut self) -> Result<()> {
+        std::fs::create_dir_all(&self.dir)?;
 
         let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
         let mut stage = |name: &str, data: &str| -> Result<()> {

@@ -174,3 +174,79 @@ fn replacing_remote_overwrites_data_under_an_old_sync_password() {
     assert_eq!(*replaced.lock().unwrap(), 1);
     rt.stop();
 }
+
+/// Counts the full downloads and uploads that reach the remote.
+#[derive(Clone)]
+struct Counting {
+    inner: MemoryBackend,
+    fetches: Arc<Mutex<u32>>,
+    uploads: Arc<Mutex<u32>>,
+}
+
+impl SyncBackend for Counting {
+    fn name(&self) -> &str {
+        "Counting"
+    }
+    fn is_authenticated(&self) -> bool {
+        true
+    }
+    fn fetch_remote_manifest(&mut self) -> paranoid_core::Result<Option<SyncManifest>> {
+        self.inner.fetch_remote_manifest()
+    }
+    fn fetch_remote_data(&mut self) -> paranoid_core::Result<Option<SyncPayload>> {
+        *self.fetches.lock().unwrap() += 1;
+        self.inner.fetch_remote_data()
+    }
+    fn upload_data(&mut self, payload: &SyncPayload) -> paranoid_core::Result<()> {
+        *self.uploads.lock().unwrap() += 1;
+        self.inner.upload_data(payload)
+    }
+    fn test_connection(&mut self) -> paranoid_core::Result<bool> {
+        Ok(true)
+    }
+    fn disconnect(&mut self) -> paranoid_core::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn startup_pull_does_not_upload_and_later_pushes_do_not_download() {
+    let remote = MemoryBackend::new();
+    let key = derive_sync_key(&hash_sync_password("s")).unwrap();
+    let (ta, tb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut a = Vault::create_with_iterations(ta.path(), "a", "A", 1000).unwrap();
+    a.add_entry(VaultEntry::new("from A", "website"));
+    perform_sync(&mut remote.clone(), &mut a, &key).unwrap();
+
+    let counting = Counting {
+        inner: remote.clone(),
+        fetches: Arc::new(Mutex::new(0)),
+        uploads: Arc::new(Mutex::new(0)),
+    };
+    let b = Arc::new(Mutex::new(
+        Vault::create_with_iterations(tb.path(), "b", "B", 1000).unwrap(),
+    ));
+    let rt = SyncRuntime::start(
+        b.clone(),
+        Box::new(counting.clone()),
+        key,
+        fast(),
+        Arc::new(|| {}),
+    );
+
+    // Startup: B pulls A's data, nothing to send back.
+    wait_for("B pulled", || rt.state().revision >= 1);
+    assert_eq!(*counting.fetches.lock().unwrap(), 1);
+    assert_eq!(*counting.uploads.lock().unwrap(), 0);
+
+    // A local change is pushed without downloading the remote again.
+    {
+        let mut v = b.lock().unwrap();
+        v.add_entry(VaultEntry::new("from B", "website"));
+        v.save().unwrap();
+    }
+    rt.send(SyncCommand::LocalChange);
+    wait_for("B pushed", || *counting.uploads.lock().unwrap() == 1);
+    assert_eq!(*counting.fetches.lock().unwrap(), 1);
+    rt.stop();
+}

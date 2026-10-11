@@ -6,6 +6,7 @@ pub mod entry;
 pub mod import;
 pub mod manage;
 pub mod otp;
+pub mod password;
 pub mod settings;
 pub mod widgets;
 
