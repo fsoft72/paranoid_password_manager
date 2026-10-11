@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-11 - Fix Android release build
+
+`do_publish.sh --force` failed on Flutter's minimum toolchain checks. Gradle wrapper 8.12 -> 8.14, AGP 8.9.1 -> 8.11.1, Kotlin plugin 2.1.0 -> 2.2.20. Kept the Flutter migrator opt-outs (`android.newDsl=false`, `android.builtInKotlin=false`). versionCode bumped to 85 by the publish script.
+
 ## 2026-10-11 - Hide empty fields in desktop-rs entry view
 
 The read-only entry view now shows only fields that have a value. Section headers are shown only when followed by at least one visible field.
