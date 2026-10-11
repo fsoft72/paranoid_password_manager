@@ -70,6 +70,12 @@ pub trait SecretStore: Send + Sync {
     fn get(&self, key: &str) -> Result<Option<String>>;
     fn set(&self, key: &str, value: &str) -> Result<()>;
     fn delete(&self, key: &str) -> Result<()>;
+
+    /// Re-encrypts stored secrets under `new_key` after a master password
+    /// change. Stores that do not depend on the vault key do nothing.
+    fn rekey(&self, _new_key: &KeyMaterial) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// In-memory store (tests, or when nothing else is available).
@@ -94,28 +100,27 @@ impl SecretStore for MemorySecrets {
 /// vault key (so it is readable only while the vault is unlocked).
 pub struct FileSecrets {
     path: PathBuf,
-    key: KeyMaterial,
+    key: Mutex<KeyMaterial>,
 }
 
 impl FileSecrets {
     pub fn new(vault_dir: &Path, key: KeyMaterial) -> Self {
         Self {
             path: vault_dir.join("secrets.enc"),
-            key,
+            key: Mutex::new(key),
         }
     }
     fn read(&self) -> Result<BTreeMap<String, String>> {
+        let key = self.key.lock().unwrap().clone();
         match std::fs::read_to_string(&self.path) {
-            Ok(t) => Ok(serde_json::from_str(&dec3(&t, &self.key)?)?),
+            Ok(t) => Ok(serde_json::from_str(&dec3(&t, &key)?)?),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
             Err(e) => Err(e.into()),
         }
     }
     fn write(&self, m: &BTreeMap<String, String>) -> Result<()> {
-        atomic_write(
-            &self.path,
-            enc3(&serde_json::to_string(m)?, &self.key).as_bytes(),
-        )
+        let key = self.key.lock().unwrap().clone();
+        atomic_write(&self.path, enc3(&serde_json::to_string(m)?, &key).as_bytes())
     }
 }
 
@@ -132,6 +137,20 @@ impl SecretStore for FileSecrets {
         let mut m = self.read()?;
         m.remove(k);
         self.write(&m)
+    }
+    /// Reads `secrets.enc` with the current key, rewrites it under `new_key`
+    /// and keeps using `new_key` from then on. The key is switched only after
+    /// the write succeeded.
+    fn rekey(&self, new_key: &KeyMaterial) -> Result<()> {
+        let m = self.read()?;
+        if self.path.exists() {
+            atomic_write(
+                &self.path,
+                enc3(&serde_json::to_string(&m)?, new_key).as_bytes(),
+            )?;
+        }
+        *self.key.lock().unwrap() = new_key.clone();
+        Ok(())
     }
 }
 
@@ -162,5 +181,9 @@ impl SecretStore for FallbackSecrets {
         let a = self.primary.delete(k);
         let b = self.fallback.delete(k);
         a.and(b)
+    }
+    fn rekey(&self, new_key: &KeyMaterial) -> Result<()> {
+        self.primary.rekey(new_key)?;
+        self.fallback.rekey(new_key)
     }
 }

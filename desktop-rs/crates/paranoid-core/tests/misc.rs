@@ -101,3 +101,23 @@ fn file_secrets_are_encrypted_and_fallback_works() {
     ok.set("b", "2").unwrap();
     assert_eq!(ok.get("b").unwrap().as_deref(), Some("2"));
 }
+
+#[test]
+fn file_secrets_rekey_rewrites_the_file_under_the_new_key() {
+    let tmp = tempfile::tempdir().unwrap();
+    let old = derive_v2("old", &[1u8; 16], 1000);
+    let new = derive_v2("new", &[2u8; 16], 1000);
+    let f = FileSecrets::new(tmp.path(), old.clone());
+    f.set("syncPassword", "hash").unwrap();
+
+    f.rekey(&new).unwrap();
+    assert_eq!(f.get("syncPassword").unwrap().as_deref(), Some("hash"));
+    assert_eq!(
+        FileSecrets::new(tmp.path(), new)
+            .get("syncPassword")
+            .unwrap()
+            .as_deref(),
+        Some("hash")
+    );
+    assert!(FileSecrets::new(tmp.path(), old).get("syncPassword").is_err());
+}

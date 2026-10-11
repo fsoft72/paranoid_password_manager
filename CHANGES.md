@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-11 - desktop-rs: master password change no longer breaks sync
+
+`secrets.enc` (file secret store used when the OS keyring is unavailable: sync password hash, Drive tokens) is encrypted with the vault key, but `change_password` did not re-encrypt it: after the next unlock the secrets were unreadable and sync could not start. New `SecretStore::rekey` (no-op by default; `FileSecrets` rewrites the file under the new key, `FallbackSecrets` delegates to both stores). `Session::change_master_password` calls it and restores the old password if rekeying fails. Tests: `file_secrets_rekey_rewrites_the_file_under_the_new_key`, `change_master_password_keeps_file_secrets_readable`.
+
 ## 2026-10-11 - desktop-rs: change master password, min length 5
 
 New menu entry "Change master password" (`ui/password.rs`). `Vault::change_password(old, new)` checks the old password, picks a new salt, re-derives the key and re-saves every file (rolls back the in-memory key if the write fails). `Session::change_master_password` then notifies the sync worker; the remote is unaffected (it uses the independent sync key). Test: `change_password_reencrypts_and_rejects_wrong_old_password`.

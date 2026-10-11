@@ -69,8 +69,18 @@ impl Session {
 
     /// Re-encrypts the vault under a new master password and tells the sync
     /// worker (the remote is encrypted with the independent sync key).
+    ///
+    /// The file secret store (`secrets.enc`: sync password, Drive tokens) is
+    /// encrypted with the vault key, so it is re-encrypted too; if that fails
+    /// the vault goes back to the old password, otherwise the secrets would be
+    /// unreadable at the next unlock.
     pub fn change_master_password(&mut self, old: &str, new: &str) -> Result<()> {
         self.vault().change_password(old, new)?;
+        let new_key = self.vault().key().clone();
+        if let Err(e) = self.secrets.rekey(&new_key) {
+            self.vault().change_password(new, old)?;
+            return Err(e);
+        }
         self.dirty_since = None;
         if let Some(s) = &self.sync {
             s.send(SyncCommand::LocalChange);
@@ -367,6 +377,24 @@ mod tests {
 
         s.set_sync_password("two").unwrap();
         assert_eq!(flag(&s).as_deref(), Some("true"));
+    }
+
+    #[test]
+    fn change_master_password_keeps_file_secrets_readable() {
+        let tmp = tempfile::tempdir().unwrap();
+        let v = Vault::create_with_iterations(tmp.path(), "pw", "dev", 1000).unwrap();
+        let file = FileSecrets::new(v.dir(), v.key().clone());
+        let mut s = Session::new(v, Arc::new(file));
+        s.set_sync_password("sync").unwrap();
+
+        s.change_master_password("pw", "newpw").unwrap();
+
+        let v = Vault::unlock(tmp.path(), "newpw", "dev").unwrap();
+        let reopened = FileSecrets::new(v.dir(), v.key().clone());
+        assert_eq!(
+            reopened.get(SECRET_SYNC_PASSWORD).unwrap(),
+            Some(hash_sync_password("sync"))
+        );
     }
 
     #[test]
