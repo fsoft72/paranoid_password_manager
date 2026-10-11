@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-11 - build-paranoid.sh embeds the Google OAuth client
+
+`script/build-paranoid.sh` now exports `PARANOID_GOOGLE_CLIENT_ID` / `PARANOID_GOOGLE_CLIENT_SECRET` from `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in the project `.env` (read without sourcing, never printed; variables already in the environment win). Fixes "Google client ID / secret not configured" when signing in from a binary built without them. Warns when the values are missing.
+
 ## 2026-10-11 - Mandatory sync password in desktop-rs
 
 Same behaviour as the Flutter app: the vault key is never used for the remote any more (`sync_key_for(None)` returns `Error::SyncPasswordRequired`).
