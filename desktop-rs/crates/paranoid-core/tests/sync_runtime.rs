@@ -135,3 +135,42 @@ fn wrong_sync_password_shows_error_without_losing_local_data() {
     assert_eq!(b.lock().unwrap().entries.len(), 1);
     rt.stop();
 }
+
+#[test]
+fn replacing_remote_overwrites_data_under_an_old_sync_password() {
+    let remote = MemoryBackend::new();
+    let old = derive_sync_key(&hash_sync_password("old")).unwrap();
+    let new = derive_sync_key(&hash_sync_password("new")).unwrap();
+    let (ta, tb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut a = Vault::create_with_iterations(ta.path(), "a", "A", 1000).unwrap();
+    a.add_entry(VaultEntry::new("old remote data", "website"));
+    perform_sync(&mut remote.clone(), &mut a, &old).unwrap();
+
+    let b = Arc::new(Mutex::new(
+        Vault::create_with_iterations(tb.path(), "b", "B", 1000).unwrap(),
+    ));
+    b.lock()
+        .unwrap()
+        .add_entry(VaultEntry::new("B local data", "website"));
+    let replaced = Arc::new(Mutex::new(0u32));
+    let r = replaced.clone();
+    let rt = SyncRuntime::start_replacing_remote(
+        b.clone(),
+        Box::new(remote.clone()),
+        new.clone(),
+        fast(),
+        Arc::new(|| {}),
+        Arc::new(move || *r.lock().unwrap() += 1),
+    );
+    wait_for("remote replaced", || *replaced.lock().unwrap() == 1);
+    wait_for("synced", || rt.state().revision >= 1);
+
+    let payload = remote.remote.lock().unwrap().clone().unwrap();
+    let json = dec3(&payload.encrypted_vault, &new).unwrap();
+    assert!(json.contains("B local data"));
+    assert!(!json.contains("old remote data"));
+    assert!(dec3(&payload.encrypted_vault, &old).is_err());
+    // The flag callback fires once only; later syncs merge normally.
+    assert_eq!(*replaced.lock().unwrap(), 1);
+    rt.stop();
+}

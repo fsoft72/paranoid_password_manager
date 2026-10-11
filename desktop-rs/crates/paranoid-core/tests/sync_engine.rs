@@ -148,16 +148,18 @@ fn network_errors_surface() {
 }
 
 #[test]
-fn vault_key_is_used_when_no_sync_password() {
+fn sync_key_requires_a_sync_password_and_never_uses_the_vault_key() {
     let (_t, a) = vault("a", "A");
-    let k = sync_key_for(&a, None).unwrap();
-    assert_eq!(k.as_bytes(), a.key().as_bytes());
-    assert_ne!(
-        sync_key_for(&a, Some(&hash_sync_password("x")))
-            .unwrap()
-            .as_bytes(),
-        a.key().as_bytes()
-    );
+    assert!(matches!(
+        sync_key_for(None),
+        Err(paranoid_core::Error::SyncPasswordRequired)
+    ));
+    assert!(matches!(
+        sync_key_for(Some("")),
+        Err(paranoid_core::Error::SyncPasswordRequired)
+    ));
+    let k = sync_key_for(Some(&hash_sync_password("x"))).unwrap();
+    assert_ne!(k.as_bytes(), a.key().as_bytes());
 }
 
 /// A remote written by the Flutter app (fixture) can be pulled by the Rust client.

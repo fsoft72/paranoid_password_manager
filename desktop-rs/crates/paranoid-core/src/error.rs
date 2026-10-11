@@ -30,4 +30,6 @@ pub enum Error {
     Network(String),
     #[error("sync error: {0}")]
     Sync(String),
+    #[error("a sync password is required: set one in Settings to resume sync")]
+    SyncPasswordRequired,
 }

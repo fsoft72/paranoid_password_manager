@@ -2,8 +2,8 @@
 //! the lock is taken only for the (CPU-bound) merge + save phase.
 
 use super::{
-    check_for_updates, merge_remote, SchedAction, Scheduler, SyncBackend, SyncCheckResult,
-    SyncOutcome, SyncStatus, Timing,
+    build_payload, check_for_updates, merge_remote, SchedAction, Scheduler, SyncBackend,
+    SyncCheckResult, SyncOutcome, SyncStatus, Timing,
 };
 use crate::crypto::KeyMaterial;
 use crate::store::Vault;
@@ -47,6 +47,38 @@ impl SyncRuntime {
         timing: Timing,
         on_change: Arc<dyn Fn() + Send + Sync>,
     ) -> Self {
+        Self::start_inner(vault, backend, sync_key, timing, on_change, None)
+    }
+
+    /// Like [`SyncRuntime::start`], but the first sync replaces the remote with
+    /// local data (the sync password changed, so the remote is under an old key).
+    /// `on_replaced` runs once the upload succeeded; until then the replacement is retried.
+    pub fn start_replacing_remote(
+        vault: Arc<Mutex<Vault>>,
+        backend: Box<dyn SyncBackend>,
+        sync_key: KeyMaterial,
+        timing: Timing,
+        on_change: Arc<dyn Fn() + Send + Sync>,
+        on_replaced: Arc<dyn Fn() + Send + Sync>,
+    ) -> Self {
+        Self::start_inner(
+            vault,
+            backend,
+            sync_key,
+            timing,
+            on_change,
+            Some(on_replaced),
+        )
+    }
+
+    fn start_inner(
+        vault: Arc<Mutex<Vault>>,
+        backend: Box<dyn SyncBackend>,
+        sync_key: KeyMaterial,
+        timing: Timing,
+        on_change: Arc<dyn Fn() + Send + Sync>,
+        on_replaced: Option<Arc<dyn Fn() + Send + Sync>>,
+    ) -> Self {
         let (tx, rx) = channel();
         let state = Arc::new(Mutex::new(SyncState::default()));
         let st = state.clone();
@@ -59,6 +91,7 @@ impl SyncRuntime {
                     key: sync_key,
                     state: st,
                     on_change,
+                    on_replaced,
                     sched: Scheduler::with_timing(timing),
                     t0: Instant::now(),
                     clear_at: None,
@@ -102,6 +135,8 @@ struct Worker {
     key: KeyMaterial,
     state: Arc<Mutex<SyncState>>,
     on_change: Arc<dyn Fn() + Send + Sync>,
+    /// Set while the remote must still be replaced with local data.
+    on_replaced: Option<Arc<dyn Fn() + Send + Sync>>,
     sched: Scheduler,
     t0: Instant,
     clear_at: Option<u64>,
@@ -197,6 +232,14 @@ impl Worker {
 
     /// `Ok(None)` = nothing to do (already up to date).
     fn run_action(&mut self, action: SchedAction) -> crate::Result<Option<SyncOutcome>> {
+        if let Some(done) = self.on_replaced.clone() {
+            self.set(SyncStatus::Syncing, "");
+            let payload = build_payload(&self.vault.lock().unwrap(), &self.key)?;
+            self.backend.upload_data(&payload)?; // network, no lock held
+            self.on_replaced = None;
+            done();
+            return Ok(Some(SyncOutcome::default()));
+        }
         if action == SchedAction::CheckAndSync {
             self.set(SyncStatus::Checking, "");
             let local = self.vault.lock().unwrap().manifest.clone();

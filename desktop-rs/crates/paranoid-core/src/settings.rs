@@ -59,6 +59,9 @@ impl Settings {
 }
 
 pub const SECRET_SYNC_PASSWORD: &str = "syncPassword";
+/// "true" while the remote still holds data under a previous sync password:
+/// the next sync replaces it with local data, then the flag is deleted.
+pub const SECRET_SYNC_REPLACE_REMOTE: &str = "syncReplaceRemote";
 pub const SECRET_GOOGLE_CLIENT_ID: &str = "googleClientId";
 pub const SECRET_GOOGLE_CLIENT_SECRET: &str = "googleClientSecret";
 pub const SECRET_GOOGLE_CREDENTIALS: &str = "google_drive_credentials";

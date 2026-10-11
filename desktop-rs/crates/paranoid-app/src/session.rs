@@ -89,7 +89,8 @@ impl Session {
         }
     }
 
-    /// Starts the background worker with an arbitrary backend (used by tests and by Drive).
+    /// Starts the background worker with an arbitrary backend (tests).
+    #[cfg(test)]
     pub fn start_sync_with(
         &mut self,
         backend: Box<dyn SyncBackend>,
@@ -97,18 +98,50 @@ impl Session {
         timing: Timing,
         on_change: Arc<dyn Fn() + Send + Sync>,
     ) {
+        self.start_sync_runtime(backend, key, timing, on_change, false);
+    }
+
+    /// Starts the worker; with `replace_remote` the first sync replaces the remote
+    /// with local data and then deletes the [`SECRET_SYNC_REPLACE_REMOTE`] flag.
+    pub fn start_sync_runtime(
+        &mut self,
+        backend: Box<dyn SyncBackend>,
+        key: KeyMaterial,
+        timing: Timing,
+        on_change: Arc<dyn Fn() + Send + Sync>,
+        replace_remote: bool,
+    ) {
         self.stop_sync();
-        self.sync = Some(SyncRuntime::start(
-            self.vault.clone(),
-            backend,
-            key,
-            timing,
-            on_change,
-        ));
+        let vault = self.vault.clone();
+        self.sync = Some(if replace_remote {
+            let secrets = self.secrets.clone();
+            let on_replaced: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+                let _ = secrets.delete(SECRET_SYNC_REPLACE_REMOTE);
+            });
+            SyncRuntime::start_replacing_remote(vault, backend, key, timing, on_change, on_replaced)
+        } else {
+            SyncRuntime::start(vault, backend, key, timing, on_change)
+        });
+    }
+
+    /// Stores the hash of `password` as the sync password.
+    ///
+    /// A password different from the stored one marks the remote for replacement
+    /// (it is encrypted with the previous key and cannot be merged). Saving the
+    /// same password again changes nothing.
+    pub fn set_sync_password(&self, password: &str) -> Result<()> {
+        let hash = paranoid_core::crypto::hash_sync_password(password);
+        let changed = self.secrets.get(SECRET_SYNC_PASSWORD)?.as_deref() != Some(hash.as_str());
+        self.secrets.set(SECRET_SYNC_PASSWORD, &hash)?;
+        if changed {
+            self.secrets.set(SECRET_SYNC_REPLACE_REMOTE, "true")?;
+        }
+        Ok(())
     }
 
     /// Builds the Drive backend from settings + secrets and starts syncing.
-    /// Does nothing when sync is disabled or Drive is not signed in.
+    /// Does nothing when sync is disabled, Drive is not signed in or no sync
+    /// password is set (sync is paused until the user sets one).
     pub fn start_sync(
         &mut self,
         settings: &Settings,
@@ -122,8 +155,19 @@ impl Session {
             return Ok(false);
         }
         let hash = self.secrets.get(SECRET_SYNC_PASSWORD)?;
-        let key = sync_key_for(&self.vault(), hash.as_deref())?;
-        self.start_sync_with(Box::new(backend), key, Timing::default(), on_change);
+        if hash.as_deref().is_none_or(str::is_empty) {
+            return Ok(false);
+        }
+        let key = sync_key_for(hash.as_deref())?;
+        let replace_remote =
+            self.secrets.get(SECRET_SYNC_REPLACE_REMOTE)?.as_deref() == Some("true");
+        self.start_sync_runtime(
+            Box::new(backend),
+            key,
+            Timing::default(),
+            on_change,
+            replace_remote,
+        );
         Ok(true)
     }
 
@@ -294,5 +338,52 @@ mod tests {
             "no Drive credentials → not started"
         );
         assert!(!s.sync_active());
+    }
+
+    #[test]
+    fn set_sync_password_marks_the_remote_only_when_it_changes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let s = session(tmp.path());
+        let flag = |s: &Session| s.secrets.get(SECRET_SYNC_REPLACE_REMOTE).unwrap();
+
+        assert_eq!(flag(&s), None);
+        s.set_sync_password("one").unwrap();
+        assert_eq!(flag(&s).as_deref(), Some("true"));
+
+        s.secrets.delete(SECRET_SYNC_REPLACE_REMOTE).unwrap();
+        s.set_sync_password("one").unwrap();
+        assert_eq!(flag(&s), None, "same password must not mark the remote");
+
+        s.set_sync_password("two").unwrap();
+        assert_eq!(flag(&s).as_deref(), Some("true"));
+    }
+
+    #[test]
+    fn replace_flag_is_deleted_after_the_remote_was_replaced() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut s = session(tmp.path());
+        s.set_sync_password("pw").unwrap();
+        let remote = MemoryBackend::new();
+        let key = derive_sync_key(&hash_sync_password("pw")).unwrap();
+        s.start_sync_runtime(
+            Box::new(remote.clone()),
+            key,
+            Timing {
+                debounce: 30,
+                poll: 150,
+                max_retry: 500,
+                offline_retry: 100,
+                resync_delay: 10,
+            },
+            Arc::new(|| {}),
+            true,
+        );
+        let end = Instant::now() + Duration::from_secs(10);
+        while s.secrets.get(SECRET_SYNC_REPLACE_REMOTE).unwrap().is_some() {
+            assert!(Instant::now() < end, "flag never cleared");
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        assert!(remote.remote.lock().unwrap().is_some());
+        s.stop_sync();
     }
 }

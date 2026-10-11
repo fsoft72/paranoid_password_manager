@@ -20,12 +20,15 @@ pub struct SyncOutcome {
     pub deleted_workspaces: Vec<String>,
 }
 
-/// Key used to encrypt the remote copy: derived from the sync password hash when
-/// one is configured, otherwise the vault's own key.
-pub fn sync_key_for(vault: &Vault, sync_hash: Option<&str>) -> Result<KeyMaterial> {
+/// Key used to encrypt the remote copy, derived from the sync password hash.
+///
+/// The sync password is mandatory: the vault key is never used for the remote,
+/// because it changes on every master password change or KDF migration and
+/// differs between devices (each has its own salt).
+pub fn sync_key_for(sync_hash: Option<&str>) -> Result<KeyMaterial> {
     match sync_hash.filter(|h| !h.is_empty()) {
         Some(h) => derive_sync_key(h),
-        None => Ok(vault.key().clone()),
+        None => Err(Error::SyncPasswordRequired),
     }
 }
 

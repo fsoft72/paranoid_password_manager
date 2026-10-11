@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-10-11 - Mandatory sync password in desktop-rs
+
+Same behaviour as the Flutter app: the vault key is never used for the remote any more (`sync_key_for(None)` returns `Error::SyncPasswordRequired`).
+
+- Without a sync password `Session::start_sync` does not start sync (paused). Settings shows "Sync is paused: set a sync password to resume." and "Sign in with Google" is disabled until a password is set. The "Clear" button was removed.
+- `Session::set_sync_password` stores the hash and, when it differs from the stored one, sets the secret `syncReplaceRemote`. `SyncRuntime::start_replacing_remote` then replaces the remote with local data on its first sync and deletes the flag only after the upload succeeded (retried otherwise, survives restarts).
+- Tests: `sync_key_requires_a_sync_password_and_never_uses_the_vault_key`, `replacing_remote_overwrites_data_under_an_old_sync_password`, and session tests for the flag.
+- Known: `wrong_sync_password_shows_error_without_losing_local_data` is flaky (fails on the previous commit too): the Error status is often replaced by Checking/Syncing before the test polls it. Not changed here.
+
 ## 2026-10-11 - Mandatory sync password for Google Drive sync (Flutter)
 
 Sync used to fall back to the master-derived key when no sync password was set. That key changes on every master password change and KDF migration (new salt) and differs between devices, so the remote became undecryptable and multi-device sync could not work. The sync password is now required.

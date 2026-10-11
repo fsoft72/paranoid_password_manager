@@ -6,7 +6,6 @@ use crate::session::{build_drive_backend, google_client};
 use crate::theme;
 use crate::view::View;
 use eframe::egui::{self, RichText, Ui};
-use paranoid_core::crypto::hash_sync_password;
 use paranoid_core::settings::*;
 use paranoid_core::sync::{SyncCommand, SyncStatus};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -189,9 +188,17 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
                         "Enter your Google OAuth client ID and secret below, then sign in.",
                     );
                 }
-                if primary_button(ui, "Sign in with Google").clicked() {
-                    start_sign_in(env, f);
+                if !f.has_sync_pw {
+                    ui.colored_label(
+                        theme::TERTIARY,
+                        "Set a sync password (below) before signing in.",
+                    );
                 }
+                ui.add_enabled_ui(f.has_sync_pw, |ui| {
+                    if primary_button(ui, "Sign in with Google").clicked() {
+                        start_sign_in(env, f);
+                    }
+                });
             }
         }
         ui.add_space(6.0);
@@ -217,7 +224,7 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
 
     card(ui, |ui| {
         field_label(ui, "Sync password");
-        muted(ui, "Encrypts the data stored on Drive. Every device must use the same one. If you leave it empty, the vault key is used instead (all devices then need the same master password).");
+        muted(ui, "Required. Encrypts the data stored on Drive; every device must use the same one. Changing it replaces the backup on Drive.");
         ui.horizontal(|ui| {
             secret_input(
                 ui,
@@ -238,8 +245,7 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
                 )
                 .clicked()
             {
-                let hash = hash_sync_password(&f.sync_pw);
-                match env.session.secrets.set(SECRET_SYNC_PASSWORD, &hash) {
+                match env.session.set_sync_password(&f.sync_pw) {
                     Ok(()) => {
                         f.sync_pw.clear();
                         f.has_sync_pw = true;
@@ -250,14 +256,6 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
                         .toasts
                         .err(format!("Cannot store the sync password: {e}")),
                 }
-            }
-            if ui
-                .add_enabled(f.has_sync_pw, egui::Button::new("Clear"))
-                .clicked()
-            {
-                let _ = env.session.secrets.delete(SECRET_SYNC_PASSWORD);
-                f.has_sync_pw = false;
-                restart_sync(env);
             }
         });
     });
@@ -302,6 +300,12 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
                 if ui.button("Sync now").clicked() {
                     env.session.sync_send(SyncCommand::ForceSync);
                 }
+            }
+            None if env.settings.sync_enabled && f.signed_in && !f.has_sync_pw => {
+                ui.colored_label(
+                    theme::ERROR,
+                    "Sync is paused: set a sync password to resume.",
+                );
             }
             None => muted(ui, "Sync is not running."),
         }
