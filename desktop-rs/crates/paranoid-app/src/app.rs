@@ -9,7 +9,7 @@ use crate::ui::manage::{edit_template, templates, workspaces};
 use crate::ui::otp::{edit_otp, otp_list, otp_tools, OtpForm, OtpToolsForm};
 use crate::ui::settings::{restart_sync, settings, status_text, SettingsForm};
 use crate::ui::widgets::*;
-use crate::ui::{backup::backup, Env, Nav, Toasts};
+use crate::ui::{backup::backup, import::import, Env, Nav, Toasts};
 use crate::view::{Confirm, ConfirmAction, View};
 use crate::{icons, theme};
 use eframe::egui::{self, RichText};
@@ -307,6 +307,10 @@ impl ParanoidApp {
                                 main.view = View::Backup(Box::default());
                                 ui.close_menu();
                             }
+                            if ui.button("Import from others...").clicked() {
+                                main.view = View::Import(Box::default());
+                                ui.close_menu();
+                            }
                             if ui.button("Settings").clicked() {
                                 main.view = View::Settings(Box::new(SettingsForm::load(&env)));
                                 ui.close_menu();
@@ -406,6 +410,7 @@ impl ParanoidApp {
                     View::Workspaces(f) => workspaces(ui, &mut env, f),
                     View::Settings(f) => settings(ui, &mut env, f),
                     View::Backup(f) => backup(ui, &mut env, f),
+                    View::Import(f) => import(ui, &mut env, f),
                     View::About => about(ui),
                 };
                 if n.is_some() {

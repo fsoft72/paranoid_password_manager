@@ -1,6 +1,7 @@
 use crate::ui::{
     backup::BackupForm,
     entry::{EntryForm, EntryViewState},
+    import::ImportForm,
     manage::{TemplateForm, WorkspacesForm},
     otp::{OtpForm, OtpToolsForm},
     settings::SettingsForm,
@@ -18,6 +19,7 @@ pub enum View {
     Workspaces(Box<WorkspacesForm>),
     Settings(Box<SettingsForm>),
     Backup(Box<BackupForm>),
+    Import(Box<ImportForm>),
     About,
 }
 

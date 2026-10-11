@@ -18,6 +18,7 @@ import '../screens/entry_view.dart';
 import '../utils/color_utils.dart';
 import 'config_screen.dart';
 import 'export_data_screen.dart';
+import 'import_others_screen.dart';
 import 'otp_list_screen.dart';
 import 'template_choose.dart';
 import 'template_manager.dart';
@@ -380,6 +381,12 @@ class _HomeScreenState extends State<HomeScreen> {
             child: const Text('Export backup'),
             onTap: () {
               Get.to(() => const ExportDataScreen());
+            }),
+        PopupMenuItem(
+            value: 5,
+            child: const Text('Import from others...'),
+            onTap: () {
+              Get.to(() => const ImportOthersScreen());
             }),
         PopupMenuItem(
           value: 3,

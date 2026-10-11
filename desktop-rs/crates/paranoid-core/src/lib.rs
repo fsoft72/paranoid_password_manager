@@ -4,6 +4,7 @@
 pub mod backup;
 pub mod crypto;
 pub mod error;
+pub mod import;
 pub mod model;
 pub mod otp;
 pub mod security;

@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-11 - Import from others (Enpass JSON)
+
+New "Import from others..." menu item in the Flutter app (`lib/import/`, `lib/screens/import_others_screen.dart`) and in desktop-rs (`paranoid-core/src/import/`, `ui/import.rs`). Imports an unencrypted Enpass JSON export. One template per Enpass category (named "Enpass - <category>", reused on re-import, missing fields are added), folders become workspaces (reused by name), attachments become file fields, trashed and archived items are skipped. Before importing the user picks what to do with entries that have the same title as one in the vault: overwrite (keeps the existing entry id), skip, or ask for each one (with "all" shortcuts). Parser tests in `test/import/` and `paranoid-core/tests/import_enpass.rs`.
+
 ## 2026-10-11 - Android toolchain upgrade (Flutter deprecation warnings)
 
 Gradle wrapper 8.14 -> 9.1.0, AGP 8.11.1 -> 9.0.1, Kotlin plugin 2.2.20 -> 2.3.20. Bumped `upgrader` to ^13.7.0, `share_plus` to ^12.0.0 (moved to `SharePlus.instance.share(ShareParams(...))`), `mobile_scanner` to ^7.4.2 and refreshed `package_info_plus` (they pinned old compileSdk / Java 8). `no_screenshot` stays on 0.10.0: 1.x and 2.x do not compile with this setup. Remaining warning: Flutter asks to migrate to Built-in Kotlin (blocked by plugins that still apply KGP).
