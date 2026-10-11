@@ -108,14 +108,34 @@ pub fn show_entry(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState) -> Option
                 fields.extend(t.fields.iter().cloned().map(|f| (f, false)));
             }
             fields.extend(entry.custom_fields.iter().cloned().map(|f| (f, true)));
-            for (f, _custom) in &fields {
+            let visible = visible_fields(&entry, fields.into_iter().map(|(f, _)| f).collect());
+            for f in &visible {
                 field_row(ui, env, st, &entry, f);
             }
-            if fields.is_empty() {
-                muted(ui, "This entry has no fields.");
+            if visible.is_empty() {
+                muted(ui, "This entry has no values.");
             }
         });
     nav
+}
+
+/// Keeps only fields that have a value, plus section headers that are
+/// followed by at least one kept field.
+fn visible_fields(entry: &VaultEntry, fields: Vec<FieldDescription>) -> Vec<FieldDescription> {
+    let mut out: Vec<FieldDescription> = vec![];
+    let mut pending_section: Option<FieldDescription> = None;
+    for f in fields {
+        if f.field_type == FieldType::SECTION {
+            pending_section = Some(f);
+            continue;
+        }
+        if entry.value(&f.id).is_empty() {
+            continue;
+        }
+        out.extend(pending_section.take());
+        out.push(f);
+    }
+    out
 }
 
 fn field_row(

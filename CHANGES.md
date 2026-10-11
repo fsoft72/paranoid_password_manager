@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-11 - Hide empty fields in desktop-rs entry view
+
+The read-only entry view now shows only fields that have a value. Section headers are shown only when followed by at least one visible field.
+
 ## 2026-10-09 - System tray for desktop-rs
 
 New `tray.rs`: tray icon with Show / Hide, Lock now, Sync now, Quit. Closing the window hides it to the tray and locks the vault; left click on the icon toggles the window. Linux uses `ksni` (StatusNotifierItem, no native libs), Windows/macOS use `tray-icon` (not tested on those platforms). Without a tray host the app quits on close. `--no-tray` disables it.
