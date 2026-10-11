@@ -119,5 +119,37 @@ fn file_secrets_rekey_rewrites_the_file_under_the_new_key() {
             .as_deref(),
         Some("hash")
     );
-    assert!(FileSecrets::new(tmp.path(), old).get("syncPassword").is_err());
+    assert!(FileSecrets::new(tmp.path(), old)
+        .get("syncPassword")
+        .is_err());
+}
+
+#[test]
+fn file_secrets_rekey_moves_an_undecryptable_file_aside() {
+    let tmp = tempfile::tempdir().unwrap();
+    let stale = derive_v2("older", &[3u8; 16], 1000);
+    let current = derive_v2("old", &[1u8; 16], 1000);
+    let new = derive_v2("new", &[2u8; 16], 1000);
+    FileSecrets::new(tmp.path(), stale)
+        .set("syncPassword", "hash")
+        .unwrap();
+
+    let f = FileSecrets::new(tmp.path(), current);
+    let err = f.get("syncPassword").unwrap_err();
+    assert!(
+        !matches!(err, paranoid_core::Error::AuthFailed),
+        "a stale secrets file must not look like a wrong password"
+    );
+
+    f.rekey(&new).unwrap();
+    assert!(tmp.path().join("secrets.enc.stale").is_file());
+    assert_eq!(f.get("syncPassword").unwrap(), None);
+    f.set("syncPassword", "again").unwrap();
+    assert_eq!(
+        FileSecrets::new(tmp.path(), new)
+            .get("syncPassword")
+            .unwrap()
+            .as_deref(),
+        Some("again")
+    );
 }

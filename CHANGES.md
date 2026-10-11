@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-11 - desktop-rs: stale secrets.enc no longer shows "Wrong current password"
+
+A `secrets.enc` left under an older vault key (password changed before the previous fix) made `FileSecrets::rekey` fail with `Error::AuthFailed` (from `dec3`), so the master password change was rolled back and reported as "Wrong current password". `FileSecrets` now reports an undecryptable file as `Error::Format` with the file path, and `rekey` moves such a file to `secrets.enc.stale` instead of failing (the sync password and Drive sign-in must then be entered again). Test: `file_secrets_rekey_moves_an_undecryptable_file_aside`.
+
 ## 2026-10-11 - desktop-rs: master password change no longer breaks sync
 
 `secrets.enc` (file secret store used when the OS keyring is unavailable: sync password hash, Drive tokens) is encrypted with the vault key, but `change_password` did not re-encrypt it: after the next unlock the secrets were unreadable and sync could not start. New `SecretStore::rekey` (no-op by default; `FileSecrets` rewrites the file under the new key, `FallbackSecrets` delegates to both stores). `Session::change_master_password` calls it and restores the old password if rekeying fails. Tests: `file_secrets_rekey_rewrites_the_file_under_the_new_key`, `change_master_password_keeps_file_secrets_readable`.

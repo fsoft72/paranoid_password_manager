@@ -110,17 +110,41 @@ impl FileSecrets {
             key: Mutex::new(key),
         }
     }
-    fn read(&self) -> Result<BTreeMap<String, String>> {
-        let key = self.key.lock().unwrap().clone();
+    /// Raw file contents; `None` when the file does not exist.
+    fn read_raw(&self) -> Result<Option<String>> {
         match std::fs::read_to_string(&self.path) {
-            Ok(t) => Ok(serde_json::from_str(&dec3(&t, &key)?)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+            Ok(t) => Ok(Some(t)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Decrypts `raw` with the current key. A decryption failure is reported
+    /// as a format error, not [`crate::Error::AuthFailed`]: the vault password
+    /// was already verified, so the file is stale or corrupted.
+    fn decrypt(&self, raw: &str) -> Result<BTreeMap<String, String>> {
+        let key = self.key.lock().unwrap().clone();
+        let json = dec3(raw, &key).map_err(|_| {
+            crate::Error::Format(format!(
+                "{} cannot be decrypted with the vault key (written under a previous master password?)",
+                self.path.display()
+            ))
+        })?;
+        Ok(serde_json::from_str(&json)?)
+    }
+
+    fn read(&self) -> Result<BTreeMap<String, String>> {
+        match self.read_raw()? {
+            Some(t) => self.decrypt(&t),
+            None => Ok(BTreeMap::new()),
         }
     }
     fn write(&self, m: &BTreeMap<String, String>) -> Result<()> {
         let key = self.key.lock().unwrap().clone();
-        atomic_write(&self.path, enc3(&serde_json::to_string(m)?, &key).as_bytes())
+        atomic_write(
+            &self.path,
+            enc3(&serde_json::to_string(m)?, &key).as_bytes(),
+        )
     }
 }
 
@@ -141,13 +165,25 @@ impl SecretStore for FileSecrets {
     /// Reads `secrets.enc` with the current key, rewrites it under `new_key`
     /// and keeps using `new_key` from then on. The key is switched only after
     /// the write succeeded.
+    ///
+    /// A file that cannot be decrypted with the current key (left over from an
+    /// earlier password change) holds nothing recoverable here: it is moved to
+    /// `secrets.enc.stale` so it does not block the change, and the secrets
+    /// must be entered again.
     fn rekey(&self, new_key: &KeyMaterial) -> Result<()> {
-        let m = self.read()?;
-        if self.path.exists() {
-            atomic_write(
+        let Some(raw) = self.read_raw()? else {
+            *self.key.lock().unwrap() = new_key.clone();
+            return Ok(());
+        };
+        match self.decrypt(&raw) {
+            Ok(m) => atomic_write(
                 &self.path,
                 enc3(&serde_json::to_string(&m)?, new_key).as_bytes(),
-            )?;
+            )?,
+            Err(crate::Error::Format(_)) => {
+                std::fs::rename(&self.path, self.path.with_extension("enc.stale"))?
+            }
+            Err(e) => return Err(e),
         }
         *self.key.lock().unwrap() = new_key.clone();
         Ok(())
