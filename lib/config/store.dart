@@ -53,6 +53,7 @@ const SETTING_INACTIVITY_TIMEOUT = "inactivityTimeout";
 const SETTING_SYNC_ENABLED = "syncEnabled";
 const SETTING_SYNC_BACKEND = "syncBackend";
 const SETTING_SYNC_REMOTE_PATH = "syncRemotePath";
+const SETTING_LAST_SYNC_AT = "lastSyncAt";
 const SETTING_DEVICE_ID = "deviceId";
 const SETTING_GOOGLE_CLIENT_ID = "googleClientId";
 const SETTING_GOOGLE_CLIENT_SECRET = "googleClientSecret";
@@ -94,6 +95,9 @@ class AppStore extends GetxController {
   RxString syncStatusMessage = ''.obs;
   RxString syncBackendType = ''.obs;
   RxString syncRemotePath = ''.obs;
+
+  /// Time of the last successful sync check or sync, in ms since epoch UTC (0 = never).
+  RxInt lastSyncAt = 0.obs;
   RxString deviceId = ''.obs;
   RxString googleClientId = ''.obs;
   RxString googleClientSecret = ''.obs;
@@ -305,6 +309,7 @@ class AppStore extends GetxController {
     syncEnabled.value = await _readSetting(SETTING_SYNC_ENABLED) == 'true';
     syncBackendType.value = await _readSetting(SETTING_SYNC_BACKEND) ?? '';
     syncRemotePath.value = await _readSetting(SETTING_SYNC_REMOTE_PATH) ?? 'ParanoidPasswordManager';
+    lastSyncAt.value = int.tryParse(await _readSetting(SETTING_LAST_SYNC_AT) ?? '') ?? 0;
     // User-provided overrides from secure storage (may be empty)
     googleClientId.value = await _readSetting(SETTING_GOOGLE_CLIENT_ID) ?? '';
     googleClientSecret.value = await _readSetting(SETTING_GOOGLE_CLIENT_SECRET) ?? '';
@@ -396,6 +401,12 @@ class AppStore extends GetxController {
       syncEngine.setBackend(GoogleDriveBackend()); // Reset
       syncStatus.value = SyncStatus.idle;
     }
+  }
+
+  /// Records "now" as the time of the last successful sync and persists it.
+  Future<void> markSynced() async {
+    lastSyncAt.value = DateTime.now().millisecondsSinceEpoch;
+    await _writeSetting(SETTING_LAST_SYNC_AT, lastSyncAt.value.toString());
   }
 
   /// Saves the hashed sync password to secure storage.

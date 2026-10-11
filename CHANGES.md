@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-10-11 - Fix Google Drive sync issues (Flutter)
+
+- Remote folder name field now saves on submit or focus loss, not on every keystroke. Before, each typed character reset the backend, restarted sync and created a Drive folder per prefix (`x`, `xp`, ...). Saving is skipped when the name is empty or unchanged.
+- `performSync` now throws `SyncException` with a clear message when the remote vault cannot be decrypted (wrong sync password, or remote encrypted with a different key, for example after a master password change). It used to return false and show a bare "Sync failed".
+- "Last sync" in Config showed the last local edit (`manifest.lastModified`). New `AppStore.lastSyncAt` (persisted as `lastSyncAt`) is set by `markSynced()` on every successful sync or up-to-date check, and shown instead.
+
 ## 2026-10-11 - Import from others (Enpass JSON)
 
 New "Import from others..." menu item in the Flutter app (`lib/import/`, `lib/screens/import_others_screen.dart`) and in desktop-rs (`paranoid-core/src/import/`, `ui/import.rs`). Imports an unencrypted Enpass JSON export. One template per Enpass category (named "Enpass - <category>", reused on re-import, missing fields are added), folders become workspaces (reused by name), attachments become file fields, trashed and archived items are skipped. Before importing the user picks what to do with entries that have the same title as one in the vault: overwrite (keeps the existing entry id), skip, or ask for each one (with "all" shortcuts). Parser tests in `test/import/` and `paranoid-core/tests/import_enpass.rs`.

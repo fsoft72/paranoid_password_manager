@@ -24,6 +24,18 @@ enum SyncCheckResult {
   error,
 }
 
+/// Error with a user-facing message raised by [SyncEngine.performSync].
+///
+/// [toString] returns only the message so the scheduler can show it as is.
+class SyncException implements Exception {
+  final String message;
+
+  const SyncException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 /// Orchestrates the sync flow: check for updates, perform merge, upload/download.
 ///
 /// Uses a pluggable [SyncBackend] for actual file transfer.
@@ -134,7 +146,10 @@ class SyncEngine {
       remoteEntries = _parseEntries(remoteEntriesJson);
     } catch (e) {
       zprint('=== SyncEngine: decrypt/parse remote vault failed: type=${e.runtimeType}');
-      return false;
+      throw const SyncException(
+        "Remote data can't be decrypted: wrong sync password, or encrypted with a different key. "
+        'Check the sync password or use a new remote folder.',
+      );
     }
 
     // 3. Parse remote templates

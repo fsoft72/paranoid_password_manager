@@ -170,14 +170,21 @@ class ConfigurationController extends GetxController {
   }
 
   /// Saves the sync remote path setting.
+  ///
+  /// Does nothing when the name is empty or unchanged, so submit followed by
+  /// focus loss does not trigger a second backend reset and sync.
   Future<void> saveGoogleDrivePath() async {
-    if (googleDriveEnabled.value) {
-      await appStore.setSyncConfig(
-        enabled: true,
-        backend: 'google_drive',
-        remotePath: googleDrivePathController.text,
-      );
-    }
+    if (!googleDriveEnabled.value) return;
+
+    final remotePath = googleDrivePathController.text.trim();
+    if (remotePath.isEmpty) return;
+    if (remotePath == appStore.syncRemotePath.value) return;
+
+    await appStore.setSyncConfig(
+      enabled: true,
+      backend: 'google_drive',
+      remotePath: remotePath,
+    );
   }
 
   /// Handles toggling Google Drive sync on/off.
@@ -705,14 +712,22 @@ class ConfigurationScreen extends StatelessWidget {
                       )),
                   const SizedBox(height: 16.0),
                   // Remote folder path
-                  TextField(
-                    controller: controller.googleDrivePathController,
-                    onChanged: (_) => controller.saveGoogleDrivePath(),
-                    decoration: _styledInputDecoration(
-                      labelText: 'Remote folder name',
-                      hintText: 'ParanoidPasswordManager',
-                      prefixIcon: Icons.folder_outlined,
-                      colorScheme: colorScheme,
+                  // Saved on submit or focus loss only: saving on every keystroke
+                  // re-created the backend, restarted sync and created one Drive
+                  // folder per typed prefix.
+                  Focus(
+                    onFocusChange: (hasFocus) {
+                      if (!hasFocus) controller.saveGoogleDrivePath();
+                    },
+                    child: TextField(
+                      controller: controller.googleDrivePathController,
+                      onSubmitted: (_) => controller.saveGoogleDrivePath(),
+                      decoration: _styledInputDecoration(
+                        labelText: 'Remote folder name',
+                        hintText: 'ParanoidPasswordManager',
+                        prefixIcon: Icons.folder_outlined,
+                        colorScheme: colorScheme,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16.0),
@@ -763,8 +778,11 @@ class ConfigurationScreen extends StatelessWidget {
                   const SizedBox(height: 16.0),
                   Obx(() {
                     final manifest = appStore.getVault().syncManifest;
+                    final lastSyncAt = appStore.lastSyncAt.value;
                     if (manifest.version == 0) return const SizedBox.shrink();
-                    final lastSync = DateTime.fromMillisecondsSinceEpoch(manifest.lastModified);
+                    final lastSyncLabel = lastSyncAt == 0
+                        ? 'never'
+                        : DateTime.fromMillisecondsSinceEpoch(lastSyncAt).toLocal().toString().substring(0, 19);
                     return Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
@@ -776,7 +794,7 @@ class ConfigurationScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Last sync: ${lastSync.toLocal().toString().substring(0, 19)}',
+                            'Last sync: $lastSyncLabel',
                             style: TextStyle(fontSize: 13, color: Colors.grey[500]),
                           ),
                           Text(

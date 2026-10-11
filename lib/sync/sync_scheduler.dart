@@ -143,6 +143,7 @@ class SyncScheduler {
           _consecutiveFailures = 0;
           appStore.syncStatus.value = SyncStatus.synced;
           appStore.syncStatusMessage.value = '';
+          await appStore.markSynced();
           _autoClearStatus(const Duration(seconds: 3));
           // Refresh the reactive vault entries
           appStore.getVault().entries.refresh();
@@ -151,7 +152,9 @@ class SyncScheduler {
         }
       } else {
         // Up to date — go back to idle
+        _consecutiveFailures = 0;
         appStore.syncStatus.value = SyncStatus.idle;
+        await appStore.markSynced();
       }
     } on SocketException catch (_) {
       _handleOffline();
@@ -190,6 +193,7 @@ class SyncScheduler {
         _consecutiveFailures = 0;
         appStore.syncStatus.value = SyncStatus.synced;
         appStore.syncStatusMessage.value = '';
+        await appStore.markSynced();
         _autoClearStatus(const Duration(seconds: 3));
       } else {
         _handleFailure('Push failed');
