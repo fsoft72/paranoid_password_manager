@@ -50,18 +50,20 @@ impl VaultEntry {
         self.custom_fields.push(f);
     }
 
-    /// Case-insensitive match on title and non-sensitive field values.
+    /// Case-insensitive match on title, non-sensitive field values and the
+    /// labels of fields that hold a value (a label is never secret, so the
+    /// labels of sensitive fields match too).
     pub fn matches(&self, query: &str, template: Option<&FormTemplate>) -> bool {
         let q = query.trim().to_lowercase();
         if self.title.to_lowercase().contains(&q) {
             return true;
         }
         let in_field = |f: &FieldDescription| {
-            !f.sensitive
-                && self
-                    .values
-                    .get(&f.id)
-                    .is_some_and(|v| v.to_lowercase().contains(&q))
+            let Some(v) = self.values.get(&f.id).filter(|v| !v.is_empty()) else {
+                return false;
+            };
+            f.name.to_lowercase().contains(&q)
+                || (!f.sensitive && v.to_lowercase().contains(&q))
         };
         template.is_some_and(|t| t.fields.iter().any(in_field))
             || self.custom_fields.iter().any(in_field)

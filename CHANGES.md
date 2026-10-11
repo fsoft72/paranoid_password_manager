@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-11 - desktop-rs search matches field labels
+
+`VaultEntry::matches` also matches the label (name) of every template or custom field that holds a non-empty value. Labels of sensitive fields match too (a label is not secret); sensitive values still never match. Labels of empty fields are ignored, so a query like "notes" does not return every entry of a template. Test: `search_matches_labels_of_filled_fields_only`.
+
 ## 2026-10-11 - build-paranoid.sh embeds the Google OAuth client
 
 `script/build-paranoid.sh` now exports `PARANOID_GOOGLE_CLIENT_ID` / `PARANOID_GOOGLE_CLIENT_SECRET` from `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in the project `.env` (read without sourcing, never printed; variables already in the environment win). Fixes "Google client ID / secret not configured" when signing in from a binary built without them. Warns when the values are missing.

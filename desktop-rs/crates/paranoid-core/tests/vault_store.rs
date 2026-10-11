@@ -242,6 +242,23 @@ fn search_ignores_sensitive_fields() {
     assert_eq!(v.search_entries("p@ss", None).len(), 0); // password is sensitive
     assert_eq!(v.search_entries("custom", None).len(), 0); // sensitive custom field
     assert_eq!(v.search_entries("MAIL", None).len(), 1);
+    assert_eq!(v.search_entries("PIN", None).len(), 1); // label of a sensitive custom field
+}
+
+#[test]
+fn search_matches_labels_of_filled_fields_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
+    let mut e = VaultEntry::new("bank", "website");
+    e.add_custom_field(FieldDescription::new("IBAN code", "text", true));
+    e.add_custom_field(FieldDescription::new("Recovery phrase", "text", false));
+    let iban_id = e.custom_fields[0].id.clone();
+    e.values.insert(iban_id, "IT60X0542811101000000123456".into());
+    v.add_entry(e);
+
+    assert_eq!(v.search_entries("iban", None).len(), 1); // label match
+    assert_eq!(v.search_entries("IT60X", None).len(), 0); // sensitive value stays hidden
+    assert_eq!(v.search_entries("recovery", None).len(), 0); // label of an empty field
 }
 
 #[test]
