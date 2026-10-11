@@ -792,7 +792,7 @@ class Vault {
 
     if (!IS_DESKTOP) {
       try {
-        await Share.shareXFiles([XFile(zip.path)]);
+        await SharePlus.instance.share(ShareParams(files: [XFile(zip.path)]));
         deleteBackup();
       } on PlatformException catch (e) {
         alertDialog(title: 'Share Error', content: e.message ?? 'An error occurred');

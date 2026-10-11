@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-11 - Android toolchain upgrade (Flutter deprecation warnings)
+
+Gradle wrapper 8.14 -> 9.1.0, AGP 8.11.1 -> 9.0.1, Kotlin plugin 2.2.20 -> 2.3.20. Bumped `upgrader` to ^13.7.0, `share_plus` to ^12.0.0 (moved to `SharePlus.instance.share(ShareParams(...))`), `mobile_scanner` to ^7.4.2 and refreshed `package_info_plus` (they pinned old compileSdk / Java 8). `no_screenshot` stays on 0.10.0: 1.x and 2.x do not compile with this setup. Remaining warning: Flutter asks to migrate to Built-in Kotlin (blocked by plugins that still apply KGP).
+
 ## 2026-10-11 - Fix Android release build
 
 `do_publish.sh --force` failed on Flutter's minimum toolchain checks. Gradle wrapper 8.12 -> 8.14, AGP 8.9.1 -> 8.11.1, Kotlin plugin 2.1.0 -> 2.2.20. Kept the Flutter migrator opt-outs (`android.newDsl=false`, `android.builtInKotlin=false`). versionCode bumped to 85 by the publish script.

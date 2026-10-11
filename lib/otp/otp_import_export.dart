@@ -71,7 +71,7 @@ Future<void> export2fasJson() async {
 
   if (!IS_DESKTOP) {
     try {
-      await Share.shareXFiles([XFile(tmpFile.path)]);
+      await SharePlus.instance.share(ShareParams(files: [XFile(tmpFile.path)]));
     } catch (e) {
       zprint('=== OTP export share error: $e');
     }
