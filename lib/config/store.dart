@@ -54,6 +54,8 @@ const SETTING_SYNC_ENABLED = "syncEnabled";
 const SETTING_SYNC_BACKEND = "syncBackend";
 const SETTING_SYNC_REMOTE_PATH = "syncRemotePath";
 const SETTING_LAST_SYNC_AT = "lastSyncAt";
+// Set when the sync password changed and the remote must be replaced with local data.
+const SETTING_SYNC_REPLACE_REMOTE = "syncReplaceRemote";
 const SETTING_DEVICE_ID = "deviceId";
 const SETTING_GOOGLE_CLIENT_ID = "googleClientId";
 const SETTING_GOOGLE_CLIENT_SECRET = "googleClientSecret";
@@ -98,6 +100,10 @@ class AppStore extends GetxController {
 
   /// Time of the last successful sync check or sync, in ms since epoch UTC (0 = never).
   RxInt lastSyncAt = 0.obs;
+
+  /// True while the remote still holds data under a previous sync password.
+  /// The next sync replaces it with local data, then clears this flag.
+  RxBool syncReplaceRemote = false.obs;
   RxString deviceId = ''.obs;
   RxString googleClientId = ''.obs;
   RxString googleClientSecret = ''.obs;
@@ -310,6 +316,7 @@ class AppStore extends GetxController {
     syncBackendType.value = await _readSetting(SETTING_SYNC_BACKEND) ?? '';
     syncRemotePath.value = await _readSetting(SETTING_SYNC_REMOTE_PATH) ?? 'ParanoidPasswordManager';
     lastSyncAt.value = int.tryParse(await _readSetting(SETTING_LAST_SYNC_AT) ?? '') ?? 0;
+    syncReplaceRemote.value = await _readSetting(SETTING_SYNC_REPLACE_REMOTE) == 'true';
     // User-provided overrides from secure storage (may be empty)
     googleClientId.value = await _readSetting(SETTING_GOOGLE_CLIENT_ID) ?? '';
     googleClientSecret.value = await _readSetting(SETTING_GOOGLE_CLIENT_SECRET) ?? '';
@@ -413,13 +420,27 @@ class AppStore extends GetxController {
   ///
   /// The [hashedPassword] should be a 64-char SHA-256 hex string.
   /// Pass an empty string to clear the sync password.
+  ///
+  /// A new non-empty password marks the remote for replacement: whatever the
+  /// remote holds is encrypted with the previous key and cannot be merged.
   Future<void> setSyncPassword(String hashedPassword) async {
+    final changed = hashedPassword.isNotEmpty && hashedPassword != syncPasswordHash.value;
     syncPasswordHash.value = hashedPassword;
     try {
       await secureStorage.write(key: SETTING_SYNC_PASSWORD, value: hashedPassword);
     } catch (e) {
       zprint('=== AppStore: failed to write sync password: $e');
     }
+    if (changed) {
+      syncReplaceRemote.value = true;
+      await _writeSetting(SETTING_SYNC_REPLACE_REMOTE, 'true');
+    }
+  }
+
+  /// Clears the "replace remote" flag after the remote was re-written.
+  Future<void> markRemoteReplaced() async {
+    syncReplaceRemote.value = false;
+    await _writeSetting(SETTING_SYNC_REPLACE_REMOTE, 'false');
   }
 
   /// Returns the stored sync password hash, or empty string if not set.

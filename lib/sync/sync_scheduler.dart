@@ -111,6 +111,7 @@ class SyncScheduler {
   /// Runs a full check + sync cycle with concurrency guard and error handling.
   Future<void> _runSync() async {
     if (_stopped) return;
+    if (_isSyncPasswordMissing()) return;
     if (_syncRunning) {
       _pendingResync = true;
       return;
@@ -130,7 +131,8 @@ class SyncScheduler {
         return;
       }
 
-      if (checkResult == SyncCheckResult.remoteNewer ||
+      if (appStore.syncReplaceRemote.value ||
+          checkResult == SyncCheckResult.remoteNewer ||
           checkResult == SyncCheckResult.localNewer ||
           checkResult == SyncCheckResult.firstSync) {
         appStore.syncStatus.value = SyncStatus.syncing;
@@ -175,6 +177,7 @@ class SyncScheduler {
   /// Push-only path after local changes (debounced).
   Future<void> _autoPush() async {
     if (_stopped) return;
+    if (_isSyncPasswordMissing()) return;
     if (_syncRunning) {
       _pendingResync = true;
       return;
@@ -211,6 +214,17 @@ class SyncScheduler {
         Future.delayed(const Duration(seconds: RESYNC_DELAY_SECONDS), () => _runSync());
       }
     }
+  }
+
+  /// Returns true (and shows a persistent error) when no sync password is set.
+  ///
+  /// Sync is paused, not failed: no retry counter, no auto-clear of the message.
+  bool _isSyncPasswordMissing() {
+    if (appStore.getSyncPasswordHash().isNotEmpty) return false;
+
+    appStore.syncStatus.value = SyncStatus.error;
+    appStore.syncStatusMessage.value = SYNC_PASSWORD_REQUIRED_MESSAGE;
+    return true;
   }
 
   /// Handles a sync failure: increments counter, sets status, schedules retry.

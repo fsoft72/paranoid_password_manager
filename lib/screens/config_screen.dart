@@ -58,6 +58,15 @@ class ConfigurationController extends GetxController {
 
   /// Initiates Google Sign-In and configures the sync backend.
   Future<void> googleSignIn() async {
+    if (!hasSyncPassword.value) {
+      showSafeSnackbar(
+        title: 'Error',
+        message: 'Set a sync password before connecting to Google Drive',
+        backgroundColor: Colors.red.withAlpha(178),
+      );
+      return;
+    }
+
     // Resolve effective credentials: user fields override .env defaults
     final userClientId = googleClientIdController.text.trim();
     final userClientSecret = googleClientSecretController.text.trim();
@@ -212,23 +221,14 @@ class ConfigurationController extends GetxController {
     hasSyncPassword.value = true;
     syncPasswordController.clear();
 
+    // A new password replaces the remote data (re-encrypted under the new key).
+    // If sync is off or offline, the pending flag makes the next sync do it.
+    appStore.syncScheduler.forceSyncNow();
+
     showSafeSnackbar(
       title: 'Success',
       message: 'Sync password saved',
       backgroundColor: Colors.green.withAlpha(178),
-    );
-  }
-
-  /// Clears the sync password from secure storage.
-  Future<void> clearSyncPassword() async {
-    await appStore.setSyncPassword('');
-    hasSyncPassword.value = false;
-    syncPasswordController.clear();
-
-    showSafeSnackbar(
-      title: 'Info',
-      message: 'Sync password removed',
-      backgroundColor: Colors.blue.withAlpha(178),
     );
   }
 
@@ -548,9 +548,9 @@ class ConfigurationScreen extends StatelessWidget {
       iconColor: Colors.deepPurple,
       children: <Widget>[
         Text(
-          'Set a password to encrypt / decrypt your sync backups. '
-          'This password is hashed (SHA-256) and used as the encryption key for '
-          'Google Drive backups.',
+          'Required. This password encrypts / decrypts your sync backups and must be '
+          'the same on every device. It is hashed (SHA-256) and used as the encryption key '
+          'for Google Drive backups. Changing it replaces the backup on Google Drive.',
           style: TextStyle(fontSize: 13.0, color: Colors.grey[500]),
         ),
         const SizedBox(height: 16.0),
@@ -559,7 +559,7 @@ class ConfigurationScreen extends StatelessWidget {
               ok: controller.hasSyncPassword.value,
               message: controller.hasSyncPassword.value
                   ? 'Sync password is set'
-                  : 'No sync password - backups will use the master password',
+                  : 'No sync password - sync is paused until you set one',
             )),
         const SizedBox(height: 16.0),
         // Password field
@@ -597,20 +597,6 @@ class ConfigurationScreen extends StatelessWidget {
               icon: const Icon(Icons.save),
               label: const Text('Save'),
             ),
-            const SizedBox(width: 16),
-            Obx(() => controller.hasSyncPassword.value
-                ? OutlinedButton.icon(
-                    onPressed: () => controller.clearSyncPassword(),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.red,
-                      side: const BorderSide(color: Colors.red),
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    icon: const Icon(Icons.delete_outline),
-                    label: const Text('Remove'),
-                  )
-                : const SizedBox.shrink()),
           ],
         ),
       ],

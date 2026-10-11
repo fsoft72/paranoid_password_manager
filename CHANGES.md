@@ -1,13 +1,19 @@
 # Changes
 
-## 2026-10-11 - Re-sync Drive after the master key changes (no sync password)
+## 2026-10-11 - Mandatory sync password for Google Drive sync (Flutter)
 
-Without a sync password, sync encrypts with the master-derived key. Changing the master password (`changeMasterPassword`) or the automatic KDF migration at login (`_migrateKdf`) both use a new salt, so the remote stayed under the old key and every later sync failed at decrypt. `performSync` now replaces the remote with local data when the remote cannot be decrypted, no sync password is set, and the remote manifest `deviceId` is this device. Any other case (sync password set, remote written by another device) still throws the "can't be decrypted" error. Rule is in `SyncEngine.canOverwriteStaleRemote`, tested in `test/sync/sync_engine_test.dart`.
+Sync used to fall back to the master-derived key when no sync password was set. That key changes on every master password change and KDF migration (new salt) and differs between devices, so the remote became undecryptable and multi-device sync could not work. The sync password is now required.
+
+- `performSync` never uses the master key: without a sync password it throws `SyncException(SYNC_PASSWORD_REQUIRED_MESSAGE)`. The scheduler pauses sync and shows "Set a sync password in Config to resume sync" (persistent, no retry backoff).
+- Connecting to Google Drive in Config requires a sync password. The "Remove" button was dropped, a password can only be replaced.
+- Setting a different sync password sets the persisted flag `syncReplaceRemote`. The next sync replaces the remote with local data under the new key, then clears the flag (`AppStore.markRemoteReplaced`). The flag survives restarts, so an offline change still re-syncs later. Saving the same password again does nothing.
+- Removed `canOverwriteStaleRemote` (the per-device workaround) and its test. Tests in `test/sync/sync_password_test.dart`.
+- Existing installs without a sync password stay paused until one is set. Other devices must use the same password. desktop-rs is not changed yet.
 
 ## 2026-10-11 - Fix Google Drive sync issues (Flutter)
 
 - Remote folder name field now saves on submit or focus loss, not on every keystroke. Before, each typed character reset the backend, restarted sync and created a Drive folder per prefix (`x`, `xp`, ...). Saving is skipped when the name is empty or unchanged.
-- `performSync` now throws `SyncException` with a clear message when the remote vault cannot be decrypted (wrong sync password, or remote encrypted with a different key, for example after a master password change). It used to return false and show a bare "Sync failed".
+- `performSync` now throws `SyncException` with a clear message when the remote vault cannot be decrypted (the sync password differs from the one used to write it). It used to return false and show a bare "Sync failed".
 - "Last sync" in Config showed the last local edit (`manifest.lastModified`). New `AppStore.lastSyncAt` (persisted as `lastSyncAt`) is set by `markSynced()` on every successful sync or up-to-date check, and shown instead.
 
 ## 2026-10-11 - Import from others (Enpass JSON)

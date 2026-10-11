@@ -24,6 +24,9 @@ enum SyncCheckResult {
   error,
 }
 
+/// Shown when sync is enabled but no sync password has been set.
+const SYNC_PASSWORD_REQUIRED_MESSAGE = 'Set a sync password in Config to resume sync';
+
 /// Error with a user-facing message raised by [SyncEngine.performSync].
 ///
 /// [toString] returns only the message so the scheduler can show it as is.
@@ -45,23 +48,6 @@ class SyncEngine {
   SyncBackend? _backend;
 
   SyncEngine();
-
-  /// Returns true when an undecryptable remote may be overwritten with local data.
-  ///
-  /// Without a sync password the remote is encrypted with the master-derived key,
-  /// which changes whenever the master password changes or the KDF is migrated
-  /// (both use a new salt). If the remote was last written by this same device,
-  /// it is only our own backup under an old key, so replacing it loses nothing.
-  /// With a sync password, or a remote written by another device, never overwrite.
-  static bool canOverwriteStaleRemote({
-    required bool hasSyncPassword,
-    required String remoteDeviceId,
-    required String localDeviceId,
-  }) {
-    if (hasSyncPassword) return false;
-    if (localDeviceId.isEmpty) return false;
-    return remoteDeviceId == localDeviceId;
-  }
 
   /// Sets the active sync backend.
   void setBackend(SyncBackend backend) {
@@ -123,15 +109,22 @@ class SyncEngine {
 
     final vault = appStore.getVault();
 
-    // Derive key material for sync encryption.
-    // Use a deterministic salt from the sync key so both devices produce the same key material.
+    // The sync key comes only from the sync password, never from the master key:
+    // the master key changes with every password change or KDF migration and
+    // differs between devices (each has its own salt).
     final syncPasswordHash = appStore.getSyncPasswordHash();
-    Uint8List syncKeyMaterial;
-    if (syncPasswordHash.isNotEmpty) {
-      final syncSalt = Uint8List.fromList(utf8.encode(syncPasswordHash.substring(0, SALT_LENGTH)));
-      syncKeyMaterial = await deriveKeyMaterialAsync(syncPasswordHash, syncSalt);
-    } else {
-      syncKeyMaterial = appStore.getDerivedKeyBytes();
+    if (syncPasswordHash.isEmpty) throw const SyncException(SYNC_PASSWORD_REQUIRED_MESSAGE);
+
+    // Deterministic salt from the sync key so every device derives the same key material.
+    final syncSalt = Uint8List.fromList(utf8.encode(syncPasswordHash.substring(0, SALT_LENGTH)));
+    final syncKeyMaterial = await deriveKeyMaterialAsync(syncPasswordHash, syncSalt);
+
+    // The sync password changed: the remote is under the old key, replace it.
+    if (appStore.syncReplaceRemote.value) {
+      zprint('=== SyncEngine: sync password changed, replacing remote with local data');
+      await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
+      await appStore.markRemoteReplaced();
+      return true;
     }
 
     // 1. Try to fetch remote data
@@ -163,21 +156,9 @@ class SyncEngine {
       remoteEntries = _parseEntries(remoteEntriesJson);
     } catch (e) {
       zprint('=== SyncEngine: decrypt/parse remote vault failed: type=${e.runtimeType}');
-
-      final canOverwrite = canOverwriteStaleRemote(
-        hasSyncPassword: syncPasswordHash.isNotEmpty,
-        remoteDeviceId: remotePayload.manifest.deviceId,
-        localDeviceId: appStore.deviceId.value,
-      );
-      if (canOverwrite) {
-        zprint('=== SyncEngine: remote written by this device under an old key, replacing it');
-        await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
-        return true;
-      }
-
       throw const SyncException(
-        "Remote data can't be decrypted: wrong sync password, or encrypted with a different key. "
-        'Check the sync password or use a new remote folder.',
+        "Remote data can't be decrypted: the sync password differs from the one used to write it. "
+        'Use the same sync password on every device.',
       );
     }
 
@@ -258,10 +239,8 @@ class SyncEngine {
     }
 
     // 8b. Tombstone replay for workspaces: strip orphaned IDs from entries.
-    final workspaceTombstones = mergedTombstones
-        .where((t) => t.type == TOMBSTONE_TYPE_WORKSPACE)
-        .map((t) => t.id)
-        .toSet();
+    final workspaceTombstones =
+        mergedTombstones.where((t) => t.type == TOMBSTONE_TYPE_WORKSPACE).map((t) => t.id).toSet();
     if (workspaceTombstones.isNotEmpty) {
       for (final id in workspaceTombstones) {
         WorkspaceVault.stripWorkspaceFromEntries(
@@ -524,5 +503,4 @@ class SyncEngine {
 
     await _backend!.uploadData(payload);
   }
-
 }
