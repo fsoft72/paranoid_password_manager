@@ -147,12 +147,17 @@ impl Session {
 
     /// Stores the hash of `password` as the sync password.
     ///
-    /// A password different from the stored one marks the remote for replacement
-    /// (it is encrypted with the previous key and cannot be merged). Saving the
-    /// same password again changes nothing.
+    /// Replacing a previously stored, different password marks the remote for
+    /// replacement (it is encrypted with the previous key and cannot be merged).
+    /// The first password on this device never does: the remote may already hold
+    /// another device's data under it, and must be merged. Saving the same
+    /// password again changes nothing.
     pub fn set_sync_password(&self, password: &str) -> Result<()> {
         let hash = paranoid_core::crypto::hash_sync_password(password);
-        let changed = self.secrets.get(SECRET_SYNC_PASSWORD)?.as_deref() != Some(hash.as_str());
+        let previous = self.secrets.get(SECRET_SYNC_PASSWORD)?;
+        let changed = previous
+            .as_deref()
+            .is_some_and(|p| !p.is_empty() && p != hash);
         self.secrets.set(SECRET_SYNC_PASSWORD, &hash)?;
         if changed {
             self.secrets.set(SECRET_SYNC_REPLACE_REMOTE, "true")?;
@@ -368,10 +373,11 @@ mod tests {
         let flag = |s: &Session| s.secrets.get(SECRET_SYNC_REPLACE_REMOTE).unwrap();
 
         assert_eq!(flag(&s), None);
+        // First password on this device: the remote may hold another device's
+        // data under this same password, so it must be merged, never replaced.
         s.set_sync_password("one").unwrap();
-        assert_eq!(flag(&s).as_deref(), Some("true"));
+        assert_eq!(flag(&s), None, "first password must not mark the remote");
 
-        s.secrets.delete(SECRET_SYNC_REPLACE_REMOTE).unwrap();
         s.set_sync_password("one").unwrap();
         assert_eq!(flag(&s), None, "same password must not mark the remote");
 
@@ -401,7 +407,9 @@ mod tests {
     fn replace_flag_is_deleted_after_the_remote_was_replaced() {
         let tmp = tempfile::tempdir().unwrap();
         let mut s = session(tmp.path());
+        s.set_sync_password("old").unwrap();
         s.set_sync_password("pw").unwrap();
+        assert!(s.secrets.get(SECRET_SYNC_REPLACE_REMOTE).unwrap().is_some());
         let remote = MemoryBackend::new();
         let key = derive_sync_key(&hash_sync_password("pw")).unwrap();
         s.start_sync_runtime(

@@ -5,7 +5,7 @@ use super::{
     build_payload, merge_remote, plan_sync, SchedAction, Scheduler, SyncBackend, SyncOutcome,
     SyncPlan, SyncStatus, Timing,
 };
-use crate::crypto::KeyMaterial;
+use crate::crypto::{dec3, KeyMaterial};
 use crate::model::SyncManifest;
 use crate::store::Vault;
 use crate::Error;
@@ -242,12 +242,22 @@ impl Worker {
     fn run_action(&mut self, action: SchedAction) -> crate::Result<Option<SyncOutcome>> {
         if let Some(done) = self.on_replaced.clone() {
             self.set(SyncStatus::Syncing, "");
-            let payload = build_payload(&self.vault.lock().unwrap(), &self.key)?;
-            self.backend.upload_data(&payload)?; // network, no lock held
-            self.base = Some(payload.manifest);
+            // A remote readable with the current key is not stale: replacing it
+            // would discard data, so it is merged by the normal cycle below.
+            let remote = self.backend.fetch_remote_data()?; // network, no lock held
+            let readable = remote
+                .as_ref()
+                .is_some_and(|r| dec3(&r.encrypted_vault, &self.key).is_ok());
+            if !readable {
+                let payload = build_payload(&self.vault.lock().unwrap(), &self.key)?;
+                self.backend.upload_data(&payload)?; // network, no lock held
+                self.base = Some(payload.manifest);
+                self.on_replaced = None;
+                done();
+                return Ok(Some(SyncOutcome::default()));
+            }
             self.on_replaced = None;
             done();
-            return Ok(Some(SyncOutcome::default()));
         }
         if action == SchedAction::CheckAndSync {
             self.set(SyncStatus::Checking, "");

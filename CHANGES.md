@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-10-14 - desktop-rs: first sync no longer wipes the data on Drive
+
+Data loss: setting the sync password for the first time on a device (no previous hash stored) was treated as a password change, so `SECRET_SYNC_REPLACE_REMOTE` was set and the first sync uploaded the local, empty vault over the remote, overwriting every entry on Drive.
+
+- `Session::set_sync_password` marks the remote for replacement only when a different, non-empty password was already stored.
+- Defense in depth: `SyncRuntime` in replace mode first downloads the remote; if it decrypts with the current sync key it is not stale, so it is merged by the normal cycle instead of being overwritten.
+
+Tests: `set_sync_password_marks_the_remote_only_when_it_changes` (updated), `replacing_remote_merges_when_it_is_already_under_the_new_password` (new).
+
 ## 2026-10-11 - desktop-rs: "Quit" in the main menu
 
 The ☰ menu has a "Quit" entry (`Nav::Quit`). It shares `ParanoidApp::quit` with the tray "Quit": it closes the window for real instead of hiding it to the tray, and the vault is locked in `on_exit`.
