@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-14 - android: fix release build with AGP 9 / Kotlin 2.3
+
+Removed the legacy `buildscript` block from `android/build.gradle`: it still pinned Kotlin 2.1.0 and AGP 8.9.1, overriding the versions declared in `settings.gradle` (AGP 9.0.1, Kotlin 2.3.20) and failing Flutter's minimum Kotlin check (2.2.20). Upgraded the transitive `package_info_plus` from 4.2.0 to 9.0.1 (lockfile only), since 4.2.0 compiled against android-33 while its dependencies require compileSdk 34+. `versionCode` bumped to 89 by `do_publish.sh`.
+
 ## 2026-10-14 - desktop-rs: closing the window keeps the vault unlocked within the auto-lock period
 
 Closing the window (hide to tray) no longer always locks the vault. When "Auto-lock after inactivity" is set, pending edits are saved and the vault stays unlocked: reopening from the tray within that period shows the vault without asking for the password. With "Never" the vault is locked on close as before. "Lock" and the tray "Lock now" still lock immediately. The inactivity check now runs before new input is recorded, so the events that come with reopening the window cannot restart an expired period (`app.rs`, `tray.rs`).
