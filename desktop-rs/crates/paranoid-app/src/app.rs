@@ -161,11 +161,22 @@ impl ParanoidApp {
         self.screen = Screen::Unlock;
     }
 
-    /// Hides the window in the tray and locks the vault.
+    /// Hides the window in the tray. With an auto-lock timeout the vault stays
+    /// unlocked (pending edits are saved) until the timeout elapses, so reopening
+    /// within that period does not ask for the password; with "Never" it locks now.
     fn hide_to_tray(&mut self, ctx: &egui::Context) {
         let Some(tray) = &self.tray else { return };
         tray.set_hidden(true);
-        self.lock();
+        match self.session.as_mut() {
+            Some(s) if self.settings.inactivity_timeout_min > 0 => {
+                if let Err(e) = s.flush() {
+                    self.toasts.err(format!("Save failed: {e}"));
+                }
+                self.main.confirm = None;
+                self.last_activity = Instant::now();
+            }
+            _ => self.lock(),
+        }
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
     }
 
@@ -200,6 +211,14 @@ impl ParanoidApp {
     }
 
     fn track_activity(&mut self, ctx: &egui::Context) {
+        // Check the timeout before recording new input: a hidden window may not
+        // run its update loop, and the events that come with reopening it must
+        // not restart an inactivity period that already expired.
+        let mins = self.settings.inactivity_timeout_min;
+        let timeout = Duration::from_secs(mins as u64 * 60);
+        if mins > 0 && self.session.is_some() && self.last_activity.elapsed() >= timeout {
+            self.lock();
+        }
         let active = ctx.input(|i| {
             i.pointer.delta() != egui::Vec2::ZERO
                 || i.pointer.any_down()
@@ -216,13 +235,8 @@ impl ParanoidApp {
             }
         }
         self.was_focused = focused;
-        let mins = self.settings.inactivity_timeout_min;
         if mins > 0 && self.session.is_some() {
-            if self.last_activity.elapsed() >= Duration::from_secs(mins as u64 * 60) {
-                self.lock();
-            } else {
-                ctx.request_repaint_after(Duration::from_secs(5));
-            }
+            ctx.request_repaint_after(Duration::from_secs(5));
         }
     }
 

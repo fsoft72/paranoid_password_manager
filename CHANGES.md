@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-14 - desktop-rs: closing the window keeps the vault unlocked within the auto-lock period
+
+Closing the window (hide to tray) no longer always locks the vault. When "Auto-lock after inactivity" is set, pending edits are saved and the vault stays unlocked: reopening from the tray within that period shows the vault without asking for the password. With "Never" the vault is locked on close as before. "Lock" and the tray "Lock now" still lock immediately. The inactivity check now runs before new input is recorded, so the events that come with reopening the window cannot restart an expired period (`app.rs`, `tray.rs`).
+
 ## 2026-10-14 - desktop-rs: refocus the master password field after a failed unlock
 
 The password field is disabled while the key is derived, so it lost focus and a wrong password forced a click before retrying. `auth_screen` now requests focus again when the unlock job fails (`ui/auth.rs`).

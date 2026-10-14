@@ -16,7 +16,7 @@ const TRAY_TITLE: &str = "Paranoid Password Manager";
 /// Requests coming from the tray menu that the app must handle on its UI thread.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
-    /// Hide the window to the tray (and lock the vault).
+    /// Hide the window to the tray (locks the vault unless an auto-lock timeout is set).
     Hide,
     /// Lock the vault now.
     Lock,
@@ -95,8 +95,9 @@ impl Shared {
         self.ctx.request_repaint();
     }
 
-    /// Forwards a request to the app. The vault is already locked while the
-    /// window is hidden, so quitting then can exit immediately.
+    /// Forwards a request to the app. While the window is hidden the vault is
+    /// either locked or already saved (edits need the window), so quitting then
+    /// can exit immediately.
     fn send(&self, action: TrayAction) {
         if action == TrayAction::Quit && self.hidden.load(Ordering::SeqCst) {
             std::process::exit(0);
