@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-14 - desktop-rs: refocus the master password field after a failed unlock
+
+The password field is disabled while the key is derived, so it lost focus and a wrong password forced a click before retrying. `auth_screen` now requests focus again when the unlock job fails (`ui/auth.rs`).
+
 ## 2026-10-14 - Sync: an empty vault never replaces the data on Drive (Rust + Flutter)
 
 After a sync password change the remote is replaced with local data. If the remote cannot be decrypted with the new key and the local vault is empty (no entries, no OTP), the replacement is now refused with an explicit error (`EMPTY_VAULT_REPLACE_REFUSED` / `EMPTY_VAULT_REPLACE_REFUSED_MESSAGE`) and the replace flag stays set.

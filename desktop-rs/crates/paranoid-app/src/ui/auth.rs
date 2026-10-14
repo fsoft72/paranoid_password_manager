@@ -80,6 +80,8 @@ pub fn auth_screen(
                     other => st.error = Some(other.to_string()),
                 }
                 st.pw.zeroize();
+                // the field was disabled while busy and lost focus: give it back
+                st.focused_once = false;
             }
             Err(TryRecvError::Empty) => {
                 ctx.request_repaint_after(std::time::Duration::from_millis(60))
@@ -87,6 +89,7 @@ pub fn auth_screen(
             Err(TryRecvError::Disconnected) => {
                 st.job = None;
                 st.error = Some("Key derivation failed unexpectedly".into());
+                st.focused_once = false;
             }
         }
     }
