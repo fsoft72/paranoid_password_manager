@@ -14,6 +14,10 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// Shown when the remote would be replaced with a vault that has no entries.
+pub const EMPTY_VAULT_REPLACE_REFUSED: &str = "Drive data was not replaced: this vault is empty. \
+Set the sync password used to write it, or add data first";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncCommand {
     /// Local data changed (debounced auto-push).
@@ -249,6 +253,14 @@ impl Worker {
                 .as_ref()
                 .is_some_and(|r| dec3(&r.encrypted_vault, &self.key).is_ok());
             if !readable {
+                // Never wipe existing remote data with a vault that has nothing to give.
+                let local_empty = {
+                    let v = self.vault.lock().unwrap();
+                    v.entries.is_empty() && v.otp.is_empty()
+                };
+                if remote.is_some() && local_empty {
+                    return Err(Error::Sync(EMPTY_VAULT_REPLACE_REFUSED.into()));
+                }
                 let payload = build_payload(&self.vault.lock().unwrap(), &self.key)?;
                 self.backend.upload_data(&payload)?; // network, no lock held
                 self.base = Some(payload.manifest);

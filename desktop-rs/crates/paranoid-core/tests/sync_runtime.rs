@@ -176,6 +176,39 @@ fn replacing_remote_overwrites_data_under_an_old_sync_password() {
 }
 
 #[test]
+fn replacing_remote_refuses_to_overwrite_it_with_an_empty_vault() {
+    let remote = MemoryBackend::new();
+    let old = derive_sync_key(&hash_sync_password("old")).unwrap();
+    let new = derive_sync_key(&hash_sync_password("new")).unwrap();
+    let (ta, tb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut a = Vault::create_with_iterations(ta.path(), "a", "A", 1000).unwrap();
+    a.add_entry(VaultEntry::new("old remote data", "website"));
+    perform_sync(&mut remote.clone(), &mut a, &old).unwrap();
+
+    let b = Arc::new(Mutex::new(
+        Vault::create_with_iterations(tb.path(), "b", "B", 1000).unwrap(),
+    ));
+    let replaced = Arc::new(Mutex::new(0u32));
+    let r = replaced.clone();
+    let rt = SyncRuntime::start_replacing_remote(
+        b.clone(),
+        Box::new(remote.clone()),
+        new.clone(),
+        fast(),
+        Arc::new(|| {}),
+        Arc::new(move || *r.lock().unwrap() += 1),
+    );
+    wait_for("error reported", || rt.state().status == SyncStatus::Error);
+    rt.stop();
+
+    let payload = remote.remote.lock().unwrap().clone().unwrap();
+    assert!(dec3(&payload.encrypted_vault, &old)
+        .unwrap()
+        .contains("old remote data"));
+    assert_eq!(*replaced.lock().unwrap(), 0, "the flag must stay set");
+}
+
+#[test]
 fn replacing_remote_merges_when_it_is_already_under_the_new_password() {
     // Another device already uploaded data with the same sync password:
     // replacing it with this (empty) vault would wipe every entry.
