@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-10-14 - Sync: an empty vault never replaces the data on Drive (Rust + Flutter)
+
+After a sync password change the remote is replaced with local data. If the remote cannot be decrypted with the new key and the local vault is empty (no entries, no OTP), the replacement is now refused with an explicit error (`EMPTY_VAULT_REPLACE_REFUSED` / `EMPTY_VAULT_REPLACE_REFUSED_MESSAGE`) and the replace flag stays set.
+
+Flutter had the same first-sync data loss as desktop-rs: `AppStore.setSyncPassword` marked the remote for replacement on the first password (`'' != hash`). It now does so only when a different password was already set. As in desktop-rs, the replace path downloads the remote first and merges it when it already decrypts with the current key; the decision lives in `decideReplaceRemote` (`lib/sync/sync_engine.dart`).
+
+Tests: `replacing_remote_refuses_to_overwrite_it_with_an_empty_vault` (Rust), `test/sync/sync_password_test.dart` (`setSyncPassword`, `decideReplaceRemote`).
+
 ## 2026-10-14 - desktop-rs: first sync no longer wipes the data on Drive
 
 Data loss: setting the sync password for the first time on a device (no previous hash stored) was treated as a password change, so `SECRET_SYNC_REPLACE_REMOTE` was set and the first sync uploaded the local, empty vault over the remote, overwriting every entry on Drive.

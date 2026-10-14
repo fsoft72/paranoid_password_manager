@@ -52,10 +52,18 @@ void main() {
   });
 
   group('setSyncPassword', () {
-    test('first password marks the remote for replacement and persists the flag', () async {
+    test('first password does not mark the remote: it may hold data under the same password', () async {
       await appStore.setSyncPassword(hashA);
 
-      expect(appStore.syncReplaceRemote.value, isTrue);
+      expect(appStore.syncReplaceRemote.value, isFalse);
+      expect(secureStore[SETTING_SYNC_REPLACE_REMOTE], isNull);
+    });
+
+    test('a different password persists the flag', () async {
+      await appStore.setSyncPassword(hashA);
+
+      await appStore.setSyncPassword(hashB);
+
       expect(secureStore[SETTING_SYNC_REPLACE_REMOTE], 'true');
     });
 
@@ -79,11 +87,42 @@ void main() {
 
     test('markRemoteReplaced clears the flag and persists it', () async {
       await appStore.setSyncPassword(hashA);
+      await appStore.setSyncPassword(hashB);
 
       await appStore.markRemoteReplaced();
 
       expect(appStore.syncReplaceRemote.value, isFalse);
       expect(secureStore[SETTING_SYNC_REPLACE_REMOTE], 'false');
+    });
+  });
+
+  group('decideReplaceRemote', () {
+    test('pushes when there is no remote data', () {
+      expect(
+        decideReplaceRemote(remoteExists: false, remoteReadable: false, localEmpty: true),
+        ReplaceRemoteAction.push,
+      );
+    });
+
+    test('merges when the remote is already readable with the current password', () {
+      expect(
+        decideReplaceRemote(remoteExists: true, remoteReadable: true, localEmpty: true),
+        ReplaceRemoteAction.merge,
+      );
+    });
+
+    test('refuses to overwrite remote data with an empty vault', () {
+      expect(
+        decideReplaceRemote(remoteExists: true, remoteReadable: false, localEmpty: true),
+        ReplaceRemoteAction.refuse,
+      );
+    });
+
+    test('replaces an unreadable remote with a non-empty vault', () {
+      expect(
+        decideReplaceRemote(remoteExists: true, remoteReadable: false, localEmpty: false),
+        ReplaceRemoteAction.push,
+      );
     });
   });
 

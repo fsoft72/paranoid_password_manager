@@ -421,10 +421,13 @@ class AppStore extends GetxController {
   /// The [hashedPassword] should be a 64-char SHA-256 hex string.
   /// Pass an empty string to clear the sync password.
   ///
-  /// A new non-empty password marks the remote for replacement: whatever the
-  /// remote holds is encrypted with the previous key and cannot be merged.
+  /// Replacing a previously set, different password marks the remote for
+  /// replacement: whatever the remote holds is encrypted with the previous key
+  /// and cannot be merged. The first password on this device never does: the
+  /// remote may already hold another device's data under it, and must be merged.
   Future<void> setSyncPassword(String hashedPassword) async {
-    final changed = hashedPassword.isNotEmpty && hashedPassword != syncPasswordHash.value;
+    final previous = syncPasswordHash.value;
+    final changed = hashedPassword.isNotEmpty && previous.isNotEmpty && hashedPassword != previous;
     syncPasswordHash.value = hashedPassword;
     try {
       await secureStorage.write(key: SETTING_SYNC_PASSWORD, value: hashedPassword);

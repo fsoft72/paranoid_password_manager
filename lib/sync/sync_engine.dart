@@ -27,6 +27,37 @@ enum SyncCheckResult {
 /// Shown when sync is enabled but no sync password has been set.
 const SYNC_PASSWORD_REQUIRED_MESSAGE = 'Set a sync password in Config to resume sync';
 
+/// Shown when the remote would be replaced with a vault that has no entries.
+const EMPTY_VAULT_REPLACE_REFUSED_MESSAGE =
+    'Drive data was not replaced: this vault is empty. Set the sync password used to write it, or add data first';
+
+/// What to do with the remote when the sync password changed.
+enum ReplaceRemoteAction {
+  /// Upload local data over the remote (or create it).
+  push,
+
+  /// The remote is already under the current password: merge as usual.
+  merge,
+
+  /// Refuse: the local vault is empty and would wipe the remote data.
+  refuse,
+}
+
+/// Decides how to replace the remote after a sync password change.
+///
+/// A remote readable with the current key is not stale, so it is merged; an
+/// unreadable remote is never overwritten by an empty vault.
+ReplaceRemoteAction decideReplaceRemote({
+  required bool remoteExists,
+  required bool remoteReadable,
+  required bool localEmpty,
+}) {
+  if (!remoteExists) return ReplaceRemoteAction.push;
+  if (remoteReadable) return ReplaceRemoteAction.merge;
+  if (localEmpty) return ReplaceRemoteAction.refuse;
+  return ReplaceRemoteAction.push;
+}
+
 /// Error with a user-facing message raised by [SyncEngine.performSync].
 ///
 /// [toString] returns only the message so the scheduler can show it as is.
@@ -119,14 +150,6 @@ class SyncEngine {
     final syncSalt = Uint8List.fromList(utf8.encode(syncPasswordHash.substring(0, SALT_LENGTH)));
     final syncKeyMaterial = await deriveKeyMaterialAsync(syncPasswordHash, syncSalt);
 
-    // The sync password changed: the remote is under the old key, replace it.
-    if (appStore.syncReplaceRemote.value) {
-      zprint('=== SyncEngine: sync password changed, replacing remote with local data');
-      await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
-      await appStore.markRemoteReplaced();
-      return true;
-    }
-
     // 1. Try to fetch remote data
     SyncPayload? remotePayload;
     try {
@@ -141,6 +164,23 @@ class SyncEngine {
         zprint('=== SyncEngine: fetchRemoteData failed: $e');
         return false;
       }
+    }
+
+    // The sync password changed: a remote under the old key is replaced.
+    if (appStore.syncReplaceRemote.value) {
+      final action = decideReplaceRemote(
+        remoteExists: remotePayload != null,
+        remoteReadable: remotePayload != null && _canDecrypt(vault, remotePayload.encryptedVault, syncKeyMaterial),
+        localEmpty: vault.entries.isEmpty && appStore.otpVault.entries.isEmpty,
+      );
+      zprint('=== SyncEngine: sync password changed, replace remote: ${action.name}');
+      if (action == ReplaceRemoteAction.refuse) throw const SyncException(EMPTY_VAULT_REPLACE_REFUSED_MESSAGE);
+      if (action == ReplaceRemoteAction.push) {
+        await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
+        await appStore.markRemoteReplaced();
+        return true;
+      }
+      await appStore.markRemoteReplaced();
     }
 
     if (remotePayload == null) {
@@ -266,6 +306,16 @@ class SyncEngine {
     await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
 
     return true;
+  }
+
+  /// Whether [encrypted] decrypts with [syncKeyMaterial].
+  bool _canDecrypt(Vault vault, String encrypted, Uint8List syncKeyMaterial) {
+    try {
+      vault.dec3(encrypted, syncKeyMaterial);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // ---------------------------------------------------------------------------
