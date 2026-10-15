@@ -2,6 +2,7 @@ mod app;
 mod clipboard;
 mod dialogs;
 mod icons;
+mod instance;
 mod keyring_store;
 mod paths;
 mod session;
@@ -34,6 +35,17 @@ fn parse_args() -> Options {
 
 fn main() -> eframe::Result {
     let opts = parse_args();
+    // Custom dirs mean a throw-away or test setup: do not collide with the real app.
+    let isolated = opts.data_dir.is_some() || opts.config_dir.is_some();
+    let listener = if isolated {
+        None
+    } else {
+        match instance::acquire() {
+            instance::Instance::Existing => return Ok(()),
+            instance::Instance::Primary(l) => Some(l),
+            instance::Instance::Unguarded => None,
+        }
+    };
     let native = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Paranoid Password Manager")
@@ -44,6 +56,12 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Paranoid Password Manager",
         native,
-        Box::new(move |cc| Ok(Box::new(ParanoidApp::new(&cc.egui_ctx, opts.clone())))),
+        Box::new(move |cc| {
+            let app = ParanoidApp::new(&cc.egui_ctx, opts.clone());
+            if let Some(l) = listener {
+                instance::serve(l, app.show_handle(&cc.egui_ctx));
+            }
+            Ok(Box::new(app))
+        }),
     )
 }

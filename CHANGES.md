@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-15 - desktop-rs: single instance, relaunching shows the running window
+
+A second launch of `paranoid` no longer starts a new app. The first process binds `127.0.0.1:47615` (new `instance.rs`); a later launch finds the port taken, sends a "show window" request, gets an acknowledgement and exits. The running instance (visible or hidden in the tray) shows and focuses its window. If the port is held by something that does not answer, the guard is skipped. The guard is also skipped with `--data-dir` / `--config-dir` so test setups do not collide with the real app. `Tray::show_handle` exposes the show callback and keeps the tray hidden flag in sync.
+
 ## 2026-10-14 - android: fix release build with AGP 9 / Kotlin 2.3
 
 Removed the legacy `buildscript` block from `android/build.gradle`: it still pinned Kotlin 2.1.0 and AGP 8.9.1, overriding the versions declared in `settings.gradle` (AGP 9.0.1, Kotlin 2.3.20) and failing Flutter's minimum Kotlin check (2.2.20). Upgraded the transitive `package_info_plus` from 4.2.0 to 9.0.1 (lockfile only), since 4.2.0 compiled against android-33 while its dependencies require compileSdk 34+. `versionCode` bumped to 89 by `do_publish.sh`.

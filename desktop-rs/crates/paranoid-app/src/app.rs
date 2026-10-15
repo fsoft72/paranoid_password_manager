@@ -117,6 +117,20 @@ impl ParanoidApp {
         }
     }
 
+    /// Callback that brings the window to the front (used when a second
+    /// launch is detected); safe to call from any thread.
+    pub fn show_handle(&self, ctx: &egui::Context) -> Arc<dyn Fn() + Send + Sync> {
+        if let Some(tray) = &self.tray {
+            return tray.show_handle();
+        }
+        let ctx = ctx.clone();
+        Arc::new(move || {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            ctx.request_repaint();
+        })
+    }
+
     fn on_unlocked(&mut self, mut vault: Vault) {
         vault.save_plain_json = self.settings.save_json;
         let file = FileSecrets::new(vault.dir(), vault.key().clone());

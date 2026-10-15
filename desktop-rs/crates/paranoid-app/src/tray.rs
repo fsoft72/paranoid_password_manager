@@ -30,6 +30,7 @@ pub enum TrayAction {
 pub struct Tray {
     rx: Receiver<TrayAction>,
     hidden: Arc<AtomicBool>,
+    shared: Shared,
     _backend: Backend,
 }
 
@@ -43,10 +44,11 @@ impl Tray {
             hidden: hidden.clone(),
             ctx: ctx.clone(),
         };
-        match Backend::start(shared) {
+        match Backend::start(shared.clone()) {
             Ok(backend) => Some(Self {
                 rx,
                 hidden,
+                shared,
                 _backend: backend,
             }),
             Err(e) => {
@@ -59,6 +61,12 @@ impl Tray {
     /// Next pending menu request, if any.
     pub fn poll(&self) -> Option<TrayAction> {
         self.rx.try_recv().ok()
+    }
+
+    /// Callback that shows and focuses the window; safe to call from any thread.
+    pub fn show_handle(&self) -> Arc<dyn Fn() + Send + Sync> {
+        let shared = self.shared.clone();
+        Arc::new(move || shared.show())
     }
 
     /// Records that the window is hidden in the tray (or visible again).
