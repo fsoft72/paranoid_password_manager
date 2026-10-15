@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-15 - desktop-rs: explicit Wayland + X11 support
+
+`eframe` now lists the `wayland` and `x11` features explicitly (both were already pulled in by the defaults), so both backends are guaranteed; winit selects at runtime and `WINIT_UNIX_BACKEND=x11|wayland` forces one. The window sets `app_id` `paranoid` (matches `paranoid.desktop`, needed by Wayland compositors for the icon and grouping; X11 `WM_CLASS` unchanged) and a window icon. README documents runtime libraries and the override. Known limit: on Wayland, focusing a window from the tray may need xdg-activation and can be refused by the compositor.
+
 ## 2026-10-15 - desktop-rs: single instance, relaunching shows the running window
 
 A second launch of `paranoid` no longer starts a new app. The first process binds `127.0.0.1:47615` (new `instance.rs`); a later launch finds the port taken, sends a "show window" request, gets an acknowledgement and exits. The running instance (visible or hidden in the tray) shows and focuses its window. If the port is held by something that does not answer, the guard is skipped. The guard is also skipped with `--data-dir` / `--config-dir` so test setups do not collide with the real app. `Tray::show_handle` exposes the show callback and keeps the tray hidden flag in sync.

@@ -33,6 +33,9 @@ fn parse_args() -> Options {
     o
 }
 
+/// Window icon (used on X11; Wayland takes it from the .desktop file).
+const WINDOW_ICON_PNG: &[u8] = include_bytes!("../assets/icon-256.png");
+
 fn main() -> eframe::Result {
     let opts = parse_args();
     // Custom dirs mean a throw-away or test setup: do not collide with the real app.
@@ -46,11 +49,18 @@ fn main() -> eframe::Result {
             instance::Instance::Unguarded => None,
         }
     };
+    // The app id matches the .desktop file: Wayland compositors use it for the icon and
+    // window grouping, X11 gets it as WM_CLASS.
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_app_id("paranoid")
+        .with_title("Paranoid Password Manager")
+        .with_inner_size([1100.0, 720.0])
+        .with_min_inner_size([760.0, 480.0]);
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(WINDOW_ICON_PNG) {
+        viewport = viewport.with_icon(icon);
+    }
     let native = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Paranoid Password Manager")
-            .with_inner_size([1100.0, 720.0])
-            .with_min_inner_size([760.0, 480.0]),
+        viewport,
         ..Default::default()
     };
     eframe::run_native(

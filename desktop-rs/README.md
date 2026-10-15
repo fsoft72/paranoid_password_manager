@@ -30,7 +30,9 @@ cd desktop-rs
 cargo run -p paranoid-app --release
 ```
 
-Linux needs the usual desktop libraries at runtime (`libxkbcommon-x11`, an OpenGL driver, and a
+Linux runs natively on both Wayland and X11 (the backend is picked at runtime: Wayland when
+`WAYLAND_DISPLAY` is set, X11 otherwise; force one with `WINIT_UNIX_BACKEND=wayland` or `=x11`).
+It needs the usual desktop libraries at runtime (`libxkbcommon`, `libxkbcommon-x11`, `libwayland-client`, an OpenGL driver, and a
 Secret Service such as GNOME Keyring / KWallet for keyring storage — without one the app falls back
 to an encrypted file automatically).
 

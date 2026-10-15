@@ -12,7 +12,9 @@ path = "src/main.rs"
 [dependencies]
 paranoid-core = { path = "../paranoid-core" }
 paranoid-gdrive = { path = "../paranoid-gdrive" }
-eframe = "0.31"
+# Both display servers are compiled in; winit picks one at runtime (Wayland when
+# WAYLAND_DISPLAY is set, X11 otherwise). Force one with WINIT_UNIX_BACKEND=x11|wayland.
+eframe = { version = "0.31", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "web_screen_reader", "x11"] }
 arboard = { version = "3", default-features = false }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 directories = "5"
