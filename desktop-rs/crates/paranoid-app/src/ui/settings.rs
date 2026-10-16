@@ -57,7 +57,7 @@ impl SettingsForm {
     }
 }
 
-const TIMEOUTS: [(u32, &str); 8] = [
+const TIMEOUTS: [(u32, &str); 15] = [
     (0, "Never"),
     (1, "1 minute"),
     (2, "2 minutes"),
@@ -66,6 +66,13 @@ const TIMEOUTS: [(u32, &str); 8] = [
     (15, "15 minutes"),
     (30, "30 minutes"),
     (60, "1 hour"),
+    (120, "2 hours"),
+    (180, "3 hours"),
+    (240, "4 hours"),
+    (300, "5 hours"),
+    (360, "6 hours"),
+    (420, "7 hours"),
+    (480, "8 hours"),
 ];
 const CLIPBOARD: [(u32, &str); 5] = [
     (0, "Never"),

@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-16 - desktop-rs: auto-lock options up to 8 hours
+
+The "Auto-lock after inactivity" setting now also offers 2, 3, 4, 5, 6, 7 and 8 hours.
+
 ## 2026-10-15 - desktop-rs: explicit Wayland + X11 support
 
 `eframe` now lists the `wayland` and `x11` features explicitly (both were already pulled in by the defaults), so both backends are guaranteed; winit selects at runtime and `WINIT_UNIX_BACKEND=x11|wayland` forces one. The window sets `app_id` `paranoid` (matches `paranoid.desktop`, needed by Wayland compositors for the icon and grouping; X11 `WM_CLASS` unchanged) and a window icon. README documents runtime libraries and the override. Known limit: on Wayland, focusing a window from the tray may need xdg-activation and can be refused by the compositor.
