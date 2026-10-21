@@ -113,11 +113,7 @@ pub fn secret_input(ui: &mut Ui, text: &mut String, show: &mut bool, hint: &str)
 }
 
 pub fn text_input(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
-    ui.add(
-        input(text)
-            .hint_text(hint)
-            .desired_width(f32::INFINITY),
-    )
+    ui.add(input(text).hint_text(hint).desired_width(f32::INFINITY))
 }
 
 /// Copy button that copies via the clipboard manager and shows a toast.

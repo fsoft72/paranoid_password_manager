@@ -136,10 +136,10 @@ fn load_icon_rgba() -> Result<(Vec<u8>, u32, u32), String> {
     Ok((rgba, info.width, info.height))
 }
 
-#[cfg(target_os = "linux")]
-use linux::Backend;
 #[cfg(any(windows, target_os = "macos"))]
 use desktop::Backend;
+#[cfg(target_os = "linux")]
+use linux::Backend;
 #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
 use none::Backend;
 
@@ -211,7 +211,9 @@ mod linux {
 mod desktop {
     use super::*;
     use tray_icon::menu::{Menu, MenuEvent, MenuItem};
-    use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+    use tray_icon::{
+        Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
+    };
 
     /// Must be created on the main thread (the eframe creator closure is).
     pub struct Backend(#[allow(dead_code)] TrayIcon);

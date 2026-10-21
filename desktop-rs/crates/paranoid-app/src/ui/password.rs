@@ -50,8 +50,18 @@ pub fn change_password(ui: &mut Ui, env: &mut Env, f: &mut PasswordForm) -> Opti
     card(ui, |ui| {
         secret_input(ui, &mut f.old, &mut f.show, "Current master password");
         ui.add_space(4.0);
-        ui.add(crate::ui::widgets::input(&mut f.new).password(!f.show).hint_text("New master password").desired_width(f32::INFINITY));
-        ui.add(crate::ui::widgets::input(&mut f.new2).password(!f.show).hint_text("Repeat new password").desired_width(f32::INFINITY));
+        ui.add(
+            crate::ui::widgets::input(&mut f.new)
+                .password(!f.show)
+                .hint_text("New master password")
+                .desired_width(f32::INFINITY),
+        );
+        ui.add(
+            crate::ui::widgets::input(&mut f.new2)
+                .password(!f.show)
+                .hint_text("Repeat new password")
+                .desired_width(f32::INFINITY),
+        );
         let score = password_strength(&f.new);
         ui.add(
             egui::ProgressBar::new(score as f32 / 5.0)
@@ -64,13 +74,19 @@ pub fn change_password(ui: &mut Ui, env: &mut Env, f: &mut PasswordForm) -> Opti
                 .text(strength_label(score)),
         );
         muted(ui, &format!("At least {MIN_PASSWORD_LENGTH} characters with upper and lower case letters, a digit and a symbol."));
-        ui.colored_label(theme::TERTIARY, "There is no way to recover a forgotten master password.");
+        ui.colored_label(
+            theme::TERTIARY,
+            "There is no way to recover a forgotten master password.",
+        );
         if let Some(e) = &f.error {
             ui.colored_label(theme::ERROR, e);
         }
         ui.add_space(6.0);
         let ready = !f.old.is_empty() && !f.new.is_empty();
-        if ui.add_enabled(ready, egui::Button::new("Change password")).clicked() {
+        if ui
+            .add_enabled(ready, egui::Button::new("Change password"))
+            .clicked()
+        {
             nav = submit(env, f);
         }
     });

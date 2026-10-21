@@ -65,7 +65,9 @@ pub fn serve(listener: TcpListener, show: Arc<dyn Fn() + Send + Sync>) {
 fn handle(mut stream: TcpStream, show: &Arc<dyn Fn() + Send + Sync>) {
     let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
     let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
-    let Ok(clone) = stream.try_clone() else { return };
+    let Ok(clone) = stream.try_clone() else {
+        return;
+    };
     let mut line = String::new();
     if BufReader::new(clone).read_line(&mut line).is_err() || line.trim() != REQUEST {
         return;
