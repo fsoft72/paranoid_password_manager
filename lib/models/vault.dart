@@ -602,8 +602,12 @@ class Vault {
     // Must be awaited: the saves below write into Paranoid/, so on a fresh
     // install the directory has to exist before the first write.
     await createVaultDir();
-    await _templateManager.save(force);
+    // The vault before the templates: an interrupted save can then only leave
+    // a new vault next to old templates, which decodes fine (each payload is
+    // migrated by its own format). The reverse would relabel every migrated
+    // value as `Field N`.
     await entriesSave(force);
+    await _templateManager.save(force);
     await tombstonesSave();
     // Always save these vaults, even when empty: a recently-emptied list must
     // be persisted so a deletion (e.g. via tombstone replay) is not silently

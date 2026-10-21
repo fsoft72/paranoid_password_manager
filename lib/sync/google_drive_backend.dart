@@ -29,6 +29,28 @@ const _WORKSPACES_FILE = 'workspaces.enc';
 /// Secure storage key for persisted desktop OAuth credentials.
 const _CREDENTIALS_STORAGE_KEY = 'google_drive_credentials';
 
+/// Uploads the files of [payload] with [upload] in a safe order.
+///
+/// The vault goes first, on its own: an interrupted upload can then only leave
+/// a new vault next to old templates, which decodes fine (each payload is
+/// migrated by its own format), while an old vault next to new templates would
+/// relabel every migrated value as `Field N`. The other data files follow in
+/// parallel and the manifest goes last, so a reader never sees a new manifest
+/// with old data.
+Future<void> uploadPayloadInOrder(
+  SyncPayload payload,
+  Future<void> Function(String name, String content) upload,
+) async {
+  await upload(_VAULT_FILE, payload.encryptedVault);
+  await Future.wait([
+    upload(_TEMPLATES_FILE, payload.templatesJson),
+    upload(_TOMBSTONES_FILE, payload.tombstonesJson),
+    if (payload.encryptedOtp != null) upload(_OTP_FILE, payload.encryptedOtp!),
+    if (payload.encryptedWorkspaces != null) upload(_WORKSPACES_FILE, payload.encryptedWorkspaces!),
+  ]);
+  await upload(_MANIFEST_FILE, payload.manifest.toJsonString());
+}
+
 /// Implements [SyncBackend] using Google Drive as the remote storage.
 ///
 /// On mobile (Android/iOS) uses [google_sign_in] for OAuth2 authentication.
@@ -198,16 +220,7 @@ class GoogleDriveBackend implements SyncBackend {
     _ensureAuth();
     await _ensureFolder();
 
-    // Upload data files in parallel, then manifest last for consistency.
-    await Future.wait([
-      _uploadFile(_VAULT_FILE, payload.encryptedVault),
-      _uploadFile(_TEMPLATES_FILE, payload.templatesJson),
-      _uploadFile(_TOMBSTONES_FILE, payload.tombstonesJson),
-      if (payload.encryptedOtp != null) _uploadFile(_OTP_FILE, payload.encryptedOtp!),
-      if (payload.encryptedWorkspaces != null)
-        _uploadFile(_WORKSPACES_FILE, payload.encryptedWorkspaces!),
-    ]);
-    await _uploadFile(_MANIFEST_FILE, payload.manifest.toJsonString());
+    await uploadPayloadInOrder(payload, _uploadFile);
 
     zprint('=== GoogleDriveBackend: Upload complete');
   }

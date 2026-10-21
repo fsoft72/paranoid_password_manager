@@ -88,6 +88,15 @@ void main() {
     );
   });
 
+  test('decodePayload v2 vault with v1 templates', () {
+    // The only intermediate state an interrupted write or upload can leave:
+    // the entries are kept and the templates are migrated on their own.
+    final d = decodePayload(_raw('v2_vault.json'), _raw('v1_templates.json'));
+    expect(d.migrated, isTrue);
+    expect(_norm(d.entries.map((e) => e.toJson()).toList()), _json('v2_vault.json')['entries']);
+    expect(_norm(d.templates.map((t) => t.toJson()).toList()), _json('v2_templates.json')['templates']);
+  });
+
   test('refuses format 3', () {
     final v3 = jsonEncode({'format': 3, 'entries': []});
     final t2 = jsonEncode({'format': 2, 'templates': []});
