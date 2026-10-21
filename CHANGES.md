@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-10-21 - Self-describing vault entries, data format 2 (Rust + Flutter)
+
+Entries no longer link to a template. Each entry stores its own fields: `__id`, `__title`, `__icon`, `__iconColor`, `__workspaceIds`, `__created` / `__updated` (ms UTC, `__updated` replaces `lastModified`), the ordered key list `__fields`, then one object per field (`label`, `type`, `value`, `sensitive`, `required`). Field types: `text`, `password` (new, eye toggle, always sensitive), `url`, `date`, `number`, `section`, `file`; the `url` checkbox is gone. Templates only suggest the fields of a new entry: editing or deleting a template never touches existing entries. `idTemplate`, `values` and `customFields` are gone.
+
+- **Data format 2.** The sync manifest and the `vault` / `templates` payloads (local files, Drive, backups) carry `"format": 2`; a missing `format` means 1. File names are unchanged. Every device must be updated: an old app cannot read format 2 data.
+- **Migration.** Format 1 data (local vault, remote sync data, backup zip) is migrated on read with the templates of the same payload, and the local vault is re-saved in format 2 at once. Template fields come first, then `customFields`; empty values are not copied; a section is kept only if a filled field follows it. Labels come from the old field names (`imap_port` -> `Imap port`); `text` + sensitive becomes `password`, `url: true` becomes type `url`. A value whose field definition is unknown (missing template, unknown field id) becomes a sensitive text field `Field 1`, `Field 2`, ..., so no value is lost. The default templates do not mark fields as required. Rust and Dart share the fixtures in `desktop-rs/fixtures/migration/`.
+- **Format refusal.** Data in a format newer than 2 (manifest, payload, local files, backup) is refused with "Synced data was written by a newer version of Paranoid: update the app."; nothing is uploaded and local data is left untouched.
+- **Sync.** On equal `__updated` both apps keep the same version (greater SHA-256 of a canonical string), and a local copy that wins the tie is uploaded so every device converges. The vault is written and uploaded before the templates (Drive: vault alone first, manifest last), so an interrupted save or upload can only leave a format 2 vault next to format 1 templates, which decodes fine.
+- **Search.** Title, labels of filled fields and non-sensitive values. A `password` field is never matched by value, even with "sensitive" unticked.
+- **UI (both apps).** The entry view renders the entry's own fields. The editor is a single field list: edit value, rename, change type, toggle sensitive / required, remove (with confirmation), reorder, "Add field" (label and type; a label cannot be empty or start with `__`). The editor works on a copy that is stored only on Save; leaving with unsaved changes asks "Discard changes?" (Discard / Keep editing). New entries still start from the template chooser; a new "Save as template" action turns an entry into a template. The Enpass importer creates self-describing entries instead of `Enpass - <category>` templates.
+
 ## 2026-10-16 - desktop-rs: auto-lock options up to 8 hours
 
 The "Auto-lock after inactivity" setting now also offers 2, 3, 4, 5, 6, 7 and 8 hours.
