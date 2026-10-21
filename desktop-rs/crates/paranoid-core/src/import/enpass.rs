@@ -23,6 +23,7 @@ fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
 fn field_type(t: &str) -> &'static str {
     match t {
         "section" => FieldType::SECTION,
+        "password" => FieldType::PASSWORD,
         "url" => FieldType::URL,
         "numeric" | "number" => FieldType::NUMBER,
         _ => FieldType::TEXT,
@@ -32,7 +33,11 @@ fn field_type(t: &str) -> &'static str {
 fn parse_fields(raw: &Value) -> Vec<ImportField> {
     let mut list: Vec<&Value> = raw
         .as_array()
-        .map(|a| a.iter().filter(|f| f.is_object() && !flag(&f["deleted"])).collect())
+        .map(|a| {
+            a.iter()
+                .filter(|f| f.is_object() && !flag(&f["deleted"]))
+                .collect()
+        })
         .unwrap_or_default();
     list.sort_by_key(|f| f["order"].as_i64().unwrap_or(0));
 
@@ -41,10 +46,19 @@ fn parse_fields(raw: &Value) -> Vec<ImportField> {
     for f in list {
         let t = field_type(str_of(f, "type"));
         let label = str_of(f, "label").trim();
-        let name = if label.is_empty() { UNNAMED_FIELD_LABEL } else { label };
+        let name = if label.is_empty() {
+            UNNAMED_FIELD_LABEL
+        } else {
+            label
+        };
 
         if t == FieldType::SECTION {
-            pending = Some(ImportField { name: name.into(), field_type: t.into(), sensitive: false, value: String::new() });
+            pending = Some(ImportField {
+                name: name.into(),
+                field_type: t.into(),
+                sensitive: false,
+                value: String::new(),
+            });
             continue;
         }
         let value = str_of(f, "value");
@@ -52,7 +66,12 @@ fn parse_fields(raw: &Value) -> Vec<ImportField> {
             continue;
         }
         out.extend(pending.take());
-        out.push(ImportField { name: name.into(), field_type: t.into(), sensitive: flag(&f["sensitive"]), value: value.into() });
+        out.push(ImportField {
+            name: name.into(),
+            field_type: t.into(),
+            sensitive: flag(&f["sensitive"]),
+            value: value.into(),
+        });
     }
     out
 }
@@ -68,7 +87,11 @@ fn parse_attachments(raw: &Value) -> Vec<ImportAttachment> {
                     }
                     let name = str_of(x, "name").trim();
                     Some(ImportAttachment {
-                        name: if name.is_empty() { "Attachment".into() } else { name.into() },
+                        name: if name.is_empty() {
+                            "Attachment".into()
+                        } else {
+                            name.into()
+                        },
                         data_base64: data.into(),
                     })
                 })
@@ -83,12 +106,17 @@ fn category_name(item: &Value) -> String {
         return name.into();
     }
     let cat = str_of(item, "category").trim();
-    if cat.is_empty() { DEFAULT_CATEGORY.into() } else { cat.into() }
+    if cat.is_empty() {
+        DEFAULT_CATEGORY.into()
+    } else {
+        cat.into()
+    }
 }
 
 /// Parses an Enpass JSON export. Trashed and archived items are skipped and counted.
 pub fn parse_enpass(source: &str) -> Result<ImportParseResult> {
-    let root: Value = serde_json::from_str(source).map_err(|e| Error::Format(format!("not a valid JSON file: {e}")))?;
+    let root: Value = serde_json::from_str(source)
+        .map_err(|e| Error::Format(format!("not a valid JSON file: {e}")))?;
     let raw_items = root
         .get("items")
         .and_then(Value::as_array)
@@ -121,11 +149,24 @@ pub fn parse_enpass(source: &str) -> Result<ImportParseResult> {
         let mut fields = parse_fields(&raw["fields"]);
         let note = str_of(raw, "note");
         if !note.trim().is_empty() {
-            fields.push(ImportField { name: NOTE_LABEL.into(), field_type: FieldType::TEXT.into(), sensitive: false, value: note.into() });
+            fields.push(ImportField {
+                name: NOTE_LABEL.into(),
+                field_type: FieldType::TEXT.into(),
+                sensitive: false,
+                value: note.into(),
+            });
         }
         let folder_names = raw["folders"]
             .as_array()
-            .map(|a| a.iter().filter_map(|u| u.as_str().and_then(|u| folders.get(u)).map(|t| t.to_string())).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|u| {
+                        u.as_str()
+                            .and_then(|u| folders.get(u))
+                            .map(|t| t.to_string())
+                    })
+                    .collect()
+            })
             .unwrap_or_default();
 
         result.items.push(ImportItem {

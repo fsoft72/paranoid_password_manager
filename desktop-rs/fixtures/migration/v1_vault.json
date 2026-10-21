@@ -1,0 +1,51 @@
+{
+  "entries": [
+    {
+      "id": "e1",
+      "title": "Zürich Bank ☕",
+      "values": {"w1": "", "w2": "https://bank.example", "w3": "user@x.ch", "w4": "p@ss\"w\\ord\n€", "c1": "1234", "c2": "https://recover.example", "c3": "alt-user"},
+      "idTemplate": "website",
+      "customFields": [
+        {"id": "c1", "name": "pin", "type": "text", "sensitive": true, "url": false, "required": false},
+        {"id": "c2", "name": "recovery link", "type": "text", "sensitive": false, "url": true, "required": false},
+        {"id": "c3", "name": "username", "type": "text", "sensitive": false, "url": false, "required": false}
+      ],
+      "icon": "bank",
+      "iconColor": "#FF0000",
+      "lastModified": 1700000002000,
+      "workspaceIds": ["22222222-2222-4222-8222-222222222222"]
+    },
+    {
+      "id": "e2",
+      "title": "Server",
+      "values": {"s1": "10.0.0.1", "s2": "", "s4": "", "s6": "", "zz": "orphan-secret", "s0": ""},
+      "idTemplate": "server",
+      "customFields": [],
+      "icon": "server",
+      "iconColor": "#00AA00",
+      "lastModified": 1700000003000,
+      "workspaceIds": []
+    },
+    {
+      "id": "e3",
+      "title": "Lost template",
+      "values": {"a": "first", "b": "", "c": "third"},
+      "idTemplate": "missing-template",
+      "customFields": [],
+      "icon": null,
+      "iconColor": null,
+      "lastModified": 1700000004000,
+      "legacyThing": 42
+    },
+    {
+      "id": "e4",
+      "title": "No icon",
+      "values": {"w3": "bob", "w4": "secret", "x9": "stray", "s1": "not-in-template"},
+      "idTemplate": "website",
+      "customFields": [],
+      "iconColor": "#123456",
+      "lastModified": 1700000005000,
+      "workspaceIds": []
+    }
+  ]
+}

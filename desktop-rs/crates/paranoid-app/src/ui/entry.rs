@@ -1,4 +1,5 @@
-//! Password entries: read-only view and edit form.
+//! Password entries: read-only view and edit form. Entries are
+//! self-describing: every field (label, type, flags, value) lives in the entry.
 
 use super::widgets::*;
 use super::{Env, Nav};
@@ -11,11 +12,17 @@ use paranoid_core::model::*;
 use paranoid_core::security::generate_password;
 use std::collections::HashSet;
 
+/// Largest file accepted as a `file` field value.
+const MAX_ATTACHMENT_BYTES: usize = 20 * 1024 * 1024;
+
 pub struct EntryViewState {
     pub id: String,
+    /// Keys of the sensitive fields currently shown in clear.
     pub reveal: HashSet<String>,
     pub save_slot: PathSlot,
     pub save_field: Option<String>,
+    /// Name typed in the "Save as template" dialog, while it is open.
+    pub template_name: Option<String>,
 }
 
 impl EntryViewState {
@@ -25,25 +32,30 @@ impl EntryViewState {
             reveal: HashSet::new(),
             save_slot: PathSlot::default(),
             save_field: None,
+            template_name: None,
         }
     }
 }
 
+/// True when the value of `f` is hidden by default.
+fn is_secret(f: &EntryField) -> bool {
+    f.sensitive || f.field_type == FieldType::PASSWORD
+}
+
 pub fn show_entry(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState) -> Option<Nav> {
-    let (entry, template) = {
+    let entry = {
         let v = env.session.vault();
         let Some(e) = v.entry(&st.id).cloned() else {
             return Some(Nav::To(View::Welcome));
         };
-        let t = v.template(&e.id_template).cloned();
-        (e, t)
+        e
     };
     let mut nav = None;
 
     // Pending "save attachment" dialog result
-    if let (Some(path), Some(fid)) = (st.save_slot.take(), st.save_field.clone()) {
+    if let (Some(path), Some(key)) = (st.save_slot.take(), st.save_field.clone()) {
         match B64
-            .decode(entry.value(&fid))
+            .decode(entry.value(&key))
             .map(|b| std::fs::write(&path, b))
         {
             Ok(Ok(())) => env.toasts.ok(format!("Saved to {}", path.display())),
@@ -55,11 +67,6 @@ pub fn show_entry(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState) -> Option
         icon_badge(ui, entry.icon.as_deref(), entry.icon_color.as_deref(), 44.0);
         ui.vertical(|ui| {
             heading(ui, &entry.title);
-            let tname = template
-                .as_ref()
-                .map(|t| t.name.clone())
-                .unwrap_or_else(|| "Missing template".into());
-            muted(ui, &tname);
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if danger_button(ui, "Delete").clicked() {
@@ -73,6 +80,9 @@ pub fn show_entry(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState) -> Option
                 nav = Some(Nav::To(View::EditEntry(Box::new(EntryForm::edit(
                     entry.clone(),
                 )))));
+            }
+            if ui.button("Save as template").clicked() {
+                st.template_name = Some(entry.title.clone());
             }
         });
     });
@@ -103,52 +113,86 @@ pub fn show_entry(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState) -> Option
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            let mut fields: Vec<(FieldDescription, bool)> = vec![];
-            if let Some(t) = &template {
-                fields.extend(t.fields.iter().cloned().map(|f| (f, false)));
-            }
-            fields.extend(entry.custom_fields.iter().cloned().map(|f| (f, true)));
-            let visible = visible_fields(&entry, fields.into_iter().map(|(f, _)| f).collect());
-            for f in &visible {
-                field_row(ui, env, st, &entry, f);
+            let visible = visible_fields(&entry);
+            for (key, f) in &visible {
+                field_row(ui, env, st, key, f);
             }
             if visible.is_empty() {
                 muted(ui, "This entry has no values.");
             }
         });
+    save_as_template_window(ui.ctx(), env, st, &entry);
     nav
+}
+
+/// "Save as template": asks a name and stores the entry fields without values.
+fn save_as_template_window(
+    ctx: &egui::Context,
+    env: &mut Env,
+    st: &mut EntryViewState,
+    entry: &VaultEntry,
+) {
+    let Some(name) = &mut st.template_name else {
+        return;
+    };
+    let (mut save, mut cancel) = (false, false);
+    modal(ctx, "Save as template", |ui| {
+        field_label(ui, "Template name");
+        let r = text_input(ui, name, "Template name");
+        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        muted(
+            ui,
+            "The template gets the fields of this entry, without values.",
+        );
+        ui.horizontal(|ui| {
+            save = primary_button(ui, "Save").clicked() || enter;
+            cancel = ui.button("Cancel").clicked();
+        });
+    });
+    if cancel {
+        st.template_name = None;
+        return;
+    }
+    if !save {
+        return;
+    }
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        env.toasts.err("Template name is required");
+        return;
+    }
+    env.session
+        .vault()
+        .add_template(FormTemplate::from_entry(entry, &name));
+    env.session.mark_dirty();
+    env.toasts.ok(format!("Template \"{name}\" saved"));
+    st.template_name = None;
 }
 
 /// Keeps only fields that have a value, plus section headers that are
 /// followed by at least one kept field.
-fn visible_fields(entry: &VaultEntry, fields: Vec<FieldDescription>) -> Vec<FieldDescription> {
-    let mut out: Vec<FieldDescription> = vec![];
-    let mut pending_section: Option<FieldDescription> = None;
-    for f in fields {
+fn visible_fields(entry: &VaultEntry) -> Vec<(String, EntryField)> {
+    let mut out = vec![];
+    let mut pending_section: Option<(String, EntryField)> = None;
+    for (k, f) in &entry.fields {
         if f.field_type == FieldType::SECTION {
-            pending_section = Some(f);
+            pending_section = Some((k.clone(), f.clone()));
             continue;
         }
-        if entry.value(&f.id).is_empty() {
+        if f.value.is_empty() {
             continue;
         }
         out.extend(pending_section.take());
-        out.push(f);
+        out.push((k.clone(), f.clone()));
     }
     out
 }
 
-fn field_row(
-    ui: &mut Ui,
-    env: &mut Env,
-    st: &mut EntryViewState,
-    entry: &VaultEntry,
-    f: &FieldDescription,
-) {
+fn field_row(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState, key: &str, f: &EntryField) {
     if f.field_type == FieldType::SECTION {
         ui.add_space(10.0);
         ui.label(
-            RichText::new(&f.name)
+            RichText::new(&f.label)
                 .color(theme::PRIMARY)
                 .size(15.0)
                 .strong(),
@@ -156,21 +200,19 @@ fn field_row(
         ui.separator();
         return;
     }
-    let value = entry.value(&f.id);
+    let value = f.value.as_str();
+    let secret = is_secret(f);
+    let is_url = f.field_type == FieldType::URL;
     card(ui, |ui| {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                field_label(ui, &f.name);
+                field_label(ui, &f.label);
                 if f.field_type == FieldType::FILE {
-                    if value.is_empty() {
-                        muted(ui, "No file attached");
-                    } else {
-                        let bytes = B64.decode(value).map(|b| b.len()).unwrap_or(0);
-                        ui.label(format!("File attached ({:.1} KB)", bytes as f64 / 1024.0));
-                    }
-                } else if f.sensitive && !st.reveal.contains(&f.id) {
+                    let bytes = B64.decode(value).map(|b| b.len()).unwrap_or(0);
+                    ui.label(format!("File attached ({:.1} KB)", bytes as f64 / 1024.0));
+                } else if secret && !st.reveal.contains(key) {
                     ui.label(RichText::new("••••••••••").size(15.0));
-                } else if f.field_type == FieldType::URL || f.url {
+                } else if is_url {
                     ui.hyperlink_to(value, normalize_url(value));
                 } else {
                     ui.add(
@@ -182,18 +224,15 @@ fn field_row(
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if f.field_type == FieldType::FILE {
-                    if !value.is_empty() && icon_button(ui, "💾", "Save file…").clicked() {
-                        st.save_field = Some(f.id.clone());
-                        st.save_slot.pick_save(&f.name, env.repaint.clone());
+                    if icon_button(ui, "💾", "Save file…").clicked() {
+                        st.save_field = Some(key.to_string());
+                        st.save_slot.pick_save(&f.label, env.repaint.clone());
                     }
                     return;
                 }
-                if value.is_empty() {
-                    return;
-                }
-                copy_button(ui, env, value, f.sensitive, &f.name);
-                if f.sensitive {
-                    let shown = st.reveal.contains(&f.id);
+                copy_button(ui, env, value, secret, &f.label);
+                if secret {
+                    let shown = st.reveal.contains(key);
                     if icon_button(
                         ui,
                         if shown { "🙈" } else { "👁" },
@@ -202,15 +241,13 @@ fn field_row(
                     .clicked()
                     {
                         if shown {
-                            st.reveal.remove(&f.id);
+                            st.reveal.remove(key);
                         } else {
-                            st.reveal.insert(f.id.clone());
+                            st.reveal.insert(key.to_string());
                         }
                     }
                 }
-                if (f.field_type == FieldType::URL || f.url)
-                    && icon_button(ui, "↗", "Open in browser").clicked()
-                {
+                if is_url && icon_button(ui, "↗", "Open in browser").clicked() {
                     let _ = open::that(normalize_url(value));
                 }
             });
@@ -231,18 +268,19 @@ pub fn normalize_url(v: &str) -> String {
 // Edit form
 // ---------------------------------------------------------------------------
 
+/// The "Add field" row of the edit form.
 pub struct NewField {
-    pub name: String,
+    pub label: String,
     pub kind: &'static str,
-    pub sensitive: bool,
+    pub error: Option<String>,
 }
 
 impl Default for NewField {
     fn default() -> Self {
         Self {
-            name: String::new(),
+            label: String::new(),
             kind: FieldType::TEXT,
-            sensitive: false,
+            error: None,
         }
     }
 }
@@ -259,8 +297,13 @@ pub struct GeneratorState {
 pub struct EntryForm {
     pub entry: VaultEntry,
     pub is_new: bool,
+    /// Template the new entry was created from (template chooser, new entries only).
+    pub template_id: Option<String>,
+    /// Keys of the secret fields currently shown in clear.
     pub show: HashSet<String>,
     pub new_field: NewField,
+    /// Key of the field waiting for the remove confirmation.
+    pub confirm_remove: Option<String>,
     pub icon_picker: bool,
     pub gen: Option<GeneratorState>,
     pub attach_slot: PathSlot,
@@ -269,12 +312,18 @@ pub struct EntryForm {
 }
 
 impl EntryForm {
-    pub fn new_entry(template_id: &str, workspace: &str) -> Self {
-        let mut e = VaultEntry::new("", template_id);
+    /// Form for a new entry with the fields of `template` (none: no fields).
+    pub fn new_entry(template: Option<&FormTemplate>, workspace: &str) -> Self {
+        let mut e = match template {
+            Some(t) => VaultEntry::from_template(t, ""),
+            None => VaultEntry::new(""),
+        };
         if !workspace.is_empty() {
             e.workspace_ids.push(workspace.to_string());
         }
-        Self::wrap(e, true)
+        let mut f = Self::wrap(e, true);
+        f.template_id = template.map(|t| t.id.clone());
+        f
     }
 
     pub fn edit(entry: VaultEntry) -> Self {
@@ -285,8 +334,10 @@ impl EntryForm {
         Self {
             entry,
             is_new,
+            template_id: None,
             show: HashSet::new(),
             new_field: NewField::default(),
+            confirm_remove: None,
             icon_picker: false,
             gen: None,
             attach_slot: PathSlot::default(),
@@ -294,30 +345,48 @@ impl EntryForm {
             error: None,
         }
     }
+
+    /// Replaces the fields, icon and icon color with those of `t`, keeping
+    /// id, title and workspaces (template chooser of a new entry).
+    fn apply_template(&mut self, t: &FormTemplate) {
+        let mut e = VaultEntry::from_template(t, &self.entry.title);
+        e.id = self.entry.id.clone();
+        e.workspace_ids = std::mem::take(&mut self.entry.workspace_ids);
+        self.entry = e;
+        self.template_id = Some(t.id.clone());
+        self.show.clear();
+    }
+}
+
+/// What the user asked for on one field row.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowAction {
+    None,
+    Up,
+    Down,
+    Remove,
 }
 
 pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Nav> {
     let mut nav = None;
-    let (templates, workspaces, template) = {
+    let (templates, workspaces) = {
         let v = env.session.vault();
         (
-            v.templates
-                .iter()
-                .map(|t| (t.id.clone(), t.name.clone()))
-                .collect::<Vec<_>>(),
+            v.templates.clone(),
             v.workspaces
                 .iter()
                 .map(|w| (w.id.clone(), w.name.clone()))
                 .collect::<Vec<_>>(),
-            v.template(&form.entry.id_template).cloned(),
         )
     };
 
     // attachment picked?
-    if let (Some(path), Some(fid)) = (form.attach_slot.take(), form.attach_field.clone()) {
+    if let (Some(path), Some(key)) = (form.attach_slot.take(), form.attach_field.clone()) {
         match std::fs::read(&path) {
-            Ok(b) if b.len() <= 20 * 1024 * 1024 => {
-                form.entry.values.insert(fid, B64.encode(b));
+            Ok(b) if b.len() <= MAX_ATTACHMENT_BYTES => {
+                if let Some(f) = form.entry.fields.get_mut(&key) {
+                    f.value = B64.encode(b);
+                }
             }
             Ok(_) => env.toasts.err("File too large (max 20 MB)"),
             Err(e) => env.toasts.err(format!("Cannot read file: {e}")),
@@ -366,65 +435,28 @@ pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Na
             });
             field_label(ui, "Title");
             text_input(ui, &mut form.entry.title, "Title");
-            field_label(ui, "Template");
-            let current = templates
-                .iter()
-                .find(|t| t.0 == form.entry.id_template)
-                .map(|t| t.1.clone())
-                .unwrap_or_else(|| "Missing template".into());
-            egui::ComboBox::from_id_salt("tpl")
-                .selected_text(current)
-                .width(260.0)
-                .show_ui(ui, |ui| {
-                    for (id, name) in &templates {
-                        ui.selectable_value(&mut form.entry.id_template, id.clone(), name);
-                    }
-                });
+            if form.is_new && !templates.is_empty() {
+                template_chooser(ui, form, &templates);
+            }
             ui.add_space(6.0);
 
-            let mut fields: Vec<(FieldDescription, bool)> = vec![];
-            if let Some(t) = &template {
-                fields.extend(t.fields.iter().cloned().map(|f| (f, false)));
-            }
-            fields.extend(form.entry.custom_fields.iter().cloned().map(|f| (f, true)));
-            let mut remove_custom: Option<String> = None;
-            for (f, custom) in &fields {
-                if edit_field(ui, env, form, f, *custom) {
-                    remove_custom = Some(f.id.clone());
+            let keys: Vec<String> = form.entry.fields.keys().cloned().collect();
+            let mut action: Option<(usize, RowAction)> = None;
+            for (i, key) in keys.iter().enumerate() {
+                let a = edit_field(ui, env, form, key, i, keys.len());
+                if a != RowAction::None {
+                    action = Some((i, a));
                 }
             }
-            if let Some(id) = remove_custom {
-                form.entry.custom_fields.retain(|f| f.id != id);
-                form.entry.values.shift_remove(&id);
+            match action {
+                Some((i, RowAction::Up)) => form.entry.move_field(&keys[i], i - 1),
+                Some((i, RowAction::Down)) => form.entry.move_field(&keys[i], i + 1),
+                Some((i, RowAction::Remove)) => form.confirm_remove = Some(keys[i].clone()),
+                _ => {}
             }
 
             ui.add_space(8.0);
-            card(ui, |ui| {
-                field_label(ui, "Add custom field");
-                ui.horizontal(|ui| {
-                    ui.add(
-                        crate::ui::widgets::input(&mut form.new_field.name)
-                            .hint_text("Field name")
-                            .desired_width(160.0),
-                    );
-                    egui::ComboBox::from_id_salt("newft")
-                        .selected_text(form.new_field.kind)
-                        .show_ui(ui, |ui| {
-                            for (label, kind) in FieldType::ALL {
-                                ui.selectable_value(&mut form.new_field.kind, kind, label);
-                            }
-                        });
-                    ui.checkbox(&mut form.new_field.sensitive, "Sensitive");
-                    if ui.button("Add").clicked() && !form.new_field.name.trim().is_empty() {
-                        let nf = std::mem::take(&mut form.new_field);
-                        form.entry.add_custom_field(FieldDescription::new(
-                            nf.name.trim(),
-                            nf.kind,
-                            nf.sensitive,
-                        ));
-                    }
-                });
-            });
+            add_field_card(ui, form);
 
             if !workspaces.is_empty() {
                 ui.add_space(8.0);
@@ -449,45 +481,132 @@ pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Na
         &mut form.entry.icon_color,
     );
     password_generator_window(ui.ctx(), form);
+    remove_field_window(ui.ctx(), form);
     nav
 }
 
+/// Template combo of a new entry: picking one replaces the suggested fields.
+fn template_chooser(ui: &mut Ui, form: &mut EntryForm, templates: &[FormTemplate]) {
+    field_label(ui, "Template");
+    let current = form
+        .template_id
+        .as_ref()
+        .and_then(|id| templates.iter().find(|t| &t.id == id))
+        .map(|t| t.name.clone())
+        .unwrap_or_else(|| "None".into());
+    let mut picked: Option<&FormTemplate> = None;
+    egui::ComboBox::from_id_salt("tpl")
+        .selected_text(current)
+        .width(260.0)
+        .show_ui(ui, |ui| {
+            for t in templates {
+                let selected = form.template_id.as_deref() == Some(t.id.as_str());
+                if ui.selectable_label(selected, &t.name).clicked() && !selected {
+                    picked = Some(t);
+                }
+            }
+        });
+    if let Some(t) = picked {
+        form.apply_template(t);
+    }
+}
+
+/// "Add field": label and type, validated by [`VaultEntry::add_field`].
+fn add_field_card(ui: &mut Ui, form: &mut EntryForm) {
+    card(ui, |ui| {
+        field_label(ui, "Add field");
+        ui.horizontal(|ui| {
+            ui.add(
+                crate::ui::widgets::input(&mut form.new_field.label)
+                    .hint_text("Label")
+                    .desired_width(160.0),
+            );
+            egui::ComboBox::from_id_salt("newft")
+                .selected_text(FieldType::label(form.new_field.kind))
+                .show_ui(ui, |ui| {
+                    for (label, kind) in FieldType::ALL {
+                        ui.selectable_value(&mut form.new_field.kind, kind, label);
+                    }
+                });
+            if ui.button("Add").clicked() {
+                let label = form.new_field.label.clone();
+                match form.entry.add_field(&label, form.new_field.kind) {
+                    Ok(_) => form.new_field = NewField::default(),
+                    Err(e) => form.new_field.error = Some(e),
+                }
+            }
+        });
+        if let Some(e) = &form.new_field.error {
+            ui.colored_label(theme::ERROR, e);
+        }
+    });
+}
+
+/// One editable field: label, type, flags, order / remove buttons and value.
 fn edit_field(
     ui: &mut Ui,
     env: &mut Env,
     form: &mut EntryForm,
-    f: &FieldDescription,
-    custom: bool,
-) -> bool {
-    let mut remove = false;
-    if f.field_type == FieldType::SECTION {
-        ui.add_space(10.0);
+    key: &str,
+    index: usize,
+    count: usize,
+) -> RowAction {
+    let mut action = RowAction::None;
+    let Some(f) = form.entry.fields.get(key).cloned() else {
+        return action;
+    };
+    let mut kind = f.field_type.clone();
+    card(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(&f.name)
-                    .color(theme::PRIMARY)
-                    .size(15.0)
-                    .strong(),
+            let field = form.entry.fields.get_mut(key).unwrap();
+            ui.add(
+                crate::ui::widgets::input(&mut field.label)
+                    .hint_text("Label")
+                    .desired_width(170.0),
             );
-            if custom && icon_button(ui, "🗑", "Remove field").clicked() {
-                remove = true;
+            egui::ComboBox::from_id_salt(("ft", key))
+                .selected_text(FieldType::label(&kind))
+                .width(120.0)
+                .show_ui(ui, |ui| {
+                    for (l, k) in FieldType::ALL {
+                        ui.selectable_value(&mut kind, k.to_string(), l);
+                    }
+                });
+            if f.field_type != FieldType::SECTION {
+                ui.checkbox(&mut field.sensitive, "Sensitive");
+                ui.checkbox(&mut field.required, "Required");
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if icon_button(ui, "🗑", "Remove field").clicked() {
+                    action = RowAction::Remove;
+                }
+                if index + 1 < count && icon_button(ui, "⏷", "Move down").clicked() {
+                    action = RowAction::Down;
+                }
+                if index > 0 && icon_button(ui, "⏶", "Move up").clicked() {
+                    action = RowAction::Up;
+                }
+            });
         });
-        ui.separator();
-        return remove;
-    }
-    ui.horizontal(|ui| {
-        field_label(ui, &f.name);
-        if f.required {
-            ui.label(RichText::new("*").color(theme::ERROR));
+        if let Err(e) = validate_label(&form.entry.fields[key].label) {
+            ui.colored_label(theme::ERROR, e);
         }
-        if custom && icon_button(ui, "🗑", "Remove field").clicked() {
-            remove = true;
-        }
+        field_value(ui, env, form, key, &f);
     });
+    if kind != f.field_type {
+        form.entry.set_field_type(key, &kind);
+    }
+    action
+}
+
+/// Value editor of a field, by type (sections have no value).
+fn field_value(ui: &mut Ui, env: &mut Env, form: &mut EntryForm, key: &str, f: &EntryField) {
+    if f.field_type == FieldType::SECTION {
+        return;
+    }
     if f.field_type == FieldType::FILE {
         ui.horizontal(|ui| {
-            let has = !form.entry.value(&f.id).is_empty();
+            let has = !f.value.is_empty();
             if ui
                 .button(if has {
                     "Replace file…"
@@ -496,25 +615,24 @@ fn edit_field(
                 })
                 .clicked()
             {
-                form.attach_field = Some(f.id.clone());
+                form.attach_field = Some(key.to_string());
                 form.attach_slot.pick_open(env.repaint.clone());
             }
             if has {
                 muted(ui, "File selected");
                 if ui.button("Clear").clicked() {
-                    form.entry.values.insert(f.id.clone(), String::new());
+                    form.entry.fields[key].value.clear();
                 }
             }
         });
-        return remove;
+        return;
     }
-    let val = form.entry.values.entry(f.id.clone()).or_default();
-    if f.sensitive {
-        let mut show = form.show.contains(&f.id);
+    if is_secret(f) {
+        let mut show = form.show.contains(key);
         ui.horizontal(|ui| {
             let w = ui.available_width() - 92.0;
             ui.add(
-                crate::ui::widgets::input(val)
+                crate::ui::widgets::input(&mut form.entry.fields[key].value)
                     .password(!show)
                     .desired_width(w),
             );
@@ -523,7 +641,7 @@ fn edit_field(
             }
             if icon_button(ui, "🎲", "Generate password").clicked() {
                 form.gen = Some(GeneratorState {
-                    field: f.id.clone(),
+                    field: key.to_string(),
                     len: 20,
                     upper: true,
                     digits: true,
@@ -533,22 +651,50 @@ fn edit_field(
             }
         });
         if show {
-            form.show.insert(f.id.clone());
+            form.show.insert(key.to_string());
         } else {
-            form.show.remove(&f.id);
+            form.show.remove(key);
         }
-    } else {
-        let hint = match f.field_type.as_str() {
-            FieldType::DATE => "YYYY-MM-DD",
-            FieldType::URL => "https://…",
-            _ => "",
-        };
-        text_input(ui, val, hint);
-        if f.field_type == FieldType::NUMBER {
-            val.retain(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | ','));
-        }
+        return;
     }
-    remove
+    let hint = match f.field_type.as_str() {
+        FieldType::DATE => "YYYY-MM-DD",
+        FieldType::URL => "https://…",
+        _ => "",
+    };
+    let val = &mut form.entry.fields[key].value;
+    text_input(ui, val, hint);
+    if f.field_type == FieldType::NUMBER {
+        val.retain(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | ','));
+    }
+}
+
+/// Confirmation before a field and its value are deleted.
+fn remove_field_window(ctx: &egui::Context, form: &mut EntryForm) {
+    let Some(key) = form.confirm_remove.clone() else {
+        return;
+    };
+    let label = form
+        .entry
+        .fields
+        .get(&key)
+        .map(|f| f.label.clone())
+        .unwrap_or_default();
+    let (mut yes, mut no) = (false, false);
+    modal(ctx, "Remove field", |ui| {
+        ui.label(format!("Remove \"{label}\"? Its value is deleted."));
+        ui.horizontal(|ui| {
+            yes = danger_button(ui, "Remove").clicked();
+            no = ui.button("Cancel").clicked();
+        });
+    });
+    if yes {
+        form.entry.remove_field(&key);
+        form.show.remove(&key);
+    }
+    if yes || no {
+        form.confirm_remove = None;
+    }
 }
 
 fn save_entry(env: &mut Env, form: &mut EntryForm) -> Option<Nav> {
@@ -557,24 +703,25 @@ fn save_entry(env: &mut Env, form: &mut EntryForm) -> Option<Nav> {
         form.error = Some("Title is required".into());
         return None;
     }
-    let missing = {
-        let v = env.session.vault();
-        v.template(&form.entry.id_template).and_then(|t| {
-            t.fields
-                .iter()
-                .find(|f| {
-                    f.required
-                        && f.field_type != FieldType::SECTION
-                        && form.entry.value(&f.id).trim().is_empty()
-                })
-                .map(|f| f.name.clone())
-        })
-    };
-    if let Some(m) = missing {
-        form.error = Some(format!("Field \"{m}\" is required"));
+    if let Some(e) = form
+        .entry
+        .fields
+        .values()
+        .find_map(|f| validate_label(&f.label).err())
+    {
+        form.error = Some(e);
+        return None;
+    }
+    let missing = form.entry.missing_required();
+    if !missing.is_empty() {
+        form.error = Some(format!("Required fields are empty: {}", missing.join(", ")));
         return None;
     }
     form.entry.title = form.entry.title.trim().to_string();
+    for f in form.entry.fields.values_mut() {
+        f.label = f.label.trim().to_string();
+    }
+    form.entry.touch();
     let id = env.session.vault().add_entry(form.entry.clone());
     env.session.mark_dirty();
     env.toasts.ok("Entry saved");
@@ -665,10 +812,54 @@ fn password_generator_window(ctx: &egui::Context, form: &mut EntryForm) {
     });
     if apply {
         let (field, pw) = (g.field.clone(), g.preview.clone());
-        form.entry.values.insert(field.clone(), pw);
+        if let Some(f) = form.entry.fields.get_mut(&field) {
+            f.value = pw;
+        }
         form.show.insert(field);
         form.gen = None;
     } else if cancel {
         form.gen = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_entry_copies_the_template_and_chooser_keeps_identity() {
+        let defaults = FormTemplate::defaults();
+        let mut form = EntryForm::new_entry(Some(&defaults[0]), "ws1");
+        assert!(form.is_new);
+        assert_eq!(form.template_id.as_deref(), Some("website"));
+        assert_eq!(form.entry.fields.len(), 4);
+        assert_eq!(form.entry.icon, defaults[0].icon);
+
+        form.entry.title = "Mail".into();
+        let id = form.entry.id.clone();
+        form.apply_template(&defaults[1]);
+        assert_eq!(form.entry.id, id);
+        assert_eq!(form.entry.title, "Mail");
+        assert_eq!(form.entry.workspace_ids, ["ws1"]);
+        assert_eq!(form.template_id.as_deref(), Some("email"));
+        assert!(form.entry.fields.contains_key("imap_port"));
+    }
+
+    #[test]
+    fn new_entry_without_template_has_no_fields() {
+        let form = EntryForm::new_entry(None, "");
+        assert!(form.entry.fields.is_empty() && form.entry.workspace_ids.is_empty());
+    }
+
+    #[test]
+    fn visible_fields_hide_empty_values_and_orphan_sections() {
+        let mut e = VaultEntry::new("t");
+        e.add_field("Head", FieldType::SECTION).unwrap();
+        let a = e.add_field("A", FieldType::TEXT).unwrap();
+        e.add_field("Empty head", FieldType::SECTION).unwrap();
+        e.add_field("B", FieldType::TEXT).unwrap();
+        e.fields[&a].value = "x".into();
+        let keys: Vec<_> = visible_fields(&e).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(keys, ["head", "a"]);
     }
 }

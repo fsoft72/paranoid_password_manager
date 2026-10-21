@@ -1,4 +1,5 @@
 use paranoid_core::import::*;
+use paranoid_core::model::{validate_label, FieldType};
 use paranoid_core::store::Vault;
 use serde_json::json;
 
@@ -6,12 +7,16 @@ fn field(label: &str, t: &str, value: &str, order: i64) -> serde_json::Value {
     json!({"label": label, "type": t, "value": value, "order": order, "sensitive": 0, "deleted": 0})
 }
 
+fn secret(label: &str, value: &str, order: i64) -> serde_json::Value {
+    json!({"label": label, "type": "text", "value": value, "order": order, "sensitive": 1, "deleted": 0})
+}
+
 fn export() -> String {
     json!({
         "folders": [{"uuid": "f1", "title": "Work"}],
         "items": [
             {"title": " Mail ", "category_name": "Login", "folders": ["f1"], "note": "hi",
-             "fields": [field("Password", "password", "pw", 2), field("User", "email", "a@b.c", 1), field("Empty", "text", "", 3)],
+             "fields": [field("Password", "password", "pw", 2), field("User", "email", "a@b.c", 1), field("Empty", "text", "", 3), secret("Secret", "s3", 4)],
              "attachments": [{"name": "Key.jks", "data": "AAAA"}]},
             {"title": "Trash", "trashed": 1},
             {"title": "Old", "archived": 1},
@@ -34,7 +39,7 @@ fn parse_skips_trashed_archived_and_empty() {
     assert_eq!(item.title, "Mail");
     assert_eq!(item.folder_names, vec!["Work"]);
     let names: Vec<_> = item.fields.iter().map(|f| f.name.as_str()).collect();
-    assert_eq!(names, ["User", "Password", "Notes"]);
+    assert_eq!(names, ["User", "Password", "Secret", "Notes"]);
     assert_eq!(item.attachments.len(), 1);
 }
 
@@ -45,20 +50,47 @@ fn parse_rejects_invalid() {
 }
 
 #[test]
-fn apply_creates_template_workspace_and_attachment() {
+fn apply_builds_self_describing_entries_without_templates() {
     let (_d, mut v) = vault();
+    let templates_before = v.templates.clone();
     let r = parse_enpass(&export()).unwrap();
     let s = apply_import(&mut v, &r.items, &mut |_, _| ConflictDecision::Skip);
-    assert_eq!((s.created, s.templates_created, s.workspaces_created), (1, 1, 1));
+    assert_eq!((s.created, s.workspaces_created), (1, 1));
+    assert_eq!(v.templates, templates_before); // no template created
 
     let e = &v.entries[0];
-    let t = v.templates.iter().find(|t| t.id == e.id_template).unwrap();
-    assert_eq!(t.name, "Enpass - Login");
-    let user = t.field_by_name("user").unwrap();
-    assert_eq!(e.value(&user.id), "a@b.c");
+    assert_eq!(e.title, "Mail");
+    let labels: Vec<_> = e.fields.values().map(|f| f.label.as_str()).collect();
+    assert_eq!(labels, ["User", "Password", "Secret", "Notes", "Key.jks"]); // source order, attachments last
+    let by_label = |l: &str| e.fields.values().find(|f| f.label == l).unwrap();
+    assert_eq!(by_label("User").value, "a@b.c");
+    assert_eq!(by_label("User").field_type, FieldType::TEXT);
+    assert_eq!(by_label("Password").field_type, FieldType::PASSWORD);
+    assert!(by_label("Password").sensitive);
+    assert_eq!(by_label("Secret").field_type, FieldType::PASSWORD); // sensitive source field
+    assert!(by_label("Secret").sensitive);
+    assert_eq!(by_label("Key.jks").field_type, FieldType::FILE);
+    assert_eq!(by_label("Key.jks").value, "AAAA");
+    assert!(!e.fields.values().any(|f| f.label == "Empty")); // empty values skipped
     assert_eq!(e.workspace_ids, vec![v.workspaces[0].id.clone()]);
-    assert_eq!(e.custom_fields[0].name, "Key.jks");
-    assert_eq!(e.value(&e.custom_fields[0].id), "AAAA");
+    assert!(e.fields.keys().all(|k| !k.starts_with("__")));
+}
+
+#[test]
+fn apply_sanitizes_reserved_and_duplicate_labels() {
+    let (_d, mut v) = vault();
+    let src = json!({"items": [{"title": "X", "fields": [
+        field("__id", "text", "a", 1), field("Name", "text", "b", 2), field("name", "text", "c", 3)
+    ]}]})
+    .to_string();
+    let r = parse_enpass(&src).unwrap();
+    apply_import(&mut v, &r.items, &mut |_, _| ConflictDecision::Skip);
+    let e = &v.entries[0];
+    let keys: Vec<_> = e.fields.keys().map(String::as_str).collect();
+    assert_eq!(keys, ["id", "name", "name1"]);
+    assert!(e.fields.values().all(|f| validate_label(&f.label).is_ok()));
+    let values: Vec<_> = e.fields.values().map(|f| f.value.as_str()).collect();
+    assert_eq!(values, ["a", "b", "c"]);
 }
 
 #[test]
@@ -71,11 +103,14 @@ fn conflicts_overwrite_keep_id_or_skip() {
     assert_eq!(find_conflicts(&v, &r.items), vec![0]);
 
     let s = apply_import(&mut v, &r.items, &mut |_, _| ConflictDecision::Skip);
-    assert_eq!((s.created, s.skipped_duplicates, v.entries.len()), (0, 1, 1));
+    assert_eq!(
+        (s.created, s.skipped_duplicates, v.entries.len()),
+        (0, 1, 1)
+    );
 
     let s = apply_import(&mut v, &r.items, &mut |_, _| ConflictDecision::Overwrite);
     assert_eq!((s.overwritten, v.entries.len()), (1, 1));
     assert_eq!(v.entries[0].id, id);
-    assert_eq!(v.templates.iter().filter(|t| t.name == "Enpass - Login").count(), 1);
+    assert_eq!(v.templates.len(), 2); // only the defaults
     assert_eq!(v.workspaces.len(), 1);
 }

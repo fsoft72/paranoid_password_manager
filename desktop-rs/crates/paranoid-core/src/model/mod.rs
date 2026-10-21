@@ -10,7 +10,7 @@ mod tombstone;
 mod workspace;
 
 pub use entry::VaultEntry;
-pub use field::{FieldDescription, FieldType};
+pub use field::{make_key, validate_label, EntryField, FieldType, TemplateField, META_PREFIX};
 pub use manifest::SyncManifest;
 pub use otp_entry::{OtpAlgorithm, OtpEntry};
 pub use template::FormTemplate;

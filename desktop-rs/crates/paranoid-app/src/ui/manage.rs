@@ -41,23 +41,12 @@ pub fn templates(ui: &mut Ui, env: &mut Env) -> Option<Nav> {
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if icon_button(ui, "🗑", "Delete").clicked() {
-                                let used = env
-                                    .session
-                                    .vault()
-                                    .template_in_use(&t.id)
-                                    .map(str::to_string);
-                                match used {
-                                    Some(title) => {
-                                        env.toasts.err(format!("Template in use by \"{title}\""))
-                                    }
-                                    None => {
-                                        *env.confirm = Some(Confirm {
-                                            title: "Delete template".into(),
-                                            body: format!("Delete the template \"{}\"?", t.name),
-                                            action: ConfirmAction::DeleteTemplate(t.id.clone()),
-                                        })
-                                    }
-                                }
+                                // Entries never depend on a template: no usage check.
+                                *env.confirm = Some(Confirm {
+                                    title: "Delete template".into(),
+                                    body: format!("Delete the template \"{}\"? Existing entries are not changed.", t.name),
+                                    action: ConfirmAction::DeleteTemplate(t.id.clone()),
+                                });
                             }
                             if icon_button(ui, "🗐", "Duplicate").clicked() {
                                 env.session.vault().duplicate_template(&t.id);
@@ -96,7 +85,7 @@ pub struct TemplateForm {
 impl TemplateForm {
     pub fn new_template() -> Self {
         let mut t = FormTemplate::new("");
-        t.add("name", "text", false);
+        t.add("Name", FieldType::TEXT);
         Self {
             tpl: t,
             is_new: true,
@@ -129,13 +118,17 @@ pub fn edit_template(ui: &mut Ui, env: &mut Env, f: &mut TemplateForm) -> Option
             if primary_button(ui, "Save").clicked() {
                 if f.tpl.name.trim().is_empty() {
                     f.error = Some("Template name is required".into());
-                } else if f.tpl.fields.iter().any(|x| x.name.trim().is_empty()) {
-                    f.error = Some("Every field needs a name".into());
+                } else if let Some(e) = f
+                    .tpl
+                    .fields
+                    .iter()
+                    .find_map(|x| validate_label(&x.label).err())
+                {
+                    f.error = Some(e);
                 } else {
                     f.tpl.name = f.tpl.name.trim().to_string();
                     for fd in &mut f.tpl.fields {
-                        fd.name = fd.name.trim().to_lowercase();
-                        fd.url = fd.field_type == FieldType::URL;
+                        fd.label = fd.label.trim().to_string();
                     }
                     env.session.vault().add_template(f.tpl.clone());
                     env.session.mark_dirty();
@@ -172,23 +165,23 @@ pub fn edit_template(ui: &mut Ui, env: &mut Env, f: &mut TemplateForm) -> Option
                 card(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.add(
-                            crate::ui::widgets::input(&mut fd.name)
-                                .hint_text("field name")
+                            crate::ui::widgets::input(&mut fd.label)
+                                .hint_text("Label")
                                 .desired_width(170.0),
                         );
-                        let label = FieldType::ALL
-                            .iter()
-                            .find(|x| x.1 == fd.field_type)
-                            .map(|x| x.0)
-                            .unwrap_or("text");
+                        let before = fd.field_type.clone();
                         egui::ComboBox::from_id_salt(("ft", i))
-                            .selected_text(label)
+                            .selected_text(FieldType::label(&fd.field_type))
                             .width(120.0)
                             .show_ui(ui, |ui| {
                                 for (l, k) in FieldType::ALL {
                                     ui.selectable_value(&mut fd.field_type, k.to_string(), l);
                                 }
                             });
+                        // Same rule as entries: switching to password makes it sensitive.
+                        if fd.field_type != before && fd.field_type == FieldType::PASSWORD {
+                            fd.sensitive = true;
+                        }
                         if fd.field_type != FieldType::SECTION {
                             ui.checkbox(&mut fd.sensitive, "Sensitive");
                             ui.checkbox(&mut fd.required, "Required");
@@ -217,7 +210,7 @@ pub fn edit_template(ui: &mut Ui, env: &mut Env, f: &mut TemplateForm) -> Option
                 f.tpl.fields.remove(i);
             }
             if ui.button("+ Add field").clicked() {
-                f.tpl.add("", "text", false);
+                f.tpl.add("", FieldType::TEXT);
             }
         });
     icon_picker_window(

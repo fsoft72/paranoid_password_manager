@@ -253,7 +253,7 @@ mod tests {
     fn autosave_is_debounced_and_flush_persists() {
         let tmp = tempfile::tempdir().unwrap();
         let mut s = session(tmp.path());
-        s.vault().add_entry(VaultEntry::new("A", "website"));
+        s.vault().add_entry(VaultEntry::new("A"));
         s.mark_dirty();
         assert!(
             !s.flush_if_due().unwrap(),
@@ -287,7 +287,7 @@ mod tests {
             Arc::new(|| {}),
         );
         assert!(s.sync_active());
-        s.vault().add_entry(VaultEntry::new("pending", "website"));
+        s.vault().add_entry(VaultEntry::new("pending"));
         s.mark_dirty();
         s.lock().unwrap(); // flushes immediately
         let v = Vault::unlock(tmp.path(), "pw", "dev").unwrap();
@@ -312,7 +312,7 @@ mod tests {
             },
             Arc::new(|| {}),
         );
-        s.vault().add_entry(VaultEntry::new("synced", "website"));
+        s.vault().add_entry(VaultEntry::new("synced"));
         s.mark_dirty();
         s.flush().unwrap();
         let end = Instant::now() + Duration::from_secs(10);

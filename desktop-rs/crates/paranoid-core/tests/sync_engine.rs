@@ -1,6 +1,7 @@
 mod common;
 use common::*;
 use paranoid_core::crypto::*;
+use paranoid_core::migrate::{DATA_FORMAT, FORMAT_TOO_NEW_MESSAGE};
 use paranoid_core::model::*;
 use paranoid_core::store::Vault;
 use paranoid_core::sync::*;
@@ -27,7 +28,7 @@ fn two_devices_converge_with_a_shared_sync_password() {
         check_for_updates(&mut remote.clone(), &a.manifest).unwrap(),
         SyncCheckResult::FirstSync
     );
-    a.add_entry(VaultEntry::new("from A", "website"));
+    a.add_entry(VaultEntry::new("from A"));
     a.add_otp(OtpEntry::new("otp-a", "JBSWY3DPEHPK3PXP"));
     let ws = a.create_workspace("Work").unwrap();
     a.save().unwrap();
@@ -69,8 +70,8 @@ fn deletions_propagate_and_recreation_survives() {
     let remote = MemoryBackend::new();
     let (_ta, mut a) = vault("a", "A");
     let (_tb, mut b) = vault("b", "B");
-    let id = a.add_entry(VaultEntry::new("doomed", "website"));
-    let keep = a.add_entry(VaultEntry::new("keep", "website"));
+    let id = a.add_entry(VaultEntry::new("doomed"));
+    let keep = a.add_entry(VaultEntry::new("keep"));
     perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
     perform_sync(&mut remote.clone(), &mut b, &k).unwrap();
     assert_eq!(b.entries.len(), 2);
@@ -83,7 +84,7 @@ fn deletions_propagate_and_recreation_survives() {
 
     // Re-created later with the same id → survives the tombstone.
     std::thread::sleep(std::time::Duration::from_millis(5));
-    let mut again = VaultEntry::new("back", "website");
+    let mut again = VaultEntry::new("back");
     again.id = id.clone();
     b.add_entry(again);
     perform_sync(&mut remote.clone(), &mut b, &k).unwrap();
@@ -98,7 +99,7 @@ fn workspace_deletion_is_replayed_on_other_devices() {
     let (_ta, mut a) = vault("a", "A");
     let (_tb, mut b) = vault("b", "B");
     let ws = a.create_workspace("Temp").unwrap();
-    let mut e = VaultEntry::new("x", "website");
+    let mut e = VaultEntry::new("x");
     e.workspace_ids = vec![ws.clone()];
     a.add_entry(e);
     perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
@@ -117,7 +118,7 @@ fn workspace_deletion_is_replayed_on_other_devices() {
 fn wrong_sync_password_fails_without_touching_local_data() {
     let remote = MemoryBackend::new();
     let (_ta, mut a) = vault("a", "A");
-    a.add_entry(VaultEntry::new("secret", "website"));
+    a.add_entry(VaultEntry::new("secret"));
     perform_sync(
         &mut remote.clone(),
         &mut a,
@@ -126,7 +127,7 @@ fn wrong_sync_password_fails_without_touching_local_data() {
     .unwrap();
 
     let (_tb, mut b) = vault("b", "B");
-    b.add_entry(VaultEntry::new("mine", "website"));
+    b.add_entry(VaultEntry::new("mine"));
     let err = perform_sync(
         &mut remote.clone(),
         &mut b,
@@ -185,22 +186,28 @@ fn pulls_remote_produced_by_flutter() {
     assert!(dec3(&pushed.encrypted_vault, &k)
         .unwrap()
         .contains("Zürich Bank"));
-    assert!(pushed.templates_json.starts_with("{\"templates\""));
+    let templates: serde_json::Value = serde_json::from_str(&pushed.templates_json).unwrap();
+    assert_eq!(templates["format"], DATA_FORMAT);
+    assert!(templates["templates"].is_array());
+    // the Flutter remote is format 1: it was migrated and re-uploaded in format 2
+    assert_eq!(pushed.manifest.format, DATA_FORMAT);
+    let e = v.entry("11111111-1111-4111-8111-111111111111").unwrap();
+    assert_eq!(e.fields["password"].field_type, FieldType::PASSWORD);
 }
 
 #[test]
 fn merge_ties_prefer_local_and_tombstones_are_deduped() {
     let mk = |t: &str, ts| {
-        let mut e = VaultEntry::new(t, "x");
+        let mut e = VaultEntry::new(t);
         e.id = "same".into();
-        e.last_modified = ts;
+        e.updated = ts;
         e
     };
     let m = merge_by_timestamp(
         &[mk("local", 5)],
         &[mk("remote", 5)],
         |e| &e.id,
-        |e| e.last_modified,
+        |e| e.updated,
         TombstoneType::Entry,
         &[],
     );
@@ -209,7 +216,7 @@ fn merge_ties_prefer_local_and_tombstones_are_deduped() {
         &[mk("local", 4)],
         &[mk("remote", 5)],
         |e| &e.id,
-        |e| e.last_modified,
+        |e| e.updated,
         TombstoneType::Entry,
         &[],
     );
@@ -223,7 +230,7 @@ fn merge_ties_prefer_local_and_tombstones_are_deduped() {
         &[mk("l", 5)],
         &[],
         |e| &e.id,
-        |e| e.last_modified,
+        |e| e.updated,
         TombstoneType::Entry,
         &[t(6)],
     );
@@ -232,7 +239,7 @@ fn merge_ties_prefer_local_and_tombstones_are_deduped() {
         &[mk("l", 7)],
         &[],
         |e| &e.id,
-        |e| e.last_modified,
+        |e| e.updated,
         TombstoneType::Entry,
         &[t(6)],
     );
@@ -294,28 +301,32 @@ fn plan_sync_picks_the_cheapest_safe_plan() {
         version,
         last_modified,
         device_id: dev.into(),
+        ..SyncManifest::default()
     };
     let local = m(5, 50, "A");
     // no remote yet → push
-    assert_eq!(plan_sync(&local, None, None), SyncPlan::PushOnly);
+    assert_eq!(plan_sync(&local, None, None).unwrap(), SyncPlan::PushOnly);
     // same version → nothing to do
     assert_eq!(
-        plan_sync(&local, Some(&local.clone()), None),
+        plan_sync(&local, Some(&local.clone()), None).unwrap(),
         SyncPlan::UpToDate
     );
     // remote unchanged since the last sync → push without downloading
     let base = m(4, 40, "A");
     assert_eq!(
-        plan_sync(&local, Some(&base), Some(&base)),
+        plan_sync(&local, Some(&base), Some(&base)).unwrap(),
         SyncPlan::PushOnly
     );
     // remote written by someone else (or unknown base after a restart) → merge
     let other = m(4, 45, "B");
     assert_eq!(
-        plan_sync(&local, Some(&other), Some(&base)),
+        plan_sync(&local, Some(&other), Some(&base)).unwrap(),
         SyncPlan::Merge
     );
-    assert_eq!(plan_sync(&local, Some(&base), None), SyncPlan::Merge);
+    assert_eq!(
+        plan_sync(&local, Some(&base), None).unwrap(),
+        SyncPlan::Merge
+    );
 }
 
 #[test]
@@ -324,7 +335,7 @@ fn pure_pull_adopts_the_remote_manifest_without_uploading() {
     let remote = MemoryBackend::new();
     let (_ta, mut a) = vault("a", "A");
     let (_tb, mut b) = vault("b", "B");
-    a.add_entry(VaultEntry::new("from A", "website"));
+    a.add_entry(VaultEntry::new("from A"));
     a.add_otp(OtpEntry::new("otp-a", "JBSWY3DPEHPK3PXP"));
     a.create_workspace("Work").unwrap();
     perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
@@ -332,7 +343,7 @@ fn pure_pull_adopts_the_remote_manifest_without_uploading() {
     perform_sync(&mut remote.clone(), &mut b, &k).unwrap();
     perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(5));
-    a.add_entry(VaultEntry::new("from A", "website"));
+    a.add_entry(VaultEntry::new("from A"));
     perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
     let pushed = remote.remote.lock().unwrap().clone().unwrap();
 
@@ -353,7 +364,149 @@ fn pure_pull_adopts_the_remote_manifest_without_uploading() {
     assert_eq!(on_disk, pushed.manifest);
 
     // B with an extra local entry must upload the merge.
-    b.add_entry(VaultEntry::new("from B", "website"));
+    b.add_entry(VaultEntry::new("from B"));
     let (_, payload) = merge_remote(&mut b, Some(pushed), &k).unwrap();
     assert!(payload.is_some());
+}
+
+/// Remote holding the shared v1 migration fixture, encrypted with `k`.
+fn v1_remote(k: &KeyMaterial) -> MemoryBackend {
+    let remote = MemoryBackend::new();
+    *remote.remote.lock().unwrap() = Some(SyncPayload {
+        encrypted_vault: enc3(&migration_fixture("v1_vault.json"), k),
+        templates_json: migration_fixture("v1_templates.json"),
+        tombstones_json: "{\"tombstones\":[]}".into(),
+        // an old client writes no `format`
+        manifest: serde_json::from_str(r#"{"version":3,"lastModified":5,"deviceId":"old"}"#)
+            .unwrap(),
+        encrypted_otp: None,
+        encrypted_workspaces: None,
+    });
+    remote
+}
+
+#[test]
+fn remote_v1_is_migrated_and_uploaded_as_v2() {
+    let k = key(&hash_sync_password("s"));
+    let remote = v1_remote(&k);
+    let (_t, mut v) = vault("pw", "rs");
+    perform_sync(&mut remote.clone(), &mut v, &k).unwrap();
+    let want = migration_json("v2_vault.json");
+    for e in want["entries"].as_array().unwrap() {
+        let id = e["__id"].as_str().unwrap();
+        assert_eq!(
+            &serde_json::to_value(v.entry(id).unwrap()).unwrap(),
+            e,
+            "{id}"
+        );
+    }
+    let pushed = remote.remote.lock().unwrap().clone().unwrap();
+    assert_eq!(pushed.manifest.format, DATA_FORMAT);
+    let vault_json: serde_json::Value =
+        serde_json::from_str(&dec3(&pushed.encrypted_vault, &k).unwrap()).unwrap();
+    assert_eq!(vault_json["format"], DATA_FORMAT);
+    assert_eq!(vault_json["entries"][0]["__id"], "e1");
+    let templates: serde_json::Value = serde_json::from_str(&pushed.templates_json).unwrap();
+    assert_eq!(templates["format"], DATA_FORMAT);
+}
+
+#[test]
+fn migrated_remote_is_never_a_pure_pull() {
+    let k = key(&hash_sync_password("s"));
+    let remote = v1_remote(&k);
+    let (_t, mut v) = vault("pw", "rs");
+    // Local data already equal (ids and timestamps) to the migrated remote.
+    let d = paranoid_core::migrate::decode_payload(
+        &migration_fixture("v1_vault.json"),
+        &migration_fixture("v1_templates.json"),
+    )
+    .unwrap();
+    v.entries = d.entries;
+    v.templates = d.templates;
+    let pushed = remote.remote.lock().unwrap().clone();
+    let (_, payload) = merge_remote(&mut v, pushed, &k).unwrap();
+    assert!(
+        payload.is_some(),
+        "a format 1 remote must be re-uploaded in format 2"
+    );
+}
+
+#[test]
+fn remote_format_3_refused() {
+    let k = key(&hash_sync_password("s"));
+    let remote = MemoryBackend::new();
+    let (_ta, mut a) = vault("a", "A");
+    a.add_entry(VaultEntry::new("from A"));
+    perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
+
+    let (_tb, mut b) = vault("b", "B");
+    b.add_entry(VaultEntry::new("mine"));
+    let local_before = b.entries.clone();
+    let tamper = |f: &dyn Fn(&mut SyncPayload)| {
+        let mut p = remote.remote.lock().unwrap().clone().unwrap();
+        f(&mut p);
+        p
+    };
+
+    // (1) the manifest says format 3
+    let newer = tamper(&|p| p.manifest.format = 3);
+    *remote.remote.lock().unwrap() = Some(newer.clone());
+    let err = check_for_updates(&mut remote.clone(), &b.manifest).unwrap_err();
+    assert_eq!(err.to_string(), FORMAT_TOO_NEW_MESSAGE);
+    let err = plan_sync(&b.manifest, Some(&newer.manifest), None).unwrap_err();
+    assert_eq!(err.to_string(), FORMAT_TOO_NEW_MESSAGE);
+    let err = perform_sync(&mut remote.clone(), &mut b, &k).unwrap_err();
+    assert!(matches!(err, paranoid_core::Error::FormatTooNew), "{err:?}");
+    assert_eq!(remote.remote.lock().unwrap().as_ref(), Some(&newer)); // nothing uploaded
+    assert_eq!(b.entries, local_before);
+
+    // (2) the manifest is format 2 but the vault payload is format 3
+    let payload3 = tamper(&|p| {
+        p.manifest.format = 2;
+        p.encrypted_vault = enc3(r#"{"format":3,"entries":[]}"#, &k);
+    });
+    *remote.remote.lock().unwrap() = Some(payload3.clone());
+    let err = perform_sync(&mut remote.clone(), &mut b, &k).unwrap_err();
+    assert_eq!(err.to_string(), FORMAT_TOO_NEW_MESSAGE);
+    assert_eq!(remote.remote.lock().unwrap().as_ref(), Some(&payload3));
+    assert_eq!(b.entries, local_before);
+
+    // (3) same with the templates payload
+    let templates3 = tamper(&|p| {
+        p.manifest.format = 2;
+        p.templates_json = r#"{"format":3,"templates":[]}"#.into();
+    });
+    *remote.remote.lock().unwrap() = Some(templates3.clone());
+    assert!(perform_sync(&mut remote.clone(), &mut b, &k).is_err());
+    assert_eq!(remote.remote.lock().unwrap().as_ref(), Some(&templates3));
+    assert_eq!(b.entries, local_before);
+}
+
+#[test]
+fn entries_tie_break_on_equal_updated() {
+    let k = key(&hash_sync_password("s"));
+    let remote = MemoryBackend::new();
+    let f = migration_json("tiebreak.json");
+    let ea: VaultEntry = serde_json::from_value(f["a"].clone()).unwrap();
+    let eb: VaultEntry = serde_json::from_value(f["b"].clone()).unwrap();
+    let winner = if f["winner"] == "a" { &ea } else { &eb };
+    let (_ta, mut a) = vault("a", "A");
+    let (_tb, mut b) = vault("b", "B");
+    a.entries.push(ea.clone());
+    b.entries.push(eb.clone());
+    perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
+    perform_sync(&mut remote.clone(), &mut b, &k).unwrap();
+    perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
+    assert_eq!(a.entry("t1").unwrap(), winner);
+    assert_eq!(b.entry("t1").unwrap(), winner);
+}
+
+#[test]
+fn manifest_format_defaults_to_one_and_is_written() {
+    let old: SyncManifest = serde_json::from_str(r#"{"version":1}"#).unwrap();
+    assert_eq!(old.format, 1);
+    let mut m = SyncManifest::default();
+    m.bump("dev");
+    assert_eq!(m.format, DATA_FORMAT);
+    assert!(serde_json::to_string(&m).unwrap().contains("\"format\":2"));
 }

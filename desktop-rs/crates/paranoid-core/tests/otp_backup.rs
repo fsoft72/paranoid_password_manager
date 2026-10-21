@@ -1,6 +1,7 @@
 mod common;
 use common::*;
 use paranoid_core::backup::*;
+use paranoid_core::migrate::{DATA_FORMAT, FORMAT_TOO_NEW_MESSAGE};
 use paranoid_core::model::*;
 use paranoid_core::otp::*;
 use paranoid_core::store::Vault;
@@ -141,6 +142,11 @@ fn reads_dart_made_zip_and_xzip() {
         let d = read_backup(&fixture_bytes(file), pw).unwrap();
         assert_eq!(d.entries.len(), 2, "{file}");
         assert_eq!(d.templates.len(), 2);
+        // Dart-made backups are format 1: migrated on read
+        assert!(d.entries[0]
+            .fields
+            .values()
+            .any(|f| f.field_type == FieldType::PASSWORD));
         assert_eq!(d.otp.as_ref().unwrap().len(), 2);
         assert_eq!(d.workspaces.as_ref().unwrap()[0].name, "Work");
     }
@@ -153,7 +159,7 @@ fn own_backup_roundtrip_and_apply() {
     let tmp = tempfile::tempdir().unwrap();
     let mut v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
     let ws = v.create_workspace("Work").unwrap();
-    let mut e = VaultEntry::new("A", "website");
+    let mut e = VaultEntry::new("A");
     e.workspace_ids = vec![ws.clone(), "ghost".into()];
     v.add_entry(e);
     v.add_otp(OtpEntry::new("o", "ABC"));
@@ -165,7 +171,7 @@ fn own_backup_roundtrip_and_apply() {
 
         let tmp2 = tempfile::tempdir().unwrap();
         let mut v2 = Vault::create_with_iterations(tmp2.path(), "x", "d", 1000).unwrap();
-        v2.add_entry(VaultEntry::new("will be replaced", "email"));
+        v2.add_entry(VaultEntry::new("will be replaced"));
         apply_backup(&mut v2, d);
         assert_eq!(v2.entries.len(), 1);
         assert_eq!(v2.entries[0].title, "A");
@@ -173,4 +179,60 @@ fn own_backup_roundtrip_and_apply() {
         assert_eq!(v2.otp.len(), 1);
         assert_eq!(v2.workspaces.len(), 1);
     }
+}
+
+/// A plain `.zip` backup holding `files` as `(name, contents)`.
+fn zip_of(files: &[(&str, String)]) -> Vec<u8> {
+    use std::io::Write;
+    let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, data) in files {
+        zw.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zw.write_all(data.as_bytes()).unwrap();
+    }
+    zw.finish().unwrap().into_inner()
+}
+
+/// Reads one file of a plain zip as JSON.
+fn zip_json(bytes: &[u8], name: &str) -> serde_json::Value {
+    use std::io::Read;
+    let mut ar = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut s = String::new();
+    ar.by_name(name).unwrap().read_to_string(&mut s).unwrap();
+    serde_json::from_str(&s).unwrap()
+}
+
+#[test]
+fn restore_v1_backup_migrates() {
+    let bytes = zip_of(&[
+        ("vault.json", migration_fixture("v1_vault.json")),
+        ("templates.json", migration_fixture("v1_templates.json")),
+    ]);
+    let d = read_backup(&bytes, None).unwrap();
+    assert_eq!(
+        serde_json::to_value(&d.entries).unwrap(),
+        migration_json("v2_vault.json")["entries"]
+    );
+    assert_eq!(
+        serde_json::to_value(&d.templates).unwrap(),
+        migration_json("v2_templates.json")["templates"]
+    );
+}
+
+#[test]
+fn backup_export_writes_format_2_and_refuses_newer() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
+    v.add_entry(VaultEntry::new("A"));
+    let bytes = create_backup(&v, None).unwrap();
+    assert_eq!(zip_json(&bytes, "vault.json")["format"], DATA_FORMAT);
+    assert_eq!(zip_json(&bytes, "templates.json")["format"], DATA_FORMAT);
+    assert_eq!(zip_json(&bytes, "vault.json")["entries"][0]["__title"], "A");
+
+    let newer = zip_of(&[
+        ("vault.json", r#"{"format":3,"entries":[]}"#.into()),
+        ("templates.json", r#"{"format":2,"templates":[]}"#.into()),
+    ]);
+    let err = read_backup(&newer, None).unwrap_err();
+    assert_eq!(err.to_string(), FORMAT_TOO_NEW_MESSAGE);
 }

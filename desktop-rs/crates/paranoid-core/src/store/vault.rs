@@ -1,5 +1,6 @@
 use super::fs::{read_opt, write_tmp};
 use crate::crypto::*;
+use crate::migrate::{decode_payload, DATA_FORMAT};
 use crate::model::*;
 use crate::{Error, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
@@ -165,7 +166,11 @@ impl Vault {
         if !verify_check_token(&make_check_token(&self.key), &candidate) {
             return Err(Error::AuthFailed);
         }
-        let old = (self.key.clone(), self.salt.clone(), self.iterations_override);
+        let old = (
+            self.key.clone(),
+            self.salt.clone(),
+            self.iterations_override,
+        );
         self.salt = random_bytes::<SALT_LENGTH>().to_vec();
         self.key = derive_v2(new_password, &self.salt, PBKDF2_ITERATIONS);
         self.iterations_override = Some(PBKDF2_ITERATIONS);
@@ -193,21 +198,26 @@ impl Vault {
         }
     }
 
-    /// Loads all collections. Returns true when a legacy plaintext file was
-    /// migrated and a re-save is needed. Any decryption/parse error aborts the
-    /// unlock (never silently replaced by empty data).
+    /// Loads all collections. Returns true when a legacy plaintext file or an
+    /// older data format was migrated and a re-save is needed. Any decryption /
+    /// parse error, or data newer than [`DATA_FORMAT`], aborts the unlock (never
+    /// silently replaced by empty data).
     fn load_all(&mut self) -> Result<bool> {
         let mut dirty = false;
 
-        if let Some(j) = self.read_enc("vault.enc")? {
-            self.entries = parse_list::<VaultEntry>(&j, "entries")?;
-        }
-        if let Some(j) = self.read_enc("templates.enc")? {
-            self.templates = parse_list::<FormTemplate>(&j, "templates")?;
-        } else if let Some(j) = read_opt(&self.dir.join("templates.json"))? {
-            self.templates = parse_list::<FormTemplate>(&j, "templates")?;
-            dirty = true;
-        }
+        let vault_json = self.read_enc("vault.enc")?.unwrap_or_default();
+        let templates_json = match self.read_enc("templates.enc")? {
+            Some(j) => j,
+            None => {
+                let legacy = read_opt(&self.dir.join("templates.json"))?;
+                dirty |= legacy.is_some();
+                legacy.unwrap_or_default()
+            }
+        };
+        let decoded = decode_payload(&vault_json, &templates_json)?;
+        self.entries = decoded.entries;
+        self.templates = decoded.templates;
+        dirty |= decoded.migrated;
         if let Some(j) = self.read_enc("tombstones.enc")? {
             self.tombstones = parse_list::<Tombstone>(&j, "tombstones")?;
         } else if let Some(j) = read_opt(&self.dir.join("tombstones.json"))? {
@@ -231,17 +241,25 @@ impl Vault {
         Ok(dirty)
     }
 
+    /// `{"format": 2, "entries": [...]}`, the plaintext of `vault.enc`.
+    pub fn entries_json(&self) -> Result<String> {
+        Ok(serde_json::to_string(
+            &serde_json::json!({"format": DATA_FORMAT, "entries": self.entries}),
+        )?)
+    }
+
+    /// `{"format": 2, "templates": [...]}`, the plaintext of `templates.enc`.
+    pub fn templates_json(&self) -> Result<String> {
+        Ok(serde_json::to_string(
+            &serde_json::json!({"format": DATA_FORMAT, "templates": self.templates}),
+        )?)
+    }
+
     /// Serialises the collections as `(file name, plaintext JSON)`.
     pub fn plain_files(&self) -> Result<Vec<(&'static str, String)>> {
         Ok(vec![
-            (
-                "templates.enc",
-                serde_json::to_string(&serde_json::json!({"templates": self.templates}))?,
-            ),
-            (
-                "vault.enc",
-                serde_json::to_string(&serde_json::json!({"entries": self.entries}))?,
-            ),
+            ("templates.enc", self.templates_json()?),
+            ("vault.enc", self.entries_json()?),
             (
                 "tombstones.enc",
                 serde_json::to_string(&serde_json::json!({"tombstones": self.tombstones}))?,
@@ -303,10 +321,7 @@ impl Vault {
             &serde_json::to_string(&self.manifest)?,
         )?;
         if self.save_plain_json {
-            stage(
-                "vault.json",
-                &serde_json::to_string(&serde_json::json!({"entries": self.entries}))?,
-            )?;
+            stage("vault.json", &self.entries_json()?)?;
         }
         // vault.meta last: it is what makes the new key authoritative.
         stage("vault.meta", &serde_json::to_string(&meta)?)?;
@@ -328,7 +343,7 @@ impl Vault {
     // ---- entries -----------------------------------------------------------
 
     pub fn add_entry(&mut self, mut e: VaultEntry) -> String {
-        e.last_modified = now_ms();
+        e.touch();
         if e.id.is_empty() {
             e.id = new_id();
         }
@@ -362,7 +377,7 @@ impl Vault {
             .filter(|e| {
                 workspace.is_none_or(|w| w.is_empty() || e.workspace_ids.iter().any(|x| x == w))
             })
-            .filter(|e| query.trim().is_empty() || e.matches(query, self.template(&e.id_template)))
+            .filter(|e| query.trim().is_empty() || e.matches(query))
             .collect()
     }
 
@@ -390,14 +405,6 @@ impl Vault {
         let new = copy.id.clone();
         self.templates.push(copy);
         Some(new)
-    }
-
-    /// Title of the first entry using the template, if any.
-    pub fn template_in_use(&self, id: &str) -> Option<&str> {
-        self.entries
-            .iter()
-            .find(|e| e.id_template == id)
-            .map(|e| e.title.as_str())
     }
 
     pub fn delete_template(&mut self, id: &str) -> bool {

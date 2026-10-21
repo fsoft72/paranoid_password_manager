@@ -102,9 +102,18 @@ pub fn import(ui: &mut Ui, env: &mut Env, f: &mut ImportForm) -> Option<Nav> {
 
 /// Shows the duplicate at `pos` and records the user's answer.
 fn ask_conflict(ui: &mut Ui, f: &mut ImportForm, pos: usize) {
-    let Some(&idx) = f.conflicts.get(pos) else { return };
-    let title = f.parsed.as_ref().map(|p| p.items[idx].title.clone()).unwrap_or_default();
-    field_label(ui, &format!("Duplicate {} of {}", pos + 1, f.conflicts.len()));
+    let Some(&idx) = f.conflicts.get(pos) else {
+        return;
+    };
+    let title = f
+        .parsed
+        .as_ref()
+        .map(|p| p.items[idx].title.clone())
+        .unwrap_or_default();
+    field_label(
+        ui,
+        &format!("Duplicate {} of {}", pos + 1, f.conflicts.len()),
+    );
     ui.label(format!("An entry titled \"{title}\" already exists."));
 
     let answer = ui
@@ -126,7 +135,9 @@ fn ask_conflict(ui: &mut Ui, f: &mut ImportForm, pos: usize) {
         })
         .inner;
 
-    let Some((decision, all)) = answer else { return };
+    let Some((decision, all)) = answer else {
+        return;
+    };
     let upto = if all { f.conflicts.len() } else { pos + 1 };
     for &i in &f.conflicts[pos..upto] {
         f.decisions.insert(i, decision);
@@ -160,7 +171,10 @@ fn run_import(env: &mut Env, f: &mut ImportForm) -> Option<Nav> {
     let mut decide = |idx: usize, _: &ImportItem| match policy {
         Policy::Overwrite => ConflictDecision::Overwrite,
         Policy::Skip => ConflictDecision::Skip,
-        Policy::Ask => decisions.get(&idx).copied().unwrap_or(ConflictDecision::Skip),
+        Policy::Ask => decisions
+            .get(&idx)
+            .copied()
+            .unwrap_or(ConflictDecision::Skip),
     };
     let s = apply_import(&mut env.session.vault(), &parsed.items, &mut decide);
     env.session.mark_dirty();
@@ -169,8 +183,8 @@ fn run_import(env: &mut Env, f: &mut ImportForm) -> Option<Nav> {
         return None;
     }
     env.toasts.ok(format!(
-        "Imported: {} created, {} overwritten, {} skipped duplicates, {} templates and {} workspaces created",
-        s.created, s.overwritten, s.skipped_duplicates, s.templates_created, s.workspaces_created
+        "Imported: {} created, {} overwritten, {} skipped duplicates, {} workspaces created",
+        s.created, s.overwritten, s.skipped_duplicates, s.workspaces_created
     ));
     Some(Nav::To(View::Welcome))
 }

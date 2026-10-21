@@ -1,4 +1,4 @@
-use super::{new_id, now_ms, Extra, FieldDescription};
+use super::{new_id, now_ms, Extra, FieldType, TemplateField, VaultEntry};
 use serde::{Deserialize, Serialize, Serializer};
 
 fn lower<S: Serializer>(v: &str, s: S) -> Result<S::Ok, S::Error> {
@@ -12,8 +12,9 @@ pub struct FormTemplate {
     pub id: String,
     #[serde(serialize_with = "lower")]
     pub name: String,
+    /// Fields suggested to a new entry (copied, never linked).
     #[serde(default)]
-    pub fields: Vec<FieldDescription>,
+    pub fields: Vec<TemplateField>,
     #[serde(default)]
     pub icon: Option<String>,
     #[serde(default)]
@@ -45,47 +46,55 @@ impl FormTemplate {
         self
     }
 
-    pub fn add(&mut self, name: &str, field_type: &str, sensitive: bool) -> &mut FieldDescription {
-        self.fields
-            .push(FieldDescription::new(name, field_type, sensitive));
+    /// Appends a field and returns it.
+    pub fn add(&mut self, label: &str, field_type: &str) -> &mut TemplateField {
+        self.fields.push(TemplateField::new(label, field_type));
         self.fields.last_mut().unwrap()
     }
 
-    pub fn field(&self, id: &str) -> Option<&FieldDescription> {
-        self.fields.iter().find(|f| f.id == id)
+    /// A new template with the fields (label, type, sensitive, required) and
+    /// icon of `e`, without values ("Save as template").
+    pub fn from_entry(e: &VaultEntry, name: &str) -> Self {
+        let mut t = Self::new(name);
+        t.icon = e.icon.clone();
+        t.icon_color = e.icon_color.clone();
+        t.fields = e
+            .fields
+            .values()
+            .map(|f| TemplateField {
+                label: f.label.clone(),
+                field_type: f.field_type.clone(),
+                sensitive: f.sensitive,
+                required: f.required,
+                extra: f.extra.clone(),
+            })
+            .collect();
+        t
     }
 
-    pub fn field_by_name(&self, name: &str) -> Option<&FieldDescription> {
-        let n = name.to_lowercase();
-        self.fields.iter().find(|f| f.name == n)
-    }
-
-    /// Copy with fresh ids and a "(copy)" suffix, like `TemplateManager.duplicateTemplate`.
+    /// Copy with a fresh id and a "(copy)" suffix, like `TemplateManager.duplicateTemplate`.
     pub fn duplicate(&self) -> Self {
         let mut t = self.clone();
         t.id = new_id();
         t.name = format!("{} (copy)", self.name);
         t.last_modified = now_ms();
-        for f in &mut t.fields {
-            f.id = new_id();
-        }
         t
     }
 
     /// The default `website` and `email` templates (`AppStore.createTemplates`).
     pub fn defaults() -> Vec<FormTemplate> {
         let mut web = FormTemplate::new("website").with_id("website");
-        web.add("name", "text", false);
-        web.add("url", "url", false);
-        web.add("username", "text", false);
-        web.add("password", "text", true);
+        web.add("Name", FieldType::TEXT);
+        web.add("URL", FieldType::URL);
+        web.add("Username", FieldType::TEXT);
+        web.add("Password", FieldType::PASSWORD);
         let mut email = FormTemplate::new("email").with_id("email");
-        email.add("email", "text", false);
-        email.add("password", "text", true);
-        email.add("imap", "text", false);
-        email.add("smtp", "text", false);
-        email.add("imap_port", "number", false);
-        email.add("smtp_port", "number", false);
+        email.add("Email", FieldType::TEXT);
+        email.add("Password", FieldType::PASSWORD);
+        email.add("IMAP", FieldType::TEXT);
+        email.add("SMTP", FieldType::TEXT);
+        email.add("IMAP port", FieldType::NUMBER);
+        email.add("SMTP port", FieldType::NUMBER);
         vec![web, email]
     }
 }

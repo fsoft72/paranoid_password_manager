@@ -1,0 +1,60 @@
+{
+  "format": 2,
+  "entries": [
+    {
+      "__id": "e1",
+      "__title": "Zürich Bank ☕",
+      "__icon": "bank",
+      "__iconColor": "#FF0000",
+      "__workspaceIds": ["22222222-2222-4222-8222-222222222222"],
+      "__created": 1700000002000,
+      "__updated": 1700000002000,
+      "__fields": ["url", "username", "password", "pin", "recovery_link", "username1"],
+      "url": {"label": "Url", "type": "url", "value": "https://bank.example", "sensitive": false, "required": false},
+      "username": {"label": "Username", "type": "text", "value": "user@x.ch", "sensitive": false, "required": false},
+      "password": {"label": "Password", "type": "password", "value": "p@ss\"w\\ord\n€", "sensitive": true, "required": true},
+      "pin": {"label": "Pin", "type": "password", "value": "1234", "sensitive": true, "required": false},
+      "recovery_link": {"label": "Recovery link", "type": "url", "value": "https://recover.example", "sensitive": false, "required": false},
+      "username1": {"label": "Username", "type": "text", "value": "alt-user", "sensitive": false, "required": false}
+    },
+    {
+      "__id": "e2",
+      "__title": "Server",
+      "__icon": "server",
+      "__iconColor": "#00AA00",
+      "__workspaceIds": [],
+      "__created": 1700000003000,
+      "__updated": 1700000003000,
+      "__fields": ["connection", "host", "field_1"],
+      "connection": {"label": "Connection", "type": "section", "value": "", "sensitive": false, "required": false},
+      "host": {"label": "Host", "type": "url", "value": "10.0.0.1", "sensitive": false, "required": true},
+      "field_1": {"label": "Field 1", "type": "text", "value": "orphan-secret", "sensitive": true, "required": false}
+    },
+    {
+      "__id": "e3",
+      "__title": "Lost template",
+      "__icon": null,
+      "__iconColor": null,
+      "__workspaceIds": [],
+      "__created": 1700000004000,
+      "__updated": 1700000004000,
+      "__fields": ["field_1", "field_2"],
+      "field_1": {"label": "Field 1", "type": "text", "value": "first", "sensitive": true, "required": false},
+      "field_2": {"label": "Field 2", "type": "text", "value": "third", "sensitive": true, "required": false}
+    },
+    {
+      "__id": "e4",
+      "__title": "No icon",
+      "__icon": "web",
+      "__iconColor": "#123456",
+      "__workspaceIds": [],
+      "__created": 1700000005000,
+      "__updated": 1700000005000,
+      "__fields": ["username", "password", "field_1", "field_2"],
+      "username": {"label": "Username", "type": "text", "value": "bob", "sensitive": false, "required": false},
+      "password": {"label": "Password", "type": "password", "value": "secret", "sensitive": true, "required": true},
+      "field_1": {"label": "Field 1", "type": "text", "value": "stray", "sensitive": true, "required": false},
+      "field_2": {"label": "Field 2", "type": "text", "value": "not-in-template", "sensitive": true, "required": false}
+    }
+  ]
+}

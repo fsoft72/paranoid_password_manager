@@ -1,0 +1,28 @@
+{
+  "a": {
+    "__id": "t1",
+    "__title": "Tie ☕",
+    "__icon": "web",
+    "__iconColor": null,
+    "__workspaceIds": ["w2", "w1"],
+    "__created": 1700000000000,
+    "__updated": 1700000009000,
+    "__fields": ["login", "password"],
+    "login": {"label": "Login", "type": "text", "value": "me@x.ch", "sensitive": false, "required": false},
+    "password": {"label": "Password", "type": "password", "value": "p\tw\n€", "sensitive": true, "required": true}
+  },
+  "b": {
+    "__id": "t1",
+    "__title": "Tie ☕",
+    "__icon": null,
+    "__iconColor": "#3E6AE6",
+    "__workspaceIds": ["w1"],
+    "__created": 1700000000000,
+    "__updated": 1700000009000,
+    "__fields": ["login", "password", "pin"],
+    "login": {"label": "Login", "type": "text", "value": "me@x.ch", "sensitive": false, "required": false},
+    "password": {"label": "Pass", "type": "password", "value": "p\tw\n€", "sensitive": true, "required": true},
+    "pin": {"label": "Pin", "type": "password", "value": "1234", "sensitive": true, "required": false}
+  },
+  "winner": "a"
+}

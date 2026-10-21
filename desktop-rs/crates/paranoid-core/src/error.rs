@@ -32,4 +32,7 @@ pub enum Error {
     Sync(String),
     #[error("a sync password is required: set one in Settings to resume sync")]
     SyncPasswordRequired,
+    /// Local, remote or backup data written in a data format newer than this version.
+    #[error("{}", crate::migrate::FORMAT_TOO_NEW_MESSAGE)]
+    FormatTooNew,
 }

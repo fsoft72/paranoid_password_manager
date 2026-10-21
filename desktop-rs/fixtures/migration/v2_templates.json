@@ -1,0 +1,38 @@
+{
+  "format": 2,
+  "templates": [
+    {
+      "id": "website",
+      "name": "website",
+      "fields": [
+        {"label": "Name", "type": "text", "sensitive": false, "required": false},
+        {"label": "Url", "type": "url", "sensitive": false, "required": false},
+        {"label": "Username", "type": "text", "sensitive": false, "required": false},
+        {"label": "Password", "type": "password", "sensitive": true, "required": true}
+      ],
+      "icon": "web",
+      "iconColor": "#3E6AE6",
+      "preferred": true,
+      "lastModified": 1700000000000
+    },
+    {
+      "id": "server",
+      "name": "server",
+      "fields": [
+        {"label": "Connection", "type": "section", "sensitive": false, "required": false},
+        {"label": "Host", "type": "url", "sensitive": false, "required": true},
+        {"label": "Ssh port", "type": "number", "sensitive": false, "required": false},
+        {"label": "Credentials", "type": "section", "sensitive": false, "required": false},
+        {"label": "Root password", "type": "password", "sensitive": true, "required": false},
+        {"label": "Other", "type": "section", "sensitive": false, "required": false},
+        {"label": "Notes", "type": "text", "sensitive": false, "required": false},
+        {"label": "Trailing", "type": "section", "sensitive": false, "required": false}
+      ],
+      "icon": null,
+      "iconColor": null,
+      "preferred": false,
+      "lastModified": 1700000001000,
+      "futureKey": {"kept": true}
+    }
+  ]
+}

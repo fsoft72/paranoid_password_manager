@@ -5,9 +5,9 @@ use crate::session::Session;
 use crate::tray::{Tray, TrayAction};
 use crate::ui::auth::{auth_screen, AuthEnv, AuthState, Mode};
 use crate::ui::entry::{edit_entry, show_entry, EntryForm, EntryViewState};
-use crate::ui::password::{change_password, PasswordForm};
 use crate::ui::manage::{edit_template, templates, workspaces};
 use crate::ui::otp::{edit_otp, otp_list, otp_tools, OtpForm, OtpToolsForm};
+use crate::ui::password::{change_password, PasswordForm};
 use crate::ui::settings::{restart_sync, settings, status_text, SettingsForm};
 use crate::ui::widgets::*;
 use crate::ui::{backup::backup, import::import, Env, Nav, Toasts};
@@ -405,7 +405,11 @@ impl ParanoidApp {
                     if primary_button(ui, label).clicked() {
                         nav = Some(Nav::To(if main.tab == Tab::Passwords {
                             let tpl = default_template(&env);
-                            View::EditEntry(Box::new(EntryForm::new_entry(&tpl, env.workspace)))
+                            let t = env.session.vault().template(&tpl).cloned();
+                            View::EditEntry(Box::new(EntryForm::new_entry(
+                                t.as_ref(),
+                                env.workspace,
+                            )))
                         } else {
                             View::EditOtp(Box::new(OtpForm::new_token(env.workspace)))
                         }));
@@ -601,26 +605,19 @@ fn entry_list(ui: &mut egui::Ui, env: &mut Env, search: &str, view: &View) -> Op
             .search_entries(search, Some(&ws))
             .into_iter()
             .map(|e| {
-                let t = v.template(&e.id_template);
-                let sub = t
-                    .and_then(|t| {
-                        t.fields
-                            .iter()
-                            .filter(|f| {
-                                !f.sensitive
-                                    && f.field_type != FieldType::SECTION
-                                    && f.field_type != FieldType::FILE
-                            })
-                            .find_map(|f| {
-                                Some(e.value(&f.id).to_string())
-                                    .filter(|s| !s.is_empty() && *s != e.title)
-                            })
+                // First visible plain value as subtitle; the icon is the entry's own.
+                let sub = e
+                    .fields
+                    .values()
+                    .filter(|f| {
+                        !f.sensitive
+                            && f.field_type != FieldType::PASSWORD
+                            && f.field_type != FieldType::SECTION
+                            && f.field_type != FieldType::FILE
                     })
+                    .find_map(|f| Some(f.value.clone()).filter(|s| !s.is_empty() && *s != e.title))
                     .unwrap_or_default();
-                let (icon, color) = match (&e.icon, t) {
-                    (None, Some(t)) => (t.icon.clone(), t.icon_color.clone()),
-                    _ => (e.icon.clone(), e.icon_color.clone()),
-                };
+                let (icon, color) = (e.icon.clone(), e.icon_color.clone());
                 Row {
                     id: e.id.clone(),
                     title: e.title.clone(),

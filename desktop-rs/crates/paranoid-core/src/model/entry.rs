@@ -1,71 +1,255 @@
-use super::{new_id, now_ms, Extra, FieldDescription, FormTemplate};
+use super::field::META_PREFIX;
+use super::{make_key, new_id, now_ms, validate_label, EntryField, Extra, FieldType, FormTemplate};
 use indexmap::IndexMap;
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+const K_ID: &str = "__id";
+const K_TITLE: &str = "__title";
+const K_ICON: &str = "__icon";
+const K_ICON_COLOR: &str = "__iconColor";
+const K_WORKSPACES: &str = "__workspaceIds";
+const K_CREATED: &str = "__created";
+const K_UPDATED: &str = "__updated";
+const K_FIELDS: &str = "__fields";
+
+/// A self-describing vault entry (data format 2).
+///
+/// On disk every metadata key starts with `__` and every other key is a field
+/// object; `__fields` holds the field order. See the design spec for the shape.
+#[derive(Debug, Clone, PartialEq)]
 pub struct VaultEntry {
     pub id: String,
     pub title: String,
-    #[serde(default)]
-    pub values: IndexMap<String, String>,
-    pub id_template: String,
-    #[serde(default)]
-    pub custom_fields: Vec<FieldDescription>,
-    #[serde(default)]
     pub icon: Option<String>,
-    #[serde(default)]
     pub icon_color: Option<String>,
-    #[serde(default)]
-    pub last_modified: i64,
-    #[serde(default)]
     pub workspace_ids: Vec<String>,
-    #[serde(flatten)]
-    pub extra: Extra,
+    /// Creation time, ms since epoch UTC.
+    pub created: i64,
+    /// Last modification, ms since epoch UTC (sync merge key).
+    pub updated: i64,
+    /// Fields by key, in display order.
+    pub fields: IndexMap<String, EntryField>,
+    /// Unknown `__` metadata (and stray non-object keys), preserved on round-trip.
+    pub meta: Extra,
+}
+
+impl Serialize for VaultEntry {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry(K_ID, &self.id)?;
+        m.serialize_entry(K_TITLE, &self.title)?;
+        m.serialize_entry(K_ICON, &self.icon)?;
+        m.serialize_entry(K_ICON_COLOR, &self.icon_color)?;
+        m.serialize_entry(K_WORKSPACES, &self.workspace_ids)?;
+        m.serialize_entry(K_CREATED, &self.created)?;
+        m.serialize_entry(K_UPDATED, &self.updated)?;
+        for (k, v) in self
+            .meta
+            .iter()
+            .filter(|(k, _)| !self.fields.contains_key(*k))
+        {
+            m.serialize_entry(k, v)?;
+        }
+        m.serialize_entry(K_FIELDS, &self.fields.keys().collect::<Vec<_>>())?;
+        for (k, f) in &self.fields {
+            m.serialize_entry(k, f)?;
+        }
+        m.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for VaultEntry {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let mut obj = serde_json::Map::<String, Value>::deserialize(d)?;
+        let id = match obj.remove(K_ID) {
+            Some(Value::String(s)) => s,
+            _ => return Err(D::Error::custom("entry without __id")),
+        };
+        let take = |obj: &mut serde_json::Map<String, Value>, k: &str| -> Value {
+            obj.remove(k).unwrap_or(Value::Null)
+        };
+        let opt_str = |v: Value| v.as_str().map(str::to_string);
+        let title = opt_str(take(&mut obj, K_TITLE)).unwrap_or_default();
+        let icon = opt_str(take(&mut obj, K_ICON));
+        let icon_color = opt_str(take(&mut obj, K_ICON_COLOR));
+        let workspace_ids: Vec<String> = match take(&mut obj, K_WORKSPACES) {
+            Value::Null => vec![],
+            v => serde_json::from_value(v).map_err(D::Error::custom)?,
+        };
+        let created = take(&mut obj, K_CREATED).as_i64().unwrap_or(0);
+        let updated = take(&mut obj, K_UPDATED).as_i64().unwrap_or(0);
+        let order: Vec<String> = match take(&mut obj, K_FIELDS) {
+            Value::Array(a) => a
+                .into_iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect(),
+            _ => vec![],
+        };
+
+        // Every non-metadata object is a field; anything else is kept verbatim.
+        let mut found: IndexMap<String, EntryField> = IndexMap::new();
+        let mut meta = Extra::new();
+        for (k, v) in obj {
+            if k.starts_with(META_PREFIX) || !v.is_object() {
+                meta.insert(k, v);
+                continue;
+            }
+            let f: EntryField = serde_json::from_value(v)
+                .map_err(|e| D::Error::custom(format!("field {k}: {e}")))?;
+            found.insert(k, f);
+        }
+        // `__fields` order first (unknown keys ignored), then the rest in object order.
+        let mut fields = IndexMap::new();
+        for k in order {
+            if let Some(f) = found.shift_remove(&k) {
+                fields.insert(k, f);
+            }
+        }
+        fields.extend(found);
+
+        Ok(Self {
+            id,
+            title,
+            icon,
+            icon_color,
+            workspace_ids,
+            created,
+            updated,
+            fields,
+            meta,
+        })
+    }
 }
 
 impl VaultEntry {
-    pub fn new(title: &str, id_template: &str) -> Self {
+    /// A new entry without fields.
+    pub fn new(title: &str) -> Self {
+        let now = now_ms();
         Self {
             id: new_id(),
             title: title.to_string(),
-            values: IndexMap::new(),
-            id_template: id_template.to_string(),
-            custom_fields: vec![],
             icon: None,
             icon_color: None,
-            last_modified: now_ms(),
             workspace_ids: vec![],
-            extra: Extra::new(),
+            created: now,
+            updated: now,
+            fields: IndexMap::new(),
+            meta: Extra::new(),
         }
     }
 
-    pub fn value(&self, field_id: &str) -> &str {
-        self.values.get(field_id).map(String::as_str).unwrap_or("")
+    /// A new entry with the fields (empty values), icon and icon color of `t`.
+    pub fn from_template(t: &FormTemplate, title: &str) -> Self {
+        let mut e = Self::new(title);
+        e.icon = t.icon.clone();
+        e.icon_color = t.icon_color.clone();
+        for tf in &t.fields {
+            let key = e.free_key(&tf.label);
+            e.fields.insert(
+                key,
+                EntryField {
+                    label: tf.label.clone(),
+                    field_type: tf.field_type.clone(),
+                    value: String::new(),
+                    sensitive: tf.sensitive || tf.field_type == FieldType::PASSWORD,
+                    required: tf.required,
+                    extra: tf.extra.clone(),
+                },
+            );
+        }
+        e
     }
 
-    pub fn add_custom_field(&mut self, mut f: FieldDescription) {
-        f.id = new_id();
-        self.values.insert(f.id.clone(), String::new());
-        self.custom_fields.push(f);
+    /// A key derived from `label` that no field of this entry uses yet.
+    pub fn free_key(&self, label: &str) -> String {
+        let existing: Vec<&str> = self.fields.keys().map(String::as_str).collect();
+        make_key(label, &existing)
+    }
+
+    /// Value of the field `key` ("" when missing).
+    pub fn value(&self, key: &str) -> &str {
+        self.fields.get(key).map(|f| f.value.as_str()).unwrap_or("")
+    }
+
+    /// Appends an empty field. Returns its key, or the label validation error.
+    pub fn add_field(&mut self, label: &str, field_type: &str) -> Result<String, String> {
+        validate_label(label)?;
+        let label = label.trim();
+        let key = self.free_key(label);
+        self.fields
+            .insert(key.clone(), EntryField::new(label, field_type));
+        Ok(key)
+    }
+
+    /// Changes the label of `key`; the key itself never changes.
+    pub fn rename_field(&mut self, key: &str, label: &str) -> Result<(), String> {
+        validate_label(label)?;
+        let f = self
+            .fields
+            .get_mut(key)
+            .ok_or_else(|| format!("Unknown field {key}"))?;
+        f.label = label.trim().to_string();
+        Ok(())
+    }
+
+    /// Changes the type of `key`, keeping its value. Switching to `password`
+    /// makes the field sensitive; switching away leaves `sensitive` as it was.
+    pub fn set_field_type(&mut self, key: &str, field_type: &str) {
+        let Some(f) = self.fields.get_mut(key) else {
+            return;
+        };
+        f.field_type = field_type.to_string();
+        if field_type == FieldType::PASSWORD {
+            f.sensitive = true;
+        }
+    }
+
+    /// Deletes the field `key` and its value.
+    pub fn remove_field(&mut self, key: &str) {
+        self.fields.shift_remove(key);
+    }
+
+    /// Moves the field `key` to `new_index` (clamped to the last position).
+    pub fn move_field(&mut self, key: &str, new_index: usize) {
+        let Some(from) = self.fields.get_index_of(key) else {
+            return;
+        };
+        let to = new_index.min(self.fields.len() - 1);
+        self.fields.move_index(from, to);
+    }
+
+    /// Labels of the required fields that are still empty (sections excluded).
+    pub fn missing_required(&self) -> Vec<String> {
+        self.fields
+            .values()
+            .filter(|f| f.required && f.field_type != FieldType::SECTION)
+            .filter(|f| f.value.trim().is_empty())
+            .map(|f| f.label.clone())
+            .collect()
     }
 
     /// Case-insensitive match on title, non-sensitive field values and the
     /// labels of fields that hold a value (a label is never secret, so the
     /// labels of sensitive fields match too).
-    pub fn matches(&self, query: &str, template: Option<&FormTemplate>) -> bool {
+    pub fn matches(&self, query: &str) -> bool {
         let q = query.trim().to_lowercase();
         if self.title.to_lowercase().contains(&q) {
             return true;
         }
-        let in_field = |f: &FieldDescription| {
-            let Some(v) = self.values.get(&f.id).filter(|v| !v.is_empty()) else {
-                return false;
-            };
-            f.name.to_lowercase().contains(&q)
-                || (!f.sensitive && v.to_lowercase().contains(&q))
-        };
-        template.is_some_and(|t| t.fields.iter().any(in_field))
-            || self.custom_fields.iter().any(in_field)
+        self.fields
+            .values()
+            .filter(|f| !f.value.is_empty())
+            .any(|f| {
+                f.label.to_lowercase().contains(&q)
+                    || (!f.sensitive && f.value.to_lowercase().contains(&q))
+            })
+    }
+
+    /// Marks the entry as modified now.
+    pub fn touch(&mut self) {
+        self.updated = now_ms();
     }
 }

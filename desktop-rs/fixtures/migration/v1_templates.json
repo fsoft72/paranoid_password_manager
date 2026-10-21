@@ -1,0 +1,37 @@
+{
+  "templates": [
+    {
+      "id": "website",
+      "name": "website",
+      "fields": [
+        {"id": "w1", "name": "name", "type": "text", "sensitive": false, "url": false, "required": false},
+        {"id": "w2", "name": "url", "type": "url", "sensitive": false, "url": false, "required": false},
+        {"id": "w3", "name": "username", "type": "text", "sensitive": false, "url": false, "required": false},
+        {"id": "w4", "name": "password", "type": "text", "sensitive": true, "url": false, "required": true}
+      ],
+      "icon": "web",
+      "iconColor": "#3E6AE6",
+      "preferred": true,
+      "lastModified": 1700000000000
+    },
+    {
+      "id": "server",
+      "name": "server",
+      "fields": [
+        {"id": "s0", "name": "connection", "type": "section", "sensitive": false, "url": false, "required": false},
+        {"id": "s1", "name": "host", "type": "text", "sensitive": false, "url": true, "required": true},
+        {"id": "s2", "name": "ssh_port", "type": "number", "sensitive": false, "url": false, "required": false},
+        {"id": "s3", "name": "credentials", "type": "section", "sensitive": false, "url": false, "required": false},
+        {"id": "s4", "name": "root_PASSWORD", "type": "text", "sensitive": true, "url": false, "required": false},
+        {"id": "s5", "name": "other", "type": "section", "sensitive": false, "url": false, "required": false},
+        {"id": "s6", "name": "notes", "type": "text", "sensitive": false, "url": false, "required": false},
+        {"id": "s7", "name": "trailing", "type": "section", "sensitive": false, "url": false, "required": false}
+      ],
+      "icon": null,
+      "iconColor": null,
+      "preferred": false,
+      "lastModified": 1700000001000,
+      "futureKey": {"kept": true}
+    }
+  ]
+}

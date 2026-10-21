@@ -1,5 +1,6 @@
-use super::{merge_by_timestamp, merge_tombstones, SyncBackend, SyncPayload};
+use super::{merge_by_timestamp, merge_entries, merge_tombstones, SyncBackend, SyncPayload};
 use crate::crypto::*;
+use crate::migrate::{decode_payload, DATA_FORMAT};
 use crate::model::*;
 use crate::store::Vault;
 use crate::{Error, Result};
@@ -33,6 +34,16 @@ pub fn sync_key_for(sync_hash: Option<&str>) -> Result<KeyMaterial> {
     }
 }
 
+/// Refuses a remote written in a data format newer than [`DATA_FORMAT`].
+fn check_format(remote: &SyncManifest) -> Result<()> {
+    if remote.format > DATA_FORMAT {
+        return Err(Error::FormatTooNew);
+    }
+    Ok(())
+}
+
+/// Compares the local manifest with the remote one. A remote in a newer data
+/// format is refused with [`Error::FormatTooNew`].
 pub fn check_for_updates(
     backend: &mut dyn SyncBackend,
     local: &SyncManifest,
@@ -40,6 +51,7 @@ pub fn check_for_updates(
     let Some(remote) = backend.fetch_remote_manifest()? else {
         return Ok(SyncCheckResult::FirstSync);
     };
+    check_format(&remote)?;
     Ok(if local.is_older_than(&remote) {
         SyncCheckResult::RemoteNewer
     } else if remote.is_older_than(local) {
@@ -66,23 +78,25 @@ pub enum SyncPlan {
 /// `base` is the remote manifest this device last synced with (in memory, so
 /// `None` after a restart): when the remote still equals it, nobody else wrote
 /// in the meantime and the local data can be pushed without a merge.
+/// A remote in a newer data format is refused with [`Error::FormatTooNew`].
 pub fn plan_sync(
     local: &SyncManifest,
     remote: Option<&SyncManifest>,
     base: Option<&SyncManifest>,
-) -> SyncPlan {
+) -> Result<SyncPlan> {
     let Some(remote) = remote else {
-        return SyncPlan::PushOnly;
+        return Ok(SyncPlan::PushOnly);
     };
+    check_format(remote)?;
     // Full equality (device id included): two devices can save the same
     // version in the same millisecond.
     if local == remote {
-        return SyncPlan::UpToDate;
+        return Ok(SyncPlan::UpToDate);
     }
     if base == Some(remote) {
-        return SyncPlan::PushOnly;
+        return Ok(SyncPlan::PushOnly);
     }
-    SyncPlan::Merge
+    Ok(SyncPlan::Merge)
 }
 
 /// `(id, lastModified)` of every item, to compare two lists cheaply.
@@ -150,25 +164,19 @@ pub fn merge_remote(
         ));
     };
 
+    // Nothing is touched before the remote is known to be readable: a newer
+    // format is refused, an older one migrated (and then always re-uploaded).
+    check_format(&remote.manifest)?;
     let decrypt_err = |_| Error::Sync("cannot decrypt remote data: wrong sync password?".into());
-    let remote_entries: Vec<VaultEntry> = parse(
-        &dec3(&remote.encrypted_vault, sync_key).map_err(decrypt_err)?,
-        "entries",
-    )?;
-    let remote_templates: Vec<FormTemplate> = parse(&remote.templates_json, "templates")?;
+    let remote_vault = dec3(&remote.encrypted_vault, sync_key).map_err(decrypt_err)?;
+    let decoded = decode_payload(&remote_vault, &remote.templates_json)?;
+    let (remote_entries, remote_templates) = (decoded.entries, decoded.templates);
     let remote_tombs: Vec<Tombstone> =
         parse(&remote.tombstones_json, "tombstones").unwrap_or_default();
 
     let tombs = merge_tombstones(&vault.tombstones, &remote_tombs);
 
-    let entries = merge_by_timestamp(
-        &vault.entries,
-        &remote_entries,
-        |e| &e.id,
-        |e| e.last_modified,
-        TombstoneType::Entry,
-        &tombs,
-    );
+    let entries = merge_entries(&vault.entries, &remote_entries, &tombs);
     let templates = merge_by_timestamp(
         &vault.templates,
         &remote_templates,
@@ -244,8 +252,10 @@ pub fn merge_remote(
 
     // Pure pull: the remote already holds everything we have, so there is
     // nothing to upload. Adopting its manifest makes the next check "up to date".
-    let same_as_remote = keys(&vault.entries, |e| &e.id, |e| e.last_modified)
-        == keys(&remote_entries, |e| &e.id, |e| e.last_modified)
+    // A migrated remote is never "the same": it must be re-uploaded in format 2.
+    let same_as_remote = !decoded.migrated
+        && keys(&vault.entries, |e| &e.id, |e| e.updated)
+            == keys(&remote_entries, |e| &e.id, |e| e.updated)
         && keys(&vault.templates, |t| &t.id, |t| t.last_modified)
             == keys(&remote_templates, |t| &t.id, |t| t.last_modified)
         && tomb_keys(&vault.tombstones) == tomb_keys(&remote_tombs)

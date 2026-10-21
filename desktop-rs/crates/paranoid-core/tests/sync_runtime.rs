@@ -53,7 +53,7 @@ fn background_workers_converge_and_report_status() {
     // A creates data and notifies; B picks it up through polling.
     {
         let mut v = a.lock().unwrap();
-        v.add_entry(VaultEntry::new("hello from A", "website"));
+        v.add_entry(VaultEntry::new("hello from A"));
         v.save().unwrap();
     }
     ra.send(SyncCommand::LocalChange);
@@ -120,15 +120,13 @@ fn wrong_sync_password_shows_error_without_losing_local_data() {
     let bad = derive_sync_key(&hash_sync_password("bad")).unwrap();
     let (ta, tb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let mut a = Vault::create_with_iterations(ta.path(), "a", "A", 1000).unwrap();
-    a.add_entry(VaultEntry::new("A data", "website"));
+    a.add_entry(VaultEntry::new("A data"));
     perform_sync(&mut remote.clone(), &mut a, &good).unwrap();
 
     let b = Arc::new(Mutex::new(
         Vault::create_with_iterations(tb.path(), "b", "B", 1000).unwrap(),
     ));
-    b.lock()
-        .unwrap()
-        .add_entry(VaultEntry::new("B data", "website"));
+    b.lock().unwrap().add_entry(VaultEntry::new("B data"));
     let rt = SyncRuntime::start(b.clone(), Box::new(remote), bad, fast(), Arc::new(|| {}));
     wait_for("error status", || rt.state().status == SyncStatus::Error);
     assert!(rt.state().message.contains("wrong sync password"));
@@ -143,15 +141,13 @@ fn replacing_remote_overwrites_data_under_an_old_sync_password() {
     let new = derive_sync_key(&hash_sync_password("new")).unwrap();
     let (ta, tb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let mut a = Vault::create_with_iterations(ta.path(), "a", "A", 1000).unwrap();
-    a.add_entry(VaultEntry::new("old remote data", "website"));
+    a.add_entry(VaultEntry::new("old remote data"));
     perform_sync(&mut remote.clone(), &mut a, &old).unwrap();
 
     let b = Arc::new(Mutex::new(
         Vault::create_with_iterations(tb.path(), "b", "B", 1000).unwrap(),
     ));
-    b.lock()
-        .unwrap()
-        .add_entry(VaultEntry::new("B local data", "website"));
+    b.lock().unwrap().add_entry(VaultEntry::new("B local data"));
     let replaced = Arc::new(Mutex::new(0u32));
     let r = replaced.clone();
     let rt = SyncRuntime::start_replacing_remote(
@@ -182,7 +178,7 @@ fn replacing_remote_refuses_to_overwrite_it_with_an_empty_vault() {
     let new = derive_sync_key(&hash_sync_password("new")).unwrap();
     let (ta, tb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let mut a = Vault::create_with_iterations(ta.path(), "a", "A", 1000).unwrap();
-    a.add_entry(VaultEntry::new("old remote data", "website"));
+    a.add_entry(VaultEntry::new("old remote data"));
     perform_sync(&mut remote.clone(), &mut a, &old).unwrap();
 
     let b = Arc::new(Mutex::new(
@@ -216,7 +212,7 @@ fn replacing_remote_merges_when_it_is_already_under_the_new_password() {
     let key = derive_sync_key(&hash_sync_password("same")).unwrap();
     let (ta, tb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let mut a = Vault::create_with_iterations(ta.path(), "a", "A", 1000).unwrap();
-    a.add_entry(VaultEntry::new("remote data", "website"));
+    a.add_entry(VaultEntry::new("remote data"));
     perform_sync(&mut remote.clone(), &mut a, &key).unwrap();
 
     let b = Arc::new(Mutex::new(
@@ -236,7 +232,11 @@ fn replacing_remote_merges_when_it_is_already_under_the_new_password() {
     wait_for("synced", || rt.state().revision >= 1);
     rt.stop();
 
-    assert_eq!(b.lock().unwrap().entries.len(), 1, "remote data must be merged locally");
+    assert_eq!(
+        b.lock().unwrap().entries.len(),
+        1,
+        "remote data must be merged locally"
+    );
     let payload = remote.remote.lock().unwrap().clone().unwrap();
     assert!(dec3(&payload.encrypted_vault, &key)
         .unwrap()
@@ -283,7 +283,7 @@ fn startup_pull_does_not_upload_and_later_pushes_do_not_download() {
     let key = derive_sync_key(&hash_sync_password("s")).unwrap();
     let (ta, tb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let mut a = Vault::create_with_iterations(ta.path(), "a", "A", 1000).unwrap();
-    a.add_entry(VaultEntry::new("from A", "website"));
+    a.add_entry(VaultEntry::new("from A"));
     perform_sync(&mut remote.clone(), &mut a, &key).unwrap();
 
     let counting = Counting {
@@ -310,7 +310,7 @@ fn startup_pull_does_not_upload_and_later_pushes_do_not_download() {
     // A local change is pushed without downloading the remote again.
     {
         let mut v = b.lock().unwrap();
-        v.add_entry(VaultEntry::new("from B", "website"));
+        v.add_entry(VaultEntry::new("from B"));
         v.save().unwrap();
     }
     rt.send(SyncCommand::LocalChange);

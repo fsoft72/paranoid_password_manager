@@ -193,7 +193,9 @@ fn start(state: Arc<Mutex<State>>) -> String {
                     json(serde_json::json!({})).with_status_code(404)
                 };
                 drop(st);
-                let _ = req.respond(resp.with_header(tiny_http::Header::from_bytes(&b"Connection"[..], &b"close"[..]).unwrap()));
+                let _ = req.respond(resp.with_header(
+                    tiny_http::Header::from_bytes(&b"Connection"[..], &b"close"[..]).unwrap(),
+                ));
             });
         }
     });
@@ -264,7 +266,7 @@ fn oauth_pkce_sign_in_persists_credentials_and_syncs_roundtrip() {
     // Full sync through the real engine.
     let tmp = tempfile::tempdir().unwrap();
     let mut v = Vault::create_with_iterations(tmp.path(), "pw", "dev", 1000).unwrap();
-    v.add_entry(VaultEntry::new("Cloud ☕", "website"));
+    v.add_entry(VaultEntry::new("Cloud ☕"));
     v.add_otp(OtpEntry::new("o", "JBSWY3DPEHPK3PXP"));
     v.create_workspace("W").unwrap();
     let k = derive_sync_key(&hash_sync_password("sync")).unwrap();
@@ -312,7 +314,7 @@ fn oauth_pkce_sign_in_persists_credentials_and_syncs_roundtrip() {
     assert_eq!(v2.otp.len(), 1);
 
     // Uploading again updates in place (PATCH) instead of duplicating files
-    v2.add_entry(VaultEntry::new("second", "website"));
+    v2.add_entry(VaultEntry::new("second"));
     perform_sync(&mut b, &mut v2, &k).unwrap();
     let n = state
         .lock()
@@ -354,7 +356,7 @@ fn checks_reuse_cached_ids_and_recover_from_stale_ones() {
     let mut b = signed_in(&base, &state);
     let tmp = tempfile::tempdir().unwrap();
     let mut v = Vault::create_with_iterations(tmp.path(), "pw", "dev", 1000).unwrap();
-    v.add_entry(VaultEntry::new("x", "website"));
+    v.add_entry(VaultEntry::new("x"));
     let k = derive_sync_key(&hash_sync_password("sync")).unwrap();
     perform_sync(&mut b, &mut v, &k).unwrap();
 
@@ -375,7 +377,7 @@ fn checks_reuse_cached_ids_and_recover_from_stale_ones() {
     }
     let remote = b.fetch_remote_data().unwrap().unwrap();
     assert_eq!(remote.manifest, v.manifest);
-    v.add_entry(VaultEntry::new("y", "website"));
+    v.add_entry(VaultEntry::new("y"));
     v.save().unwrap();
     b.upload_data(&build_payload(&v, &k).unwrap()).unwrap();
     let st = state.lock().unwrap();

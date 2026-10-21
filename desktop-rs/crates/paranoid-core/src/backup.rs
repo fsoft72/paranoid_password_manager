@@ -2,6 +2,7 @@
 //! same layout as `Vault.createZip` / `backupImport` in the Flutter app.
 
 use crate::crypto::*;
+use crate::migrate::decode_payload;
 use crate::model::*;
 use crate::store::Vault;
 use crate::{Error, Result};
@@ -31,14 +32,8 @@ pub fn create_backup(v: &Vault, password: Option<&str>) -> Result<Vec<u8>> {
         zw.write_all(json.as_bytes())?;
         Ok(())
     };
-    add(
-        "vault.json",
-        serde_json::to_string(&serde_json::json!({"entries": v.entries}))?,
-    )?;
-    add(
-        "templates.json",
-        serde_json::to_string(&serde_json::json!({"templates": v.templates}))?,
-    )?;
+    add("vault.json", v.entries_json()?)?;
+    add("templates.json", v.templates_json()?)?;
     if !v.otp.is_empty() {
         add(
             "otp.json",
@@ -69,6 +64,7 @@ pub fn create_backup(v: &Vault, password: Option<&str>) -> Result<Vec<u8>> {
 }
 
 /// Parses a backup (plain or encrypted) without touching the vault.
+/// Entries and templates in data format 1 are migrated to the current format.
 pub fn read_backup(bytes: &[u8], password: Option<&str>) -> Result<BackupData> {
     let zip_bytes = if is_plain_zip(bytes) {
         bytes.to_vec()
@@ -103,9 +99,11 @@ pub fn read_backup(bytes: &[u8], password: Option<&str>) -> Result<BackupData> {
         read("vault.json")?.ok_or_else(|| Error::Format("backup has no vault.json".into()))?;
     let templates = read("templates.json")?
         .ok_or_else(|| Error::Format("backup has no templates.json".into()))?;
+    // Format 1 backups are migrated; newer formats are refused.
+    let decoded = decode_payload(&vault, &templates)?;
     let mut d = BackupData {
-        entries: serde_json::from_value(list(&vault, "entries")?)?,
-        templates: serde_json::from_value(list(&templates, "templates")?)?,
+        entries: decoded.entries,
+        templates: decoded.templates,
         ..Default::default()
     };
     if let Some(j) = read("otp.json")? {

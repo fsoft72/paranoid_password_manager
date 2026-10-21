@@ -6,6 +6,7 @@ use super::{
     SyncPlan, SyncStatus, Timing,
 };
 use crate::crypto::{dec3, KeyMaterial};
+use crate::migrate::DATA_FORMAT;
 use crate::model::SyncManifest;
 use crate::store::Vault;
 use crate::Error;
@@ -249,6 +250,13 @@ impl Worker {
             // A remote readable with the current key is not stale: replacing it
             // would discard data, so it is merged by the normal cycle below.
             let remote = self.backend.fetch_remote_data()?; // network, no lock held
+                                                            // Never replace data written by a newer version of the app.
+            if remote
+                .as_ref()
+                .is_some_and(|r| r.manifest.format > DATA_FORMAT)
+            {
+                return Err(Error::FormatTooNew);
+            }
             let readable = remote
                 .as_ref()
                 .is_some_and(|r| dec3(&r.encrypted_vault, &self.key).is_ok());
@@ -276,7 +284,7 @@ impl Worker {
         }
         let remote = self.backend.fetch_remote_manifest()?; // network, no lock held
         let local = self.vault.lock().unwrap().manifest.clone();
-        match plan_sync(&local, remote.as_ref(), self.base.as_ref()) {
+        match plan_sync(&local, remote.as_ref(), self.base.as_ref())? {
             SyncPlan::UpToDate => {
                 self.base = remote;
                 Ok(None)

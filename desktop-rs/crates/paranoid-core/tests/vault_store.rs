@@ -1,6 +1,7 @@
 mod common;
 use common::*;
 use paranoid_core::crypto::*;
+use paranoid_core::migrate::{DATA_FORMAT, FORMAT_TOO_NEW_MESSAGE};
 use paranoid_core::model::*;
 use paranoid_core::store::Vault;
 use paranoid_core::Error;
@@ -32,12 +33,21 @@ fn unlocks_flutter_vault_and_reads_everything() {
     copy_fixture(tmp.path());
     let v = Vault::unlock(tmp.path(), &pw(), "dev").unwrap();
 
+    // The Flutter fixture is format 1: it is migrated on unlock.
     assert_eq!(v.entries.len(), 2);
     let e = v.entry("11111111-1111-4111-8111-111111111111").unwrap();
     assert_eq!(e.title, "Zürich Bank ☕");
-    assert_eq!(e.value("f4"), "p@ss\"w\\ord\n€");
-    assert_eq!(e.custom_fields[0].name, "pin");
-    assert!(e.custom_fields[0].sensitive);
+    let keys: Vec<_> = e.fields.keys().map(String::as_str).collect();
+    assert_eq!(keys, ["name", "url", "username", "password", "pin"]);
+    assert_eq!(e.value("password"), "p@ss\"w\\ord\n€");
+    assert_eq!(e.fields["password"].field_type, FieldType::PASSWORD);
+    assert!(e.fields["password"].required);
+    assert_eq!(e.fields["pin"].label, "Pin");
+    assert!(e.fields["pin"].sensitive);
+    assert_eq!(e.updated, 1700000002000);
+    let mail = v.entry("33333333-3333-4333-8333-333333333333").unwrap();
+    assert_eq!(mail.fields["imap_port"].label, "Imap port");
+    assert_eq!(mail.value("imap_port"), "993");
     assert_eq!(
         e.workspace_ids,
         vec!["22222222-2222-4222-8222-222222222222"]
@@ -46,12 +56,18 @@ fn unlocks_flutter_vault_and_reads_everything() {
 
     assert_eq!(v.templates.len(), 2);
     assert!(v.template("website").unwrap().preferred);
+    assert_eq!(
+        v.template("website").unwrap().fields[3].field_type,
+        FieldType::PASSWORD
+    );
     assert_eq!(v.otp.len(), 2);
     assert_eq!(v.otp[1].digits, 8);
     assert_eq!(v.otp[1].algorithm, OtpAlgorithm::Sha256);
     assert_eq!(v.workspaces[0].name, "Work");
     assert_eq!(v.tombstones.len(), 2);
-    assert_eq!(v.manifest.version, 7);
+    // the migration re-saved the vault once
+    assert_eq!(v.manifest.version, 8);
+    assert_eq!(v.manifest.format, DATA_FORMAT);
 }
 
 #[test]
@@ -70,13 +86,14 @@ fn save_then_reopen_roundtrips_and_bumps_manifest() {
     copy_fixture(tmp.path());
     let mut v = Vault::unlock(tmp.path(), &pw(), "dev-rs").unwrap();
     let before = v.entries.clone();
+    let version = v.manifest.version;
     v.save().unwrap();
-    assert_eq!(v.manifest.version, 8);
+    assert_eq!(v.manifest.version, version + 1);
     assert_eq!(v.manifest.device_id, "dev-rs");
 
     let v2 = Vault::unlock(tmp.path(), &pw(), "dev-rs").unwrap();
     assert_eq!(v2.entries, before);
-    assert_eq!(v2.manifest.version, 8);
+    assert_eq!(v2.manifest.version, version + 1);
     // no leftover temp files
     assert!(!std::fs::read_dir(tmp.path()).unwrap().any(|f| f
         .unwrap()
@@ -90,14 +107,15 @@ fn unknown_fields_are_preserved() {
     let tmp = tempfile::tempdir().unwrap();
     let mut v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
     let mut e: VaultEntry = serde_json::from_str(
-        r#"{"id":"x","title":"t","idTemplate":"website","futureField":{"a":1}}"#,
+        r#"{"__id":"x","__title":"t","__futureField":{"a":1},"__fields":["k"],"k":{"label":"K","type":"text","value":"v","hint":2}}"#,
     )
     .unwrap();
-    e.last_modified = 5;
+    e.updated = 5;
     v.entries.push(e);
     v.save().unwrap();
     let v2 = Vault::unlock(tmp.path(), "pw", "d").unwrap();
-    assert_eq!(v2.entries[0].extra["futureField"]["a"], 1);
+    assert_eq!(v2.entries[0].meta["__futureField"]["a"], 1);
+    assert_eq!(v2.entries[0].fields["k"].extra["hint"], 2);
 }
 
 #[test]
@@ -173,11 +191,8 @@ fn create_has_default_templates_and_crud_with_tombstones() {
         ["website", "email"]
     );
 
-    let mut e = VaultEntry::new("GitHub", "website");
-    e.values.insert(
-        v.template("website").unwrap().fields[0].id.clone(),
-        "gh".into(),
-    );
+    let mut e = VaultEntry::from_template(v.template("website").unwrap(), "GitHub");
+    e.fields[0].value = "gh".into();
     let id = v.add_entry(e);
     assert!(v.delete_entry(&id));
     assert!(v
@@ -211,7 +226,7 @@ fn workspace_rules_and_cross_cleanup() {
     v.rename_workspace(&a, "Alpha").unwrap(); // case-only rename allowed
     assert!(v.rename_workspace(&a, "beta").is_err());
 
-    let mut e = VaultEntry::new("x", "website");
+    let mut e = VaultEntry::new("x");
     e.workspace_ids = vec![a.clone(), b.clone()];
     v.add_entry(e);
     let mut o = OtpEntry::new("svc", "JBSWY3DPEHPK3PXP");
@@ -249,11 +264,10 @@ fn search_ignores_sensitive_fields() {
 fn search_matches_labels_of_filled_fields_only() {
     let tmp = tempfile::tempdir().unwrap();
     let mut v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
-    let mut e = VaultEntry::new("bank", "website");
-    e.add_custom_field(FieldDescription::new("IBAN code", "text", true));
-    e.add_custom_field(FieldDescription::new("Recovery phrase", "text", false));
-    let iban_id = e.custom_fields[0].id.clone();
-    e.values.insert(iban_id, "IT60X0542811101000000123456".into());
+    let mut e = VaultEntry::new("bank");
+    let iban = e.add_field("IBAN code", FieldType::PASSWORD).unwrap();
+    e.add_field("Recovery phrase", FieldType::TEXT).unwrap();
+    e.fields[&iban].value = "IT60X0542811101000000123456".into();
     v.add_entry(e);
 
     assert_eq!(v.search_entries("iban", None).len(), 1); // label match
@@ -298,7 +312,7 @@ fn plain_json_copy_is_optional_and_removed_when_disabled() {
 fn change_password_reencrypts_and_rejects_wrong_old_password() {
     let tmp = tempfile::tempdir().unwrap();
     let mut v = Vault::create_with_iterations(tmp.path(), "old-pw", "dev", 1000).unwrap();
-    v.add_entry(VaultEntry::new("t", "tpl"));
+    v.add_entry(VaultEntry::new("t"));
 
     assert!(matches!(
         v.change_password("wrong", "new-pw"),
@@ -313,4 +327,98 @@ fn change_password_reencrypts_and_rejects_wrong_old_password() {
     ));
     let reopened = Vault::unlock(tmp.path(), "new-pw", "dev").unwrap();
     assert_eq!(reopened.entries.len(), 1);
+}
+
+/// Decrypts a vault file of `dir` with the vault key.
+fn read_plain(v: &Vault, name: &str) -> serde_json::Value {
+    let enc = std::fs::read_to_string(v.dir().join(name)).unwrap();
+    serde_json::from_str(&dec3(&enc, v.key()).unwrap()).unwrap()
+}
+
+#[test]
+fn v1_vault_is_migrated_and_resaved_on_unlock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
+    for (file, fixture) in [
+        ("vault.enc", "v1_vault.json"),
+        ("templates.enc", "v1_templates.json"),
+    ] {
+        std::fs::write(
+            tmp.path().join(file),
+            enc3(&migration_fixture(fixture), v.key()),
+        )
+        .unwrap();
+    }
+    drop(v);
+
+    let v = Vault::unlock(tmp.path(), "pw", "d").unwrap();
+    let want = migration_json("v2_vault.json");
+    assert_eq!(serde_json::to_value(&v.entries).unwrap(), want["entries"]);
+    assert_eq!(
+        serde_json::to_value(&v.templates).unwrap(),
+        migration_json("v2_templates.json")["templates"]
+    );
+    // the vault was re-saved in format 2 right away
+    let on_disk = read_plain(&v, "vault.enc");
+    assert_eq!(on_disk["format"], DATA_FORMAT);
+    assert_eq!(on_disk["entries"], want["entries"]);
+    assert_eq!(read_plain(&v, "templates.enc")["format"], DATA_FORMAT);
+    let manifest = std::fs::read_to_string(tmp.path().join("sync_manifest.json")).unwrap();
+    assert!(manifest.contains("\"format\":2"), "{manifest}");
+}
+
+#[test]
+fn legacy_plain_templates_file_is_migrated() {
+    let tmp = tempfile::tempdir().unwrap();
+    let v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
+    std::fs::write(
+        tmp.path().join("vault.enc"),
+        enc3(&migration_fixture("v1_vault.json"), v.key()),
+    )
+    .unwrap();
+    std::fs::remove_file(tmp.path().join("templates.enc")).unwrap();
+    std::fs::write(
+        tmp.path().join("templates.json"),
+        migration_fixture("v1_templates.json"),
+    )
+    .unwrap();
+    drop(v);
+    let v = Vault::unlock(tmp.path(), "pw", "d").unwrap();
+    assert_eq!(
+        serde_json::to_value(&v.entries).unwrap(),
+        migration_json("v2_vault.json")["entries"]
+    );
+    assert!(!tmp.path().join("templates.json").exists());
+}
+
+#[test]
+fn vault_refuses_local_format_3() {
+    let tmp = tempfile::tempdir().unwrap();
+    let v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
+    let v3 = serde_json::json!({"format": 3, "entries": [{"__id": "x", "__title": "future"}]});
+    std::fs::write(tmp.path().join("vault.enc"), enc3(&v3.to_string(), v.key())).unwrap();
+    drop(v);
+    let err = Vault::unlock(tmp.path(), "pw", "d").unwrap_err();
+    assert!(matches!(err, Error::FormatTooNew), "{err:?}");
+    assert_eq!(err.to_string(), FORMAT_TOO_NEW_MESSAGE);
+    // nothing was rewritten
+    let still = std::fs::read_to_string(tmp.path().join("vault.enc")).unwrap();
+    let key_check = Vault::read_meta(tmp.path()).unwrap();
+    assert!(!still.is_empty() && !key_check.enc.is_empty());
+}
+
+#[test]
+fn saved_files_carry_the_data_format() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
+    v.add_entry(VaultEntry::new("x"));
+    v.save_plain_json = true;
+    v.save().unwrap();
+    assert_eq!(read_plain(&v, "vault.enc")["format"], DATA_FORMAT);
+    assert_eq!(read_plain(&v, "templates.enc")["format"], DATA_FORMAT);
+    let plain: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(tmp.path().join("vault.json")).unwrap())
+            .unwrap();
+    assert_eq!(plain["format"], DATA_FORMAT);
+    assert_eq!(v.manifest.format, DATA_FORMAT);
 }

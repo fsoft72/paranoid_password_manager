@@ -29,8 +29,9 @@ fn dart_opens_vault_written_by_rust() {
     let tmp = tempfile::tempdir().unwrap();
     let pw = "pässwörd ☕ \"x\"";
     let mut v = Vault::create(tmp.path(), pw, "dev").unwrap();
-    let mut e = VaultEntry::new("Zürich ☕", "website");
-    e.values.insert("k".into(), "v€\n".into());
+    let mut e = VaultEntry::new("Zürich ☕");
+    let k = e.add_field("K", FieldType::TEXT).unwrap();
+    e.fields[&k].value = "v€\n".into();
     v.add_entry(e);
     v.add_otp(OtpEntry::new("svc", "JBSWY3DPEHPK3PXP"));
     v.create_workspace("Work").unwrap();
@@ -49,8 +50,9 @@ fn dart_opens_vault_written_by_rust() {
         String::from_utf8_lossy(&out.stderr)
     );
     let j: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(j["vault.enc"]["entries"][0]["title"], "Zürich ☕");
-    assert_eq!(j["vault.enc"]["entries"][0]["values"]["k"], "v€\n");
+    assert_eq!(j["vault.enc"]["format"], 2);
+    assert_eq!(j["vault.enc"]["entries"][0]["__title"], "Zürich ☕");
+    assert_eq!(j["vault.enc"]["entries"][0]["k"]["value"], "v€\n");
     assert_eq!(j["otp.enc"]["otpEntries"][0]["serviceName"], "svc");
     assert_eq!(j["workspaces.enc"]["workspaces"][0]["name"], "Work");
     assert_eq!(j["templates.enc"]["templates"].as_array().unwrap().len(), 2);
@@ -66,7 +68,7 @@ fn dart_opens_xzip_written_by_rust() {
     }
     let tmp = tempfile::tempdir().unwrap();
     let mut v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
-    v.add_entry(VaultEntry::new("Backup ☕", "website"));
+    v.add_entry(VaultEntry::new("Backup ☕"));
     for (name, pw) in [("b.zip", None), ("b.xzip", Some("bäckup"))] {
         let f = tmp.path().join(name);
         std::fs::write(&f, create_backup(&v, pw).unwrap()).unwrap();
@@ -83,6 +85,6 @@ fn dart_opens_xzip_written_by_rust() {
             String::from_utf8_lossy(&out.stderr)
         );
         let j: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert_eq!(j["vault"]["entries"][0]["title"], "Backup ☕", "{name}");
+        assert_eq!(j["vault"]["entries"][0]["__title"], "Backup ☕", "{name}");
     }
 }

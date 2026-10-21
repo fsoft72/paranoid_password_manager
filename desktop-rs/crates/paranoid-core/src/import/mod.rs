@@ -1,16 +1,16 @@
 //! Import from other password managers. Parsers produce source-neutral
-//! [`ImportItem`]s; [`apply_import`] turns them into entries, templates and workspaces.
+//! [`ImportItem`]s; [`apply_import`] turns them into self-describing entries and workspaces.
 
 mod enpass;
 
 pub use enpass::parse_enpass;
 
-use crate::model::{new_id, now_ms, FieldDescription, FieldType, FormTemplate, VaultEntry, Workspace};
+use crate::model::{validate_label, EntryField, FieldType, VaultEntry, Workspace};
 use crate::store::Vault;
 use std::collections::{HashMap, HashSet};
 
-/// Prefix of the templates created by the importers.
-pub const IMPORT_TEMPLATE_PREFIX: &str = "Enpass - ";
+/// Label used when a source label is empty or made only of `_`.
+const FALLBACK_LABEL: &str = "Field";
 
 /// One field of an imported item.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,7 +60,6 @@ pub struct ImportSummary {
     pub created: usize,
     pub overwritten: usize,
     pub skipped_duplicates: usize,
-    pub templates_created: usize,
     pub workspaces_created: usize,
 }
 
@@ -79,52 +78,29 @@ pub fn find_conflicts(vault: &Vault, items: &[ImportItem]) -> Vec<usize> {
         .collect()
 }
 
-/// Key of a field: lower case name, type and occurrence index within its list.
-fn field_key(name: &str, field_type: &str, used: &mut HashMap<String, usize>) -> String {
-    let base = format!("{}|{}", name.to_lowercase(), field_type);
-    let n = used.entry(base.clone()).or_insert(0);
-    let key = format!("{base}|{n}");
-    *n += 1;
-    key
+/// A valid entry label for a source label: leading `_` are stripped so it
+/// never starts with the metadata prefix; empty becomes [`FALLBACK_LABEL`].
+fn import_label(name: &str) -> String {
+    let t = name.trim();
+    if validate_label(t).is_ok() {
+        return t.to_string();
+    }
+    let stripped = t.trim_start_matches('_').trim();
+    if stripped.is_empty() {
+        FALLBACK_LABEL.to_string()
+    } else {
+        stripped.to_string()
+    }
 }
 
-fn template_keys(t: &FormTemplate) -> HashMap<String, usize> {
-    let mut used = HashMap::new();
-    t.fields
-        .iter()
-        .enumerate()
-        .map(|(i, f)| (field_key(&f.name, &f.field_type, &mut used), i))
-        .collect()
-}
-
-/// Finds (or creates) the template of `item` and makes sure it has all its fields.
-/// Returns the template index.
-fn template_for(vault: &mut Vault, item: &ImportItem, summary: &mut ImportSummary) -> usize {
-    let name = format!("{IMPORT_TEMPLATE_PREFIX}{}", item.category_name);
-    let idx = match vault.templates.iter().position(|t| t.name.to_lowercase() == name.to_lowercase()) {
-        Some(i) => i,
-        None => {
-            vault.templates.push(FormTemplate::new(&name));
-            summary.templates_created += 1;
-            vault.templates.len() - 1
-        }
-    };
-
-    let template = &mut vault.templates[idx];
-    let mut known: HashSet<String> = template_keys(template).into_keys().collect();
-    let mut used = HashMap::new();
-    let mut changed = false;
-    for f in &item.fields {
-        let key = field_key(&f.name, &f.field_type, &mut used);
-        if known.insert(key) {
-            template.add(&f.name, &f.field_type, f.sensitive);
-            changed = true;
-        }
-    }
-    if changed {
-        template.last_modified = now_ms();
-    }
-    idx
+/// Appends a field to `entry` (key derived from the label, unique in the entry).
+fn push_field(entry: &mut VaultEntry, name: &str, field_type: &str, sensitive: bool, value: &str) {
+    let label = import_label(name);
+    let key = entry.free_key(&label);
+    let mut f = EntryField::new(&label, field_type);
+    f.sensitive |= sensitive;
+    f.value = value.to_string();
+    entry.fields.insert(key, f);
 }
 
 fn workspace_for(vault: &mut Vault, name: &str, summary: &mut ImportSummary) -> Option<String> {
@@ -132,7 +108,11 @@ fn workspace_for(vault: &mut Vault, name: &str, summary: &mut ImportSummary) -> 
     if name.is_empty() {
         return None;
     }
-    if let Some(w) = vault.workspaces.iter().find(|w| w.name.to_lowercase() == name.to_lowercase()) {
+    if let Some(w) = vault
+        .workspaces
+        .iter()
+        .find(|w| w.name.to_lowercase() == name.to_lowercase())
+    {
         return Some(w.id.clone());
     }
     let ws = Workspace::new(name);
@@ -143,30 +123,28 @@ fn workspace_for(vault: &mut Vault, name: &str, summary: &mut ImportSummary) -> 
     Some(id)
 }
 
+/// Builds the entry of `item`: its fields in source order (sensitive ones as
+/// `password`), then the attachments as `file` fields.
 fn build_entry(vault: &mut Vault, item: &ImportItem, summary: &mut ImportSummary) -> VaultEntry {
-    let tidx = template_for(vault, item, summary);
-    let template = vault.templates[tidx].clone();
-    let mut entry = VaultEntry::new(&item.title, &template.id);
-
-    let keys = template_keys(&template);
-    let mut used = HashMap::new();
+    let mut entry = VaultEntry::new(&item.title);
     for f in &item.fields {
-        let key = field_key(&f.name, &f.field_type, &mut used);
-        if f.field_type == FieldType::SECTION {
-            continue;
-        }
-        if let Some(&i) = keys.get(&key) {
-            entry.values.insert(template.fields[i].id.clone(), f.value.clone());
-        }
+        let is_section = f.field_type == FieldType::SECTION;
+        let field_type = if f.sensitive && !is_section {
+            FieldType::PASSWORD
+        } else {
+            f.field_type.as_str()
+        };
+        let value = if is_section { "" } else { f.value.as_str() };
+        push_field(
+            &mut entry,
+            &f.name,
+            field_type,
+            f.sensitive && !is_section,
+            value,
+        );
     }
-
     for a in &item.attachments {
-        let mut fd = FieldDescription::new(&a.name, FieldType::FILE, false);
-        fd.id = new_id();
-        // Keep the file name as typed: FieldDescription::new lowercases it.
-        fd.name = a.name.clone();
-        entry.values.insert(fd.id.clone(), a.data_base64.clone());
-        entry.custom_fields.push(fd);
+        push_field(&mut entry, &a.name, FieldType::FILE, false, &a.data_base64);
     }
 
     for folder in &item.folder_names {
@@ -192,12 +170,17 @@ pub fn apply_import(
     let mut summary = ImportSummary::default();
     let mut existing: HashMap<String, String> = HashMap::new();
     for e in &vault.entries {
-        existing.entry(title_key(&e.title)).or_insert_with(|| e.id.clone());
+        existing
+            .entry(title_key(&e.title))
+            .or_insert_with(|| e.id.clone());
     }
     let mut overwritten: HashSet<String> = HashSet::new();
 
     for (idx, item) in items.iter().enumerate() {
-        let hit = existing.get(&title_key(&item.title)).filter(|id| !overwritten.contains(*id)).cloned();
+        let hit = existing
+            .get(&title_key(&item.title))
+            .filter(|id| !overwritten.contains(*id))
+            .cloned();
         match hit {
             Some(id) => {
                 if decide(idx, item) == ConflictDecision::Skip {
