@@ -9,7 +9,7 @@ class ImportField {
   /// Display label of the field.
   final String name;
 
-  /// One of the `FIELD_TYPE_*` constants (text, url, number, section).
+  /// One of the `FIELD_TYPE_*` constants (text, password, url, number, section).
   final String type;
 
   /// True when the value must be masked in the UI (passwords, PINs, ...).
@@ -42,7 +42,7 @@ class ImportItem {
   /// Entry title. Also used to detect duplicates in the vault.
   final String title;
 
-  /// Source category name, used to pick (or create) the template.
+  /// Source category name (informational: imports no longer create templates).
   final String categoryName;
 
   /// Ordered fields. Section headers are included as type `section`.

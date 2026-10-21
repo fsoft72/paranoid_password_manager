@@ -14,6 +14,7 @@ import 'package:get/get.dart';
 import 'package:paranoid_password_manager/config/version.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'data_migration.dart';
 import 'form_template.dart';
 import 'template_manager.dart';
 import 'tombstone.dart';
@@ -74,7 +75,7 @@ class Vault {
 
   // add a new SecureRecord object to the _secureRecords list
   void addEntry(VaultEntry entry) async {
-    entry.lastModified = DateTime.now().millisecondsSinceEpoch;
+    entry.touch();
 
     if (entry.id == '') {
       entry.id = generateID();
@@ -113,12 +114,12 @@ class Vault {
     return result;
   }
 
+  /// The `vault` payload (local file, sync and backup) in [DATA_FORMAT].
   String entriesToJSON() {
-    String json = jsonEncode({
+    return jsonEncode({
+      "format": DATA_FORMAT,
       "entries": _entries.map((e) => e.toJson()).toList(),
     });
-
-    return json;
   }
 
   bool vaultExists() {
@@ -703,7 +704,7 @@ class Vault {
     // Build a plaintext templates.json on the fly (the on-disk copy is now
     // encrypted as templates.enc, but the zip is the in-clear backup).
     final templatesTmp = File('${directory.path}/Paranoid/templates.json.tmp');
-    final templatesJson = jsonEncode({"templates": _templateManager.toJson()});
+    final templatesJson = _templateManager.toPayloadJson();
     await templatesTmp.writeAsString(templatesJson);
 
     // create the zip file
@@ -858,15 +859,15 @@ class Vault {
       final decoder = ZipDecoder();
       final zip = decoder.decodeBytes(file.readAsBytesSync());
 
-      // get the templates.json file and save it in a variable as a string
+      // Decode vault.json + templates.json together (format 1 backups are
+      // migrated with their own templates) before touching the vault.
       final templateFile = zip.firstWhere((file) => file.name == 'templates.json');
-      String templateJSON = utf8.decode(templateFile.content);
-      _templateManager.fromJSONAppend(templateJSON, false);
-
-      // get the vault.json file and save it in a variable as a string
       final vaultFile = zip.firstWhere((file) => file.name == 'vault.json');
-      String vaultJSON = utf8.decode(vaultFile.content);
-      entriesFromJSON(vaultJSON);
+      final decoded = decodePayload(utf8.decode(vaultFile.content), utf8.decode(templateFile.content));
+
+      // Templates are merged by id, entries are replaced.
+      _templateManager.appendTemplates(decoded.templates);
+      _entries.assignAll(decoded.entries);
 
       // Restore OTP entries if present in the backup
       try {
@@ -906,6 +907,9 @@ class Vault {
       deleteBackup();
 
       alertDialog(title: 'Success', content: 'Backup imported successfully');
+    } on DataFormatTooNewException catch (e) {
+      alertDialog(title: 'Error', content: e.message);
+      deleteBackup();
     } catch (e) {
       alertDialog(title: 'Error', content: 'Invalid backup file or wrong password');
       deleteBackup();
@@ -933,47 +937,37 @@ class Vault {
     return decryptedZipFile;
   }
 
-  Future<bool> entriesLoad() async {
-    final directory = appStore.appDirectory.value;
-
-    final encFile = File('${directory.path}/Paranoid/vault.enc');
-
-    // check if the file exists
-    if (!await encFile.exists()) return false;
-
-    String encJSON = await encFile.readAsString();
-    String json = dec3(encJSON, appStore.getDerivedKeyBytes());
-    entriesFromJSON(json);
-
-    return true;
-  }
-
-  void entriesFromJSON(String json) {
-    Map<String, dynamic> map = jsonDecode(json);
-
-    // check if map['entries'] exists and is not null or empty
-    if (map['entries'] == null || map['entries'].length == 0) {
-      map['entries'] = [];
-    }
-
-    _entries.clear();
-
-    for (var element in map['entries']) {
-      _entries.add(VaultEntry.fromJson(element));
-    }
-  }
-
-  void loadVault() async {
+  /// Loads templates, entries, tombstones, OTP entries, workspaces and the
+  /// sync manifest from disk.
+  ///
+  /// Entries and templates are decoded together with [decodePayload]: format 1
+  /// data is migrated and immediately saved in [DATA_FORMAT]. Data in a newer
+  /// format throws [DataFormatTooNewException] before anything is changed.
+  Future<void> loadVault() async {
     // Use derivedKeyBytes as the session-active check; the password is cleared
     // from memory after successful login (ISSUE-09).
-    if (appStore.derivedKeyBytes != null) {
-      await _templateManager.load();
-      await entriesLoad();
-      await tombstonesLoad();
-      await appStore.otpVault.load();
-      await appStore.workspaceVault.load();
-      await appStore.reconcileCurrentWorkspace();
-      _syncManifest = await SyncManifest.load();
+    if (appStore.derivedKeyBytes == null) return;
+
+    final templatesJson = await _templateManager.readRaw();
+    final legacyTemplates = await _templateManager.hasOnlyLegacyFile();
+    final vaultJson = await readEncryptedFile('vault.enc');
+    final decoded = decodePayload(vaultJson, templatesJson);
+
+    // Missing files keep what is in memory (e.g. the default templates).
+    if (templatesJson != null) {
+      _templateManager.loadDecoded(decoded.templates, fromLegacyFile: legacyTemplates);
+    }
+    if (vaultJson != null) _entries.assignAll(decoded.entries);
+
+    await tombstonesLoad();
+    await appStore.otpVault.load();
+    await appStore.workspaceVault.load();
+    await appStore.reconcileCurrentWorkspace();
+    _syncManifest = await SyncManifest.load();
+
+    if (decoded.migrated) {
+      zprint('=== Vault: migrated entries/templates to data format $DATA_FORMAT');
+      await saveVault(force: true, notifySync: false);
     }
   }
 
@@ -992,15 +986,5 @@ class Vault {
 
   void templatesSave(bool force) async {
     await _templateManager.save(force);
-  }
-
-  String templateInUse(FormTemplate template) {
-    for (var entry in _entries) {
-      if (entry.idTemplate == template.id) {
-        return entry.title;
-      }
-    }
-
-    return '';
   }
 }

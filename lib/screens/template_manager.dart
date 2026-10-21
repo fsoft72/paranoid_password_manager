@@ -6,7 +6,6 @@ import '../config/store.dart';
 import '../models/form_template.dart';
 import '../models/vault.dart';
 import '../icons.dart';
-import '../utils/snackbar_helper.dart';
 import 'template_edit.dart';
 
 class TemplateManagerScreen extends StatelessWidget {
@@ -165,16 +164,7 @@ class TemplateManagerScreen extends StatelessWidget {
                                                     appStore.getVault().templatesSave(true);
                                                     break;
                                                   case 'delete':
-                                                    String use = vault.templateInUse(template);
-                                                    if (use.isNotEmpty) {
-                                                      showSafeSnackbar(
-                                                        title: 'Error',
-                                                        message: 'Template is in use by $use',
-                                                        backgroundColor: Colors.red,
-                                                        duration: const Duration(seconds: 5),
-                                                      );
-                                                      return;
-                                                    }
+                                                    // Entries own their fields: deleting a template never touches them.
                                                     vault.templateRemove(template);
                                                     appStore.getVault().templatesSave(true);
                                                     break;

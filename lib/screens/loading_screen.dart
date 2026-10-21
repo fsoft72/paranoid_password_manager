@@ -4,6 +4,7 @@ import 'package:paranoid_password_manager/config/app_colors.dart';
 import 'package:paranoid_password_manager/screens/master_password_screen.dart';
 
 import '../config/store.dart';
+import '../models/data_migration.dart';
 import '../models/vault.dart';
 import 'home.dart';
 
@@ -23,6 +24,7 @@ class LoadingScreen extends StatelessWidget {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return _KeyDerivationProgress(colorScheme: colorScheme);
             } else if (snapshot.hasError) {
+              if (snapshot.error is DataFormatTooNewException) return Text('${snapshot.error}');
               return Text('Error: ${snapshot.error}');
             } else {
               if (snapshot.data == 'OK') {
@@ -77,7 +79,15 @@ class LoadingScreen extends StatelessWidget {
       // ISSUE-15: reset rate-limiting counter on success.
       appStore.recordSuccessfulLogin();
 
-      vault.loadVault();
+      try {
+        await vault.loadVault();
+      } on DataFormatTooNewException {
+        // Never run with an empty in-memory vault over newer data: wipe the
+        // key so nothing can be saved, and show the refusal message.
+        appStore.derivedKeyBytes?.fillRange(0, appStore.derivedKeyBytes!.length, 0);
+        appStore.derivedKeyBytes = null;
+        rethrow;
+      }
 
       // Start the background sync scheduler (triggers an immediate check + sync)
       appStore.syncScheduler.start();

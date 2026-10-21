@@ -114,12 +114,8 @@ class TemplateChooseScreen extends StatelessWidget {
       ),
       title: Text(template.name.value, style: const TextStyle(fontWeight: FontWeight.w500)),
       onTap: () {
-        final entry = VaultEntry(
-          title: 'New ${template.name}',
-          idTemplate: template.id,
-          icon: template.icon.value,
-          iconColor: template.iconColor.value,
-        );
+        // The template fields are copied: the entry is not linked to the template.
+        final entry = VaultEntry.fromTemplate(template, 'New ${template.name}');
         Get.to(() => EntryEditScreen(vaultEntry: entry));
       },
     );

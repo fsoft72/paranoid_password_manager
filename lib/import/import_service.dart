@@ -1,16 +1,16 @@
 import 'package:get/get.dart';
 
 import '../config/template_field_types.dart';
-import '../models/field_description.dart';
-import '../models/form_template.dart';
+import '../models/entry_field.dart';
 import '../models/vault.dart';
 import '../models/vault_entry.dart';
 import '../models/workspace_vault.dart';
-import '../utils.dart';
 import 'import_models.dart';
 
-/// Prefix of the templates created by the importers.
-const IMPORT_TEMPLATE_PREFIX = 'Enpass - ';
+// ignore_for_file: constant_identifier_names
+
+/// Label used when a source label is empty or made only of `_`.
+const IMPORT_FALLBACK_LABEL = 'Field';
 
 /// What to do when an imported title already exists in the vault.
 enum ImportConflictPolicy { overwrite, skip, ask }
@@ -26,17 +26,47 @@ class ImportSummary {
   int created = 0;
   int overwritten = 0;
   int skippedDuplicates = 0;
-  int templatesCreated = 0;
   int workspacesCreated = 0;
 }
 
-/// Turns [ImportItem]s into vault entries, templates and workspaces.
+/// A valid entry label for a source label: leading `_` are stripped so it
+/// never starts with the metadata prefix; empty becomes [IMPORT_FALLBACK_LABEL].
+String _importLabel(String name) {
+  final t = name.trim();
+  if (validateLabel(t) == null) return t;
+  final stripped = t.replaceFirst(RegExp(r'^_+'), '').trim();
+  return stripped.isEmpty ? IMPORT_FALLBACK_LABEL : stripped;
+}
+
+/// Appends a field to [entry] (key derived from the label, unique in the entry).
+void _pushField(VaultEntry entry, String name, String type, bool sensitive, String value) {
+  final label = _importLabel(name);
+  final f = EntryField(label: label, type: type, value: value);
+  f.sensitive = f.sensitive || sensitive;
+  entry.fields[entry.freeKey(label)] = f;
+}
+
+/// Builds a self-describing [VaultEntry] from [item] (workspaces excluded).
+///
+/// Fields keep the source order, sensitive source fields become `password`,
+/// sections keep an empty value and attachments are appended as `file` fields.
+VaultEntry buildImportEntry(ImportItem item) {
+  final entry = VaultEntry(title: item.title);
+  for (final f in item.fields) {
+    final isSection = f.type == FIELD_TYPE_SECTION;
+    final sensitive = f.sensitive && !isSection;
+    _pushField(entry, f.name, sensitive ? FIELD_TYPE_PASSWORD : f.type, sensitive, isSection ? '' : f.value);
+  }
+  for (final a in item.attachments) {
+    _pushField(entry, a.name, FIELD_TYPE_FILE, false, a.dataBase64);
+  }
+  return entry;
+}
+
+/// Turns [ImportItem]s into self-describing vault entries and workspaces.
 class ImportService {
   final Vault vault;
   final WorkspaceVault workspaceVault;
-
-  /// Maps the template key of the current import to the template.
-  final Map<String, FormTemplate> _templates = {};
 
   /// Maps the lower case workspace name to its id.
   final Map<String, String> _workspaceIds = {};
@@ -99,65 +129,12 @@ class ImportService {
     return resolver!(item);
   }
 
-  /// Builds a [VaultEntry] (with template, values, attachments, workspaces).
+  /// Builds a [VaultEntry] with [buildImportEntry] and assigns its workspaces.
   VaultEntry _buildEntry(ImportItem item, ImportSummary summary) {
-    final template = _templateFor(item, summary);
-    final entry = VaultEntry(title: item.title, idTemplate: template.id);
-    entry.form = template;
-
-    final byKey = _keyIndex(template);
-    final used = <String, int>{};
-    for (final field in item.fields) {
-      final key = _fieldKey(field.name, field.type, used);
-      if (field.type == FIELD_TYPE_SECTION) continue;
-      entry.values[byKey[key]!.id] = field.value;
-    }
-
-    for (final attachment in item.attachments) {
-      final description = FieldDescription(
-        id: generateID(),
-        name: attachment.name,
-        type: FIELD_TYPE_FILE,
-        sensitive: false,
-        url: false,
-      );
-      entry.customFields.add(description);
-      entry.values[description.id] = attachment.dataBase64;
-    }
-
+    final entry = buildImportEntry(item);
     final workspaceIds = item.folderNames.map((name) => _workspaceFor(name, summary)).whereType<String>();
     entry.workspaceIds.assignAll(workspaceIds.toSet());
-
     return entry;
-  }
-
-  /// Finds or creates the template of [item] and makes sure it has all its fields.
-  FormTemplate _templateFor(ImportItem item, ImportSummary summary) {
-    final name = '$IMPORT_TEMPLATE_PREFIX${item.categoryName}';
-    var template = _templates[name.toLowerCase()];
-
-    template ??= vault.templates.firstWhereOrNull((t) => t.name.value.toLowerCase() == name.toLowerCase());
-    if (template == null) {
-      template = vault.templateManager.addNewTemplate(name, null);
-      summary.templatesCreated++;
-    }
-    _templates[name.toLowerCase()] = template;
-
-    final known = _keyIndex(template).keys.toSet();
-    final used = <String, int>{};
-    var changed = false;
-    for (final field in item.fields) {
-      final key = _fieldKey(field.name, field.type, used);
-      if (known.contains(key)) continue;
-      template.add(name: field.name, type: field.type, sensitive: field.sensitive, url: field.type == FIELD_TYPE_URL);
-      known.add(key);
-      changed = true;
-    }
-    if (changed) {
-      template.lastModified = DateTime.now().millisecondsSinceEpoch;
-      vault.templateManager.isDirty = true;
-    }
-    return template;
   }
 
   /// Returns the id of the workspace called [name], creating it when missing.
@@ -178,22 +155,4 @@ class ImportService {
 
   /// Normalized key used to compare titles.
   String _titleKey(String title) => title.trim().toLowerCase();
-
-  /// Key of a field: lower case name, type and occurrence index within the item.
-  String _fieldKey(String name, String type, Map<String, int> used) {
-    final base = '${name.toLowerCase()}|$type';
-    final index = used[base] ?? 0;
-    used[base] = index + 1;
-    return '$base|$index';
-  }
-
-  /// Maps the key of each template field (see [_fieldKey]) to the field.
-  Map<String, FieldDescription> _keyIndex(FormTemplate template) {
-    final used = <String, int>{};
-    final result = <String, FieldDescription>{};
-    for (final field in template.fields) {
-      result[_fieldKey(field.name, field.type, used)] = field;
-    }
-    return result;
-  }
 }

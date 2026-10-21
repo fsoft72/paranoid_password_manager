@@ -13,6 +13,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:no_screenshot/no_screenshot.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
+import '../models/form_template.dart';
 import '../models/tombstone.dart';
 import '../models/vault.dart';
 import '../models/workspace_vault.dart';
@@ -927,28 +928,15 @@ class AppStore extends GetxController {
     return derivedKeyBytes!;
   }
 
-  // create vault demo
+  /// Adds the default `website` and `email` templates ([FormTemplate.defaults])
+  /// when the vault has no template yet.
   void createTemplates() {
     final testVault = getVault();
+    if (vault.value.templates.isNotEmpty) return;
 
-    if (vault.value.templates.isNotEmpty) {
-      return;
+    for (final template in FormTemplate.defaults()) {
+      testVault.templateManager.addTemplate(template);
     }
-
-    final web = testVault.addNewTemplate("website", "website");
-    web.add(name: "name");
-    web.add(name: "url", type: "url");
-    web.add(name: "username");
-    web.add(name: "password", sensitive: true);
-
-    final email = testVault.addNewTemplate("email", "email");
-
-    email.add(name: "email");
-    email.add(name: "password", sensitive: true);
-    email.add(name: "imap");
-    email.add(name: "smtp");
-    email.add(name: "imap_port", type: "number");
-    email.add(name: "smtp_port", type: "number");
   }
 
   Timer? _inactivityTimer;

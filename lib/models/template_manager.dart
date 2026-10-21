@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:get/get.dart';
 
 import '../config/store.dart';
+import 'data_migration.dart';
 import 'form_template.dart';
 import '../utils.dart';
 
@@ -61,10 +62,6 @@ class TemplateManager {
     newTemplate.name.value = '${template.name} (copy)';
     newTemplate.lastModified = DateTime.now().millisecondsSinceEpoch;
 
-    for (var field in newTemplate.fields) {
-      field.id = generateID();
-    }
-
     _templates[newTemplate.id] = newTemplate;
     _syncList();
     isDirty = true;
@@ -96,27 +93,20 @@ class TemplateManager {
     return template;
   }
 
+  /// The templates as a list of JSON objects.
   List<dynamic> toJson() {
-    List<dynamic> map = [];
-
-    for (var key in _templates.keys) {
-      map.add(_templates[key]!.toJson());
-    }
-
-    return map;
+    return _templates.values.map((t) => t.toJson()).toList();
   }
 
-  void fromJSONAppend(String json, bool clear) {
-    Map<String, dynamic> map = jsonDecode(json);
+  /// The `templates` payload (local file, sync and backup) in [DATA_FORMAT].
+  String toPayloadJson() {
+    return jsonEncode({'format': DATA_FORMAT, 'templates': toJson()});
+  }
 
+  /// Adds [templates] (replacing those with the same id); [clear] drops the current ones first.
+  void appendTemplates(List<FormTemplate> templates, {bool clear = false}) {
     if (clear) _templates.clear();
-
-    if (map['templates'] == null || map['templates'].length == 0) {
-      map['templates'] = [];
-    }
-
-    for (var element in map['templates']) {
-      final template = FormTemplate.fromJson(element);
+    for (final template in templates) {
       _templates[template.id] = template;
     }
 
@@ -124,14 +114,29 @@ class TemplateManager {
     isDirty = true;
   }
 
+  /// Parses a `templates` payload in [DATA_FORMAT] and adds its templates.
+  ///
+  /// Older payloads must go through [decodePayload] (they need the migration):
+  /// they throw [FormatException]; newer ones throw [DataFormatTooNewException].
+  void fromJSONAppend(String json, bool clear) {
+    final map = jsonDecode(json) as Map<String, dynamic>;
+    final format = payloadFormat(map);
+    if (format > DATA_FORMAT) throw DataFormatTooNewException();
+    if (format < DATA_FORMAT) throw FormatException('templates payload in format $format must be migrated');
+
+    final list = map['templates'] as List<dynamic>? ?? [];
+    appendTemplates(
+      list.map((e) => FormTemplate.fromJson(e as Map<String, dynamic>)).toList(),
+      clear: clear,
+    );
+  }
+
   Future<bool> save(bool force) async {
     final directory = appStore.appDirectory.value;
 
     if (!isDirty && !force) return true;
 
-    String json = jsonEncode({
-      "templates": toJson(),
-    });
+    final json = toPayloadJson();
 
     // Save the templates in an encrypted file (atomic via .tmp + rename).
     final encrypted = appStore.getVault().enc3(json, appStore.getDerivedKeyBytes());
@@ -148,29 +153,37 @@ class TemplateManager {
     return true;
   }
 
-  Future<bool> load() async {
+  /// Reads the decrypted `templates` payload from disk (`templates.enc`, or
+  /// the legacy plaintext `templates.json`). Returns null when neither exists.
+  ///
+  /// A legacy plaintext file marks the manager dirty so the next [save]
+  /// re-writes it encrypted and deletes the plaintext copy.
+  Future<String?> readRaw() async {
     final directory = appStore.appDirectory.value;
     final encFile = File('${directory.path}/Paranoid/templates.enc');
     final legacyFile = File('${directory.path}/Paranoid/templates.json');
 
-    String json;
-    bool migratingFromPlaintext = false;
     if (await encFile.exists()) {
       final encrypted = await encFile.readAsString();
-      json = appStore.getVault().dec3(encrypted, appStore.getDerivedKeyBytes());
-    } else if (await legacyFile.exists()) {
-      json = await legacyFile.readAsString();
-      migratingFromPlaintext = true;
-    } else {
-      return false;
+      return appStore.getVault().dec3(encrypted, appStore.getDerivedKeyBytes());
     }
+    if (!await legacyFile.exists()) return null;
+    return legacyFile.readAsString();
+  }
 
-    fromJSONAppend(json, true);
+  /// Replaces the templates with [templates] read from disk by [readRaw].
+  ///
+  /// [fromLegacyFile] keeps the manager dirty so the next [save] drops the plaintext file.
+  void loadDecoded(List<FormTemplate> templates, {required bool fromLegacyFile}) {
+    appendTemplates(templates, clear: true);
+    isDirty = fromLegacyFile;
+  }
 
-    // Force re-save in encrypted form on the next save() to drop the legacy
-    // plaintext file; otherwise reset the dirty flag set by fromJSONAppend.
-    isDirty = migratingFromPlaintext;
-
-    return true;
+  /// True when only the legacy plaintext `templates.json` exists.
+  Future<bool> hasOnlyLegacyFile() async {
+    final directory = appStore.appDirectory.value;
+    final encFile = File('${directory.path}/Paranoid/templates.enc');
+    final legacyFile = File('${directory.path}/Paranoid/templates.json');
+    return !await encFile.exists() && await legacyFile.exists();
   }
 }

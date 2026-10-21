@@ -87,7 +87,6 @@ class ImportOthersController extends GetxController {
       'Skipped (duplicate): ${summary.skippedDuplicates}',
       'Skipped (trashed): ${parsed.skippedTrashed}',
       'Skipped (archived): ${parsed.skippedArchived}',
-      'Templates created: ${summary.templatesCreated}',
       'Workspaces created: ${summary.workspacesCreated}',
     ];
     await Get.dialog(

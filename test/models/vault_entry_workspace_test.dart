@@ -3,16 +3,15 @@ import 'package:paranoid_password_manager/models/vault_entry.dart';
 
 void main() {
   group('VaultEntry workspaceIds', () {
-    test('legacy JSON without workspaceIds defaults to empty list', () {
+    test('JSON without __workspaceIds defaults to empty list', () {
       final json = {
-        'id': 'e1',
-        'title': 'GitHub',
-        'idTemplate': 'tpl-website',
-        'values': <String, String>{},
-        'customFields': <dynamic>[],
-        'icon': null,
-        'iconColor': null,
-        'lastModified': 1700000000000,
+        '__id': 'e1',
+        '__title': 'GitHub',
+        '__icon': null,
+        '__iconColor': null,
+        '__created': 1700000000000,
+        '__updated': 1700000000000,
+        '__fields': <dynamic>[],
       };
       final entry = VaultEntry.fromJson(json);
       expect(entry.workspaceIds, isEmpty);
@@ -20,21 +19,20 @@ void main() {
 
     test('round-trip preserves workspaceIds via JSON', () {
       final json = {
-        'id': 'e2',
-        'title': 'Email',
-        'idTemplate': 'tpl-email',
-        'values': <String, String>{},
-        'customFields': <dynamic>[],
-        'icon': null,
-        'iconColor': null,
-        'lastModified': 1700000000000,
-        'workspaceIds': ['ws-personal', 'ws-work'],
+        '__id': 'e2',
+        '__title': 'Email',
+        '__icon': null,
+        '__iconColor': null,
+        '__workspaceIds': ['ws-personal', 'ws-work'],
+        '__created': 1700000000000,
+        '__updated': 1700000000000,
+        '__fields': <dynamic>[],
       };
       final entry = VaultEntry.fromJson(json);
       expect(entry.workspaceIds, equals(['ws-personal', 'ws-work']));
 
       final out = entry.toJson();
-      expect(out['workspaceIds'], equals(['ws-personal', 'ws-work']));
+      expect(out['__workspaceIds'], equals(['ws-personal', 'ws-work']));
     });
   });
 }

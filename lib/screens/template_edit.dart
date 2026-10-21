@@ -8,15 +8,15 @@ import '../components/gradient_background.dart';
 import '../components/text_edit.dart';
 import '../components/icon_dialog.dart';
 import '../config/store.dart';
+import '../config/template_field_types.dart';
+import '../models/entry_field.dart';
 import '../models/form_template.dart';
-import '../models/field_description.dart';
-import '../utils.dart';
 import '../icons.dart';
 import 'template_field_edit.dart';
 
 class TemplateEditScreen extends StatelessWidget {
   FormTemplate template;
-  late RxList<FieldDescription> fields;
+  late RxList<TemplateField> fields;
   RxBool modified = false.obs;
   RxString name = ''.obs;
   bool isModified = false;
@@ -24,20 +24,14 @@ class TemplateEditScreen extends StatelessWidget {
   Rx<String?> selectedIconColor = Rx<String?>(null);
 
   TemplateEditScreen({super.key, required this.template}) {
-    // make a copy of template.fields
-    List<FieldDescription> fields = [];
-    for (var field in template.fields.obs) {
-      fields.add(FieldDescription.fromJson(field.toJson()));
-    }
-
-    // assign the copy to the fields variable
-    this.fields = fields.obs;
+    // Edit a copy of the fields: the template changes only on save.
+    fields = template.fields.map((f) => f.copy()).toList().obs;
     name = template.name;
     selectedIcon.value = template.icon.value;
     selectedIconColor.value = template.iconColor.value;
   }
 
-  Widget _field(List<FieldDescription> fields, int i, BuildContext context) {
+  Widget _field(List<TemplateField> fields, int i, BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Row(
@@ -46,7 +40,7 @@ class TemplateEditScreen extends StatelessWidget {
         IconButton(
           icon: Icon(Icons.edit, color: colorScheme.primary.withAlpha(180)),
           onPressed: () async {
-            FieldDescription? result = await Get.to(() => TemplateFieldEditScreen(field: fields[i]));
+            final TemplateField? result = await Get.to(() => TemplateFieldEditScreen(field: fields[i]));
             if (result != null) {
               fields[i] = result;
               isModified = true;
@@ -73,7 +67,7 @@ class TemplateEditScreen extends StatelessWidget {
         children: [
           for (var i = 0; i < fields.length; i++)
             Container(
-              key: Key(fields[i].id),
+              key: ObjectKey(fields[i]),
               margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(
                 color: AppColors.FIELD_ROW_BG,
@@ -84,19 +78,16 @@ class TemplateEditScreen extends StatelessWidget {
                 leading: IS_DESKTOP
                     ? null
                     : Icon(Icons.drag_handle, color: Colors.grey[600]),
-                title: Text(fields[i].name, style: const TextStyle(fontWeight: FontWeight.w500)),
+                title: Text(fields[i].label, style: const TextStyle(fontWeight: FontWeight.w500)),
                 subtitle: Text(
-                  'Type: ${fields[i].type}',
+                  'Type: ${fieldTypeLabel(fields[i].type)}${fields[i].sensitive ? ', sensitive' : ''}${fields[i].required ? ', required' : ''}',
                   style: TextStyle(color: Colors.grey[500], fontSize: 13),
                 ),
                 trailing: _field(fields, i, context),
               ),
             ),
         ],
-        onReorder: (oldIndex, newIndex) {
-          if (newIndex > oldIndex) {
-            newIndex -= 1;
-          }
+        onReorderItem: (oldIndex, newIndex) {
           final field = fields[oldIndex];
           fields.removeAt(oldIndex);
           fields.insert(newIndex, field);
@@ -252,7 +243,7 @@ class TemplateEditScreen extends StatelessWidget {
                 template.fields.clear();
 
                 for (var field in fields) {
-                  template.fields.add(FieldDescription.fromJson(field.toJson()));
+                  template.fields.add(field.copy());
                 }
 
                 template.name = name;
@@ -281,15 +272,7 @@ class TemplateEditScreen extends StatelessWidget {
           elevation: 6,
           child: const Icon(Icons.add),
           onPressed: () {
-            FieldDescription field = FieldDescription.fromJson({
-              "id": generateID(),
-              "name": "New Field",
-              "type": "text",
-              "sensitive": false,
-              "required": false,
-              "url": false,
-            });
-            fields.add(field);
+            fields.add(TemplateField(label: 'New Field', type: FIELD_TYPE_TEXT));
             isModified = true;
           },
         ),

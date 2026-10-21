@@ -1,123 +1,142 @@
-// create the FormTemplate class
 import 'package:get/get_rx/src/rx_types/rx_types.dart';
 
 import '../config/template_field_types.dart';
-import 'field_description.dart';
 import '../utils.dart';
+import 'entry_field.dart';
+import 'vault_entry.dart';
 
+/// Keys written by [FormTemplate.toJson]; any other key is kept in `extra`.
+const _TEMPLATE_KEYS = {'id', 'name', 'fields', 'icon', 'iconColor', 'preferred', 'lastModified'};
+
+/// A template: the fields suggested to a new entry (copied, never linked).
 class FormTemplate {
-  final RxList<FieldDescription> _fields;
+  /// Suggested fields, in order.
+  final RxList<TemplateField> fields = <TemplateField>[].obs;
+
+  /// Unique id.
   String id = generateID();
+
+  /// Display name (persisted lowercased, like desktop-rs).
   RxString name = ''.obs;
 
-  // Add properties for icon and iconColor
+  /// Icon name copied to new entries.
   Rx<String?> icon = Rx<String?>(null);
+
+  /// Icon color copied to new entries.
   Rx<String?> iconColor = Rx<String?>(null);
 
-  // Add a preferred flag
+  /// Preferred templates are listed first in the chooser.
   RxBool preferred = false.obs;
 
-  // Timestamp in ms since epoch for sync merge
+  /// Timestamp in ms since epoch for sync merge.
   int lastModified = 0;
 
-  // create an empty FormTemplate object
-  FormTemplate({String? templateName}) : _fields = <FieldDescription>[].obs {
+  /// Unknown keys, preserved on round-trip.
+  Map<String, dynamic> extra = {};
+
+  /// Creates an empty template.
+  FormTemplate({String? templateName}) {
     name = (templateName ?? 'New template').obs;
     lastModified = DateTime.now().millisecondsSinceEpoch;
   }
 
-  // return the fields list
-  List<FieldDescription> get fields => _fields;
+  /// A new template with the fields (label, type, sensitive, required) and
+  /// icon of [entry], without values ("Save as template").
+  factory FormTemplate.fromEntry(VaultEntry entry, String name) {
+    final t = FormTemplate(templateName: name);
+    t.setIcon(entry.icon, entry.iconColor);
+    for (final f in entry.fields.values) {
+      t.fields.add(TemplateField(
+        label: f.label,
+        type: f.type,
+        sensitive: f.sensitive,
+        required: f.required,
+        extra: Map<String, dynamic>.from(f.extra),
+      ));
+    }
+    return t;
+  }
 
+  /// The default `website` and `email` templates (same as desktop-rs `FormTemplate::defaults`).
+  static List<FormTemplate> defaults() {
+    final web = FormTemplate(templateName: 'website')..id = 'website';
+    web.add(label: 'Name');
+    web.add(label: 'URL', type: FIELD_TYPE_URL);
+    web.add(label: 'Username');
+    web.add(label: 'Password', type: FIELD_TYPE_PASSWORD);
+
+    final email = FormTemplate(templateName: 'email')..id = 'email';
+    email.add(label: 'Email');
+    email.add(label: 'Password', type: FIELD_TYPE_PASSWORD);
+    email.add(label: 'IMAP');
+    email.add(label: 'SMTP');
+    email.add(label: 'IMAP port', type: FIELD_TYPE_NUMBER);
+    email.add(label: 'SMTP port', type: FIELD_TYPE_NUMBER);
+    return [web, email];
+  }
+
+  /// Serializes the template (format 2 field shape).
   Map<String, dynamic> toJson() {
     return {
       'id': id,
       'name': name.toLowerCase(),
-      'fields': _fields.map((e) => e.toJson()).toList(),
+      'fields': fields.map((e) => e.toJson()).toList(),
       'icon': icon.value,
       'iconColor': iconColor.value,
       'preferred': preferred.value,
       'lastModified': lastModified,
+      ...extra,
     };
   }
 
-  // create a FormTemplate object from a JSON string
-  FormTemplate.fromJson(Map<String, dynamic> map) : _fields = <FieldDescription>[].obs {
-    id = map['id'];
-    name.value = map['name'];
+  /// Parses a format 2 template.
+  FormTemplate.fromJson(Map<String, dynamic> map) {
+    final rawId = map['id'];
+    if (rawId is! String) throw const FormatException('template without id');
+    id = rawId;
+    final rawName = map['name'];
+    name.value = rawName is String ? rawName : '';
 
-    for (var element in map['fields']) {
-      _fields.add(FieldDescription.fromJson(element));
+    final rawFields = map['fields'];
+    if (rawFields is List) {
+      for (final element in rawFields) {
+        fields.add(TemplateField.fromJson(Map<String, dynamic>.from(element as Map)));
+      }
     }
-    icon.value = map['icon'];
-    iconColor.value = map['iconColor'];
-    preferred.value = map['preferred'] ?? false; // Default to false if not present
-    lastModified = map['lastModified'] ?? 0;
+    icon.value = map['icon'] as String?;
+    iconColor.value = map['iconColor'] as String?;
+    preferred.value = map['preferred'] as bool? ?? false;
+    lastModified = map['lastModified'] as int? ?? 0;
+    extra = {
+      for (final e in map.entries)
+        if (!_TEMPLATE_KEYS.contains(e.key)) e.key: e.value,
+    };
   }
 
-  // return the FieldDescription object with the given id
-  FieldDescription getByID(String id) {
-    return _fields.firstWhere((element) => element.id == id);
-  }
-
-  // return the FieldDescription object with the given name, or null if not found
-  FieldDescription? getByName(String name) {
-    name = name.toLowerCase();
-    for (final field in _fields) {
-      if (field.name == name) return field;
-    }
-    return null;
-  }
-
-  // return the FieldDescription object with the given index
-  FieldDescription getByPos(int index) {
-    return _fields[index];
-  }
-
-  // create a new FieldDescription object and add it to the list
-  FieldDescription add({
-    required String name,
-    String type = FIELD_TYPE_TEXT,
-    bool sensitive = false,
-    bool url = false,
-    bool required = false,
-  }) {
-    final String id = generateID();
-    final field = FieldDescription(
-      id: id,
-      name: name.toLowerCase(),
-      type: type,
-      sensitive: sensitive,
-      required: required,
-      url: url,
-    );
-    _fields.add(field);
-
+  /// Appends a new field and returns it; `password` fields start sensitive.
+  TemplateField add({required String label, String type = FIELD_TYPE_TEXT}) {
+    final field = TemplateField(label: label, type: type);
+    fields.add(field);
     return field;
   }
 
-  // add a toString() method to the FormTemplate class
   @override
   String toString() {
-    return 'FormTemplate{id: $id, name: $name, fields: $_fields, icon: ${icon.value}, iconColor: ${iconColor.value}, preferred: ${preferred.value}}';
+    return 'FormTemplate{id: $id, name: $name, fields: ${fields.length}, icon: ${icon.value}, iconColor: ${iconColor.value}, preferred: ${preferred.value}}';
   }
 
-  void addFieldDescription(FieldDescription fieldDescription) {
-    _fields.add(fieldDescription);
-  }
-
-  // Method to set the icon and iconColor
+  /// Sets the icon name and color.
   void setIcon(String? iconName, [String? color]) {
     icon.value = iconName;
     iconColor.value = color;
   }
 
-  // Method to toggle the preferred status
+  /// Toggles the preferred status.
   void togglePreferred() {
     preferred.value = !preferred.value;
   }
 
-  // Method to set the preferred status
+  /// Sets the preferred status.
   void setPreferred(bool value) {
     preferred.value = value;
   }

@@ -5,7 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:liwe3/utils/debug.dart';
 
 import '../config/store.dart';
+import '../models/data_migration.dart';
 import '../models/form_template.dart';
+import '../models/sync_manifest.dart';
 import '../models/tombstone.dart';
 import '../models/vault.dart';
 import '../models/vault_entry.dart';
@@ -70,11 +72,24 @@ class SyncException implements Exception {
   String toString() => message;
 }
 
+/// Decodes the decrypted remote `vault` payload and the remote `templates`
+/// payload, migrating format 1 data in memory.
+///
+/// Throws [SyncException] with [FORMAT_TOO_NEW_MESSAGE] when either payload is
+/// newer than [DATA_FORMAT]; other parse errors propagate unchanged.
+DecodedPayload decodeRemote(String vaultJson, String templatesJson) {
+  try {
+    return decodePayload(vaultJson, templatesJson);
+  } on DataFormatTooNewException {
+    throw const SyncException(FORMAT_TOO_NEW_MESSAGE);
+  }
+}
+
 /// Orchestrates the sync flow: check for updates, perform merge, upload/download.
 ///
 /// Uses a pluggable [SyncBackend] for actual file transfer.
-/// The merge algorithm works at the entry-level using [lastModified] timestamps
-/// and [Tombstone] records for deletion propagation.
+/// The merge algorithm works at the entry-level using `updated` timestamps
+/// (see [mergeEntries]) and [Tombstone] records for deletion propagation.
 class SyncEngine {
   SyncBackend? _backend;
 
@@ -108,6 +123,9 @@ class SyncEngine {
         return SyncCheckResult.firstSync;
       }
 
+      // Refuse data written by a newer app version (handled by the caller).
+      if (isFormatTooNew(remoteManifest)) throw const SyncException(FORMAT_TOO_NEW_MESSAGE);
+
       final vault = appStore.getVault();
       final localManifest = vault.syncManifest;
 
@@ -121,6 +139,8 @@ class SyncEngine {
         zprint('=== SyncEngine: Already up to date (v${localManifest.version})');
         return SyncCheckResult.upToDate;
       }
+    } on SyncException {
+      rethrow;
     } catch (e) {
       zprint('=== SyncEngine checkForUpdates error: $e');
       return SyncCheckResult.error;
@@ -166,6 +186,11 @@ class SyncEngine {
       }
     }
 
+    // Never merge with (or overwrite) data written by a newer app version.
+    if (remotePayload != null && isFormatTooNew(remotePayload.manifest)) {
+      throw const SyncException(FORMAT_TOO_NEW_MESSAGE);
+    }
+
     // The sync password changed: a remote under the old key is replaced.
     if (appStore.syncReplaceRemote.value) {
       final action = decideReplaceRemote(
@@ -190,25 +215,31 @@ class SyncEngine {
     }
 
     // 2. Decrypt remote vault entries (using sync encryption key)
-    List<VaultEntry> remoteEntries;
+    String remoteEntriesJson;
     try {
-      final remoteEntriesJson = vault.dec3(remotePayload.encryptedVault, syncKeyMaterial);
-      remoteEntries = _parseEntries(remoteEntriesJson);
+      remoteEntriesJson = vault.dec3(remotePayload.encryptedVault, syncKeyMaterial);
     } catch (e) {
-      zprint('=== SyncEngine: decrypt/parse remote vault failed: type=${e.runtimeType}');
+      zprint('=== SyncEngine: decrypt remote vault failed: type=${e.runtimeType}');
       throw const SyncException(
         "Remote data can't be decrypted: the sync password differs from the one used to write it. "
         'Use the same sync password on every device.',
       );
     }
 
-    // 3. Parse remote templates
-    List<FormTemplate> remoteTemplates;
+    // 3. Decode remote entries and templates together (format 1 is migrated in
+    // memory; a newer format throws SyncException before anything is changed).
+    final DecodedPayload remote;
     try {
-      remoteTemplates = _parseTemplates(remotePayload.templatesJson);
+      remote = decodeRemote(remoteEntriesJson, remotePayload.templatesJson);
+    } on SyncException {
+      rethrow;
     } catch (e) {
+      zprint('=== SyncEngine: parse remote vault/templates failed: type=${e.runtimeType}');
       return false;
     }
+    final remoteEntries = remote.entries;
+    final remoteTemplates = remote.templates;
+    if (remote.migrated) zprint('=== SyncEngine: remote data migrated to format $DATA_FORMAT');
 
     // 4. Parse remote tombstones
     List<Tombstone> remoteTombstones;
@@ -221,7 +252,11 @@ class SyncEngine {
     // 5. Merge entries
     final localEntries = List<VaultEntry>.from(vault.entries);
     final localTombstones = List<Tombstone>.from(vault.tombstones);
-    final mergedEntries = _mergeEntries(localEntries, remoteEntries, localTombstones, remoteTombstones);
+    final mergedEntries = mergeEntries(
+      localEntries,
+      remoteEntries,
+      _mergeTombstones(localTombstones, remoteTombstones),
+    );
 
     // 6. Merge templates
     final localTemplates = List<FormTemplate>.from(vault.templates);
@@ -372,24 +407,6 @@ class SyncEngine {
     return merged;
   }
 
-  /// Merges two lists of entries using entry-level timestamps and tombstones.
-  List<VaultEntry> _mergeEntries(
-    List<VaultEntry> local,
-    List<VaultEntry> remote,
-    List<Tombstone> localTombstones,
-    List<Tombstone> remoteTombstones,
-  ) {
-    return _mergeByTimestamp(
-      local: local,
-      remote: remote,
-      idOf: (e) => e.id,
-      timestampOf: (e) => e.lastModified,
-      tombstoneType: TOMBSTONE_TYPE_ENTRY,
-      localTombstones: localTombstones,
-      remoteTombstones: remoteTombstones,
-    );
-  }
-
   /// Merges two lists of templates using template-level timestamps and tombstones.
   List<FormTemplate> _mergeTemplates(
     List<FormTemplate> local,
@@ -466,20 +483,6 @@ class SyncEngine {
     return timestampOf(a) >= timestampOf(b) ? a : b;
   }
 
-  /// Parses vault entries from a JSON string.
-  List<VaultEntry> _parseEntries(String json) {
-    final map = jsonDecode(json) as Map<String, dynamic>;
-    final list = map['entries'] as List<dynamic>? ?? [];
-    return list.map((e) => VaultEntry.fromJson(e as Map<String, dynamic>)).toList();
-  }
-
-  /// Parses templates from a JSON string.
-  List<FormTemplate> _parseTemplates(String json) {
-    final map = jsonDecode(json) as Map<String, dynamic>;
-    final list = map['templates'] as List<dynamic>? ?? [];
-    return list.map((e) => FormTemplate.fromJson(e as Map<String, dynamic>)).toList();
-  }
-
   /// Parses tombstones from a JSON string.
   List<Tombstone> _parseTombstones(String json) {
     final map = jsonDecode(json) as Map<String, dynamic>;
@@ -525,7 +528,7 @@ class SyncEngine {
       encVault = vault.enc3(plainJson, syncKeyMaterial);
     }
 
-    final templatesJson = jsonEncode({'templates': vault.templateManager.toJson()});
+    final templatesJson = vault.templateManager.toPayloadJson();
     final tombstonesJson = vault.tombstonesToJson();
 
     // Encrypt OTP data if entries exist
@@ -541,6 +544,9 @@ class SyncEngine {
       final wsJson = appStore.workspaceVault.toJson();
       encWorkspaces = vault.enc3(wsJson, syncKeyMaterial);
     }
+
+    // Everything uploaded here is written in the current data format.
+    vault.syncManifest.format = DATA_FORMAT;
 
     final payload = SyncPayload(
       encryptedVault: encVault,

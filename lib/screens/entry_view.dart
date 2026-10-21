@@ -10,10 +10,10 @@ import 'package:paranoid_password_manager/components/gradient_background.dart';
 import 'package:paranoid_password_manager/config/app_colors.dart';
 import 'package:paranoid_password_manager/config/store.dart';
 import 'package:paranoid_password_manager/config/template_field_types.dart';
-import 'package:paranoid_password_manager/screens/template_edit.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../icons.dart';
 import '../utils/color_utils.dart';
-import '../models/field_description.dart';
+import '../models/entry_field.dart';
 import '../models/form_template.dart';
 import '../models/vault_entry.dart';
 import '../utils/clipboard_clear.dart';
@@ -48,6 +48,18 @@ Future<void> _copyField(
   );
 }
 
+/// Opens [url] in the external browser (adds `https://` when no scheme is given).
+Future<void> _openUrl(String url) async {
+  final uri = Uri.tryParse(url.contains('://') ? url : 'https://$url');
+  if (uri == null) return;
+  try {
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (e) {
+    showSafeSnackbar(title: 'Error', message: 'Cannot open $url', backgroundColor: Colors.red);
+  }
+}
+
+/// Read-only view of an entry: its own fields in order.
 class EntryViewScreen extends StatelessWidget {
   final VaultEntry vaultEntry;
 
@@ -72,9 +84,83 @@ class EntryViewScreen extends StatelessWidget {
     );
   }
 
+  /// Asks for a name and stores a new template with the fields of this entry.
+  Future<void> saveAsTemplate() async {
+    final nameCtrl = TextEditingController(text: vaultEntry.title);
+    String? error;
+
+    await Get.dialog(
+      StatefulBuilder(
+        builder: (context, setDialogState) {
+          void submit() {
+            final name = nameCtrl.text.trim();
+            if (name.isEmpty) {
+              setDialogState(() => error = 'Name is required');
+              return;
+            }
+            final vault = appStore.getVault();
+            vault.templateManager.addTemplate(FormTemplate.fromEntry(vaultEntry, name));
+            vault.requestSaveVault();
+            Get.back();
+            showSafeSnackbar(title: 'Template', message: 'Template "$name" created', backgroundColor: Colors.green);
+          }
+
+          return AlertDialog(
+            backgroundColor: AppColors.FIELD_ROW_BG,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: const Text('Save as template'),
+            content: TextField(
+              controller: nameCtrl,
+              autofocus: true,
+              decoration: InputDecoration(labelText: 'Template name', errorText: error),
+              onSubmitted: (_) => submit(),
+            ),
+            actions: [
+              TextButton(onPressed: Get.back, child: const Text('Cancel')),
+              TextButton(onPressed: submit, child: const Text('Save')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Fields shown by the view: non-empty fields, and a section only when a
+  /// shown field follows it before the next section.
+  List<MapEntry<String, EntryField>> _visibleFields() {
+    final result = <MapEntry<String, EntryField>>[];
+    MapEntry<String, EntryField>? pendingSection;
+    for (final kv in vaultEntry.fields.entries) {
+      if (kv.value.type == FIELD_TYPE_SECTION) {
+        pendingSection = kv;
+        continue;
+      }
+      if (kv.value.value.isEmpty) continue;
+      if (pendingSection != null) result.add(pendingSection);
+      pendingSection = null;
+      result.add(kv);
+    }
+    return result;
+  }
+
+  /// First non-sensitive text value, shown under the title.
+  String _subtitle() {
+    for (final f in vaultEntry.fields.values) {
+      if (f.sensitive || f.value.isEmpty) continue;
+      if (f.type == FIELD_TYPE_SECTION || f.type == FIELD_TYPE_FILE || f.type == FIELD_TYPE_PASSWORD) continue;
+      return f.value;
+    }
+    return '';
+  }
+
+  /// Formats a ms timestamp as local `yyyy-mm-dd hh:mm:ss`.
+  String _formatTime(int ms) {
+    if (ms <= 0) return '-';
+    return DateTime.fromMillisecondsSinceEpoch(ms).toString().split('.')[0];
+  }
+
   @override
   Widget build(BuildContext context) {
-    FormTemplate template = vaultEntry.form;
     final colorScheme = Theme.of(context).colorScheme;
 
     Widget _menu() {
@@ -82,8 +168,8 @@ class EntryViewScreen extends StatelessWidget {
         itemBuilder: (BuildContext context) => [
           PopupMenuItem(
             value: 1,
-            onTap: () => Get.to(() => TemplateEditScreen(template: template)),
-            child: const Text('Edit Template'),
+            onTap: saveAsTemplate,
+            child: const Text('Save as template'),
           ),
           PopupMenuItem(
             value: 2,
@@ -98,8 +184,32 @@ class EntryViewScreen extends StatelessWidget {
       );
     }
 
-    Widget _buildField(BuildContext context, FieldDescription field, String value) {
-      bool isSensitive = field.sensitive;
+    Widget _buildSection(BuildContext context, EntryField field) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+        decoration: BoxDecoration(
+          color: colorScheme.primary.withAlpha(15),
+          border: Border(
+            bottom: BorderSide(color: colorScheme.primary.withAlpha(25), width: 0.5),
+          ),
+        ),
+        child: Text(
+          field.label,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: colorScheme.primary.withAlpha(200),
+            letterSpacing: 1,
+          ),
+        ),
+      );
+    }
+
+    Widget _buildField(BuildContext context, EntryField field) {
+      final value = field.value;
+      final bool isSensitive = field.sensitive || field.type == FIELD_TYPE_PASSWORD;
+      final bool isUrl = field.type == FIELD_TYPE_URL;
       final RxBool showValue = isSensitive ? false.obs : true.obs;
 
       if (field.type == FIELD_TYPE_FILE) {
@@ -120,7 +230,7 @@ class EntryViewScreen extends StatelessWidget {
               Expanded(
                 flex: 3,
                 child: Text(
-                  field.name.toUpperCase(),
+                  field.label.toUpperCase(),
                   style: TextStyle(
                     color: colorScheme.primary,
                     fontSize: 12,
@@ -160,7 +270,7 @@ class EntryViewScreen extends StatelessWidget {
             Expanded(
               flex: 3,
               child: Text(
-                field.name.replaceAll('_', ' ').capitalize!,
+                field.label,
                 style: TextStyle(
                   color: colorScheme.primary,
                   fontSize: 13,
@@ -173,17 +283,15 @@ class EntryViewScreen extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Obx(() => field.url
+                    child: Obx(() => isUrl && showValue.value
                         ? GestureDetector(
-                            onTap: () {
-                              // You could open URL here
-                            },
+                            onTap: () => _openUrl(value),
                             child: Text(
-                              showValue.value ? value : '\u2022' * 8,
+                              value,
                               style: TextStyle(
-                                color: field.url ? Colors.blue[300] : Colors.white,
+                                color: Colors.blue[300],
                                 fontSize: 14,
-                                decoration: field.url ? TextDecoration.underline : null,
+                                decoration: TextDecoration.underline,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -222,7 +330,7 @@ class EntryViewScreen extends StatelessWidget {
                     constraints: const BoxConstraints(),
                     onPressed: () => _copyField(
                       context,
-                      field.name,
+                      field.label,
                       value,
                       sensitive: isSensitive,
                     ),
@@ -304,7 +412,8 @@ class EntryViewScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          template.name.value.capitalize ?? '',
+                          _subtitle(),
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: colorScheme.primary.withAlpha(180),
                             fontSize: 14,
@@ -328,29 +437,13 @@ class EntryViewScreen extends StatelessWidget {
               child: ListView(
                 padding: EdgeInsets.zero,
                 children: [
-                  // Template fields
-                  ...template.fields.map((field) {
-                    final value = vaultEntry.values[field.id] ?? '';
-                    if (value == '') {
-                      return const SizedBox.shrink();
-                    }
-                    return Builder(
-                      builder: (ctx) => _buildField(ctx, field, value),
-                    );
-                  }),
-
-                  // Custom fields section
-                  if (vaultEntry.customFields.isNotEmpty) ...[
-                    ...vaultEntry.customFields.map((field) {
-                      final value = vaultEntry.values[field.id] ?? '';
-                      if (value == '') {
-                        return const SizedBox.shrink();
-                      }
-                      return Builder(
-                        builder: (ctx) => _buildField(ctx, field, value),
-                      );
-                    }),
-                  ],
+                  // The entry's own fields, in order
+                  ..._visibleFields().map((kv) => Builder(
+                        key: ValueKey('view-${kv.key}'),
+                        builder: (ctx) => kv.value.type == FIELD_TYPE_SECTION
+                            ? _buildSection(ctx, kv.value)
+                            : _buildField(ctx, kv.value),
+                      )),
 
                   // Metadata section at bottom
                   Container(
@@ -366,7 +459,7 @@ class EntryViewScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Last Modified: ${DateTime.now().toString().split('.')[0]} CEST',
+                          'Last Modified: ${_formatTime(vaultEntry.updated)}',
                           style: TextStyle(
                             color: Colors.grey[600],
                             fontSize: 12,
@@ -374,7 +467,7 @@ class EntryViewScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Created: ${DateTime.now().toString().split('.')[0]} CEST',
+                          'Created: ${_formatTime(vaultEntry.created)}',
                           style: TextStyle(
                             color: Colors.grey[600],
                             fontSize: 12,

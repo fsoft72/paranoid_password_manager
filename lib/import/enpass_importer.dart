@@ -155,6 +155,8 @@ class EnpassImporter {
     switch (enpassType) {
       case 'section':
         return FIELD_TYPE_SECTION;
+      case 'password':
+        return FIELD_TYPE_PASSWORD;
       case 'url':
         return FIELD_TYPE_URL;
       case 'numeric':

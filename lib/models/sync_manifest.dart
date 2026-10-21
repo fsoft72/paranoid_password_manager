@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../config/store.dart';
+import 'data_migration.dart';
 
 /// Tracks the sync version state: an incrementing version counter, a last-modified
 /// UTC timestamp, and the device ID that last performed the save.
@@ -15,11 +16,15 @@ class SyncManifest {
   /// UUID of the device that last wrote this manifest.
   String deviceId;
 
+  /// Data format of the files this manifest describes (`1` when missing).
+  int format;
+
   /// Creates a new SyncManifest.
   SyncManifest({
     this.version = 0,
     this.lastModified = 0,
     this.deviceId = '',
+    this.format = 1,
   });
 
   /// Serializes the manifest to a JSON-compatible map.
@@ -28,6 +33,7 @@ class SyncManifest {
       'version': version,
       'lastModified': lastModified,
       'deviceId': deviceId,
+      'format': format,
     };
   }
 
@@ -37,6 +43,7 @@ class SyncManifest {
       version: json['version'] as int? ?? 0,
       lastModified: json['lastModified'] as int? ?? 0,
       deviceId: json['deviceId'] as String? ?? '',
+      format: json['format'] as int? ?? 1,
     );
   }
 
@@ -48,9 +55,11 @@ class SyncManifest {
   /// Serializes to a JSON string.
   String toJsonString() => jsonEncode(toJson());
 
-  /// Increments the version and updates the lastModified timestamp + deviceId.
+  /// Increments the version and updates the lastModified timestamp + deviceId;
+  /// the data is always saved in [DATA_FORMAT].
   void bump() {
     version++;
+    format = DATA_FORMAT;
     lastModified = DateTime.now().millisecondsSinceEpoch;
     deviceId = appStore.deviceId.value;
   }
@@ -85,5 +94,9 @@ class SyncManifest {
   }
 
   @override
-  String toString() => 'SyncManifest(version: $version, lastModified: $lastModified, deviceId: $deviceId)';
+  String toString() =>
+      'SyncManifest(version: $version, lastModified: $lastModified, deviceId: $deviceId, format: $format)';
 }
+
+/// True when [manifest] describes data written in a format newer than [DATA_FORMAT].
+bool isFormatTooNew(SyncManifest manifest) => manifest.format > DATA_FORMAT;
