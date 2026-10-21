@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-10-21 - android: migrate to built-in Kotlin
+
+- Removed the `kotlin-android` plugin and `kotlinOptions` from `android/app/build.gradle`, and the `org.jetbrains.kotlin.android` plugin and `android.builtInKotlin=false` flag from the Gradle config. The JVM target is now set with a top-level `kotlin { compilerOptions }` block.
+- Pinned the Kotlin Gradle Plugin to 2.3.20 through a `buildscript` classpath in `android/settings.gradle`, because the KGP bundled with AGP 9.0.1 (2.2.10) is below Flutter's minimum (2.2.20).
+- Remaining KGP warning comes from third-party plugins (no_screenshot, package_info_plus, share_plus, shared_preferences_android).
+
 ## 2026-10-21 - desktop-rs: workspaces as tags
 
 - Entry and token editors show only the assigned workspaces as tags, each with a small "x" to remove it, plus an input that suggests the other workspaces by name (click a suggestion or press Enter to add the first one). Replaces the checkbox list of every workspace. New widget `workspace_tags` / `tag_suggestions` in `ui/widgets.rs`.
