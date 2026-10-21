@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-21 - Version 2.1.0
+
+- desktop-rs workspace version bumped from 2.0.1 to 2.1.0, aligned with the Flutter app (already 2.1.0).
+
 ## 2026-10-21 - Self-describing vault entries, data format 2 (Rust + Flutter)
 
 Entries no longer link to a template. Each entry stores its own fields: `__id`, `__title`, `__icon`, `__iconColor`, `__workspaceIds`, `__created` / `__updated` (ms UTC, `__updated` replaces `lastModified`), the ordered key list `__fields`, then one object per field (`label`, `type`, `value`, `sensitive`, `required`). Field types: `text`, `password` (new, eye toggle, always sensitive), `url`, `date`, `number`, `section`, `file`; the `url` checkbox is gone. Templates only suggest the fields of a new entry: editing or deleting a template never touches existing entries. `idTemplate`, `values` and `customFields` are gone.
