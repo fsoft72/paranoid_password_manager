@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
 import '../models/vault_entry.dart';
@@ -9,8 +11,23 @@ class EntryEditController extends GetxController {
   /// Working copy edited by the form.
   final VaultEntry vaultEntry;
 
+  /// JSON of the working copy as last marked clean, to detect unsaved changes.
+  late String _clean;
+
   /// Creates the controller for [vaultEntry] (already a working copy).
-  EntryEditController({required this.vaultEntry});
+  EntryEditController({required this.vaultEntry}) {
+    markClean();
+  }
+
+  String _snapshot() => jsonEncode(vaultEntry.toJson());
+
+  /// True when the working copy differs from the state last marked clean.
+  bool get isDirty => _snapshot() != _clean;
+
+  /// Takes the current working copy as the unchanged state.
+  void markClean() {
+    _clean = _snapshot();
+  }
 
   /// Icons offered by the icon dialog.
   Map<String, IconInfo> get iconMap => AppIcons.iconMap;

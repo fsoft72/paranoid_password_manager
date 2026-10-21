@@ -45,6 +45,40 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
     if (wsId.isNotEmpty && entry.title.isEmpty && entry.workspaceIds.isEmpty) {
       entry.workspaceIds.add(wsId);
     }
+    // The preselected workspace is not a user change.
+    controller.markClean();
+  }
+
+  /// Leaves the editor, after a "Discard changes?" confirmation when the
+  /// working copy has unsaved changes.
+  Future<void> _onPop(bool didPop, Object? result) async {
+    if (didPop) return;
+    if (controller.isDirty && !await _confirmDiscard()) return;
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  /// Asks whether to drop the unsaved changes; true means discard.
+  Future<bool> _confirmDiscard() async {
+    final colorScheme = Theme.of(context).colorScheme;
+    final discard = await Get.dialog<bool>(
+      AlertDialog(
+        backgroundColor: AppColors.FIELD_ROW_BG,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Discard changes?'),
+        content: const Text('This entry has unsaved changes.'),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: Text('Keep editing', style: TextStyle(color: colorScheme.primary)),
+          ),
+          TextButton(
+            onPressed: () => Get.back(result: true),
+            child: const Text('Discard', style: TextStyle(color: AppColors.ERROR)),
+          ),
+        ],
+      ),
+    );
+    return discard == true;
   }
 
   /// Stores the working copy in the vault, unless a required field is empty.
@@ -70,59 +104,63 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
     return GetBuilder<EntryEditController>(
       init: controller,
       global: false,
-      builder: (controller) => Scaffold(
-        backgroundColor: AppColors.DEEP_DARK,
-        appBar: AppBar(
-          backgroundColor: AppColors.NAVY_DARK,
-          elevation: 0,
-          surfaceTintColor: Colors.transparent,
-          leading: IconButton(
-            icon: AppIcons.getColoredIcon(entry.icon, entry.iconColor, 24),
-            onPressed: () => showIconDialog(
-              context: context,
-              currentIcon: entry.icon,
-              currentColor: controller.currentIconColor,
-              onIconSelected: controller.setIcon,
+      builder: (controller) => PopScope<Object?>(
+        canPop: false,
+        onPopInvokedWithResult: _onPop,
+        child: Scaffold(
+          backgroundColor: AppColors.DEEP_DARK,
+          appBar: AppBar(
+            backgroundColor: AppColors.NAVY_DARK,
+            elevation: 0,
+            surfaceTintColor: Colors.transparent,
+            leading: IconButton(
+              icon: AppIcons.getColoredIcon(entry.icon, entry.iconColor, 24),
+              onPressed: () => showIconDialog(
+                context: context,
+                currentIcon: entry.icon,
+                currentColor: controller.currentIconColor,
+                onIconSelected: controller.setIcon,
+              ),
+              tooltip: 'Change icon',
             ),
-            tooltip: 'Change icon',
-          ),
-          title: TextEdit(
-            value: entry.title,
-            onChanged: (newTitle) => entry.title = newTitle,
-          ),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.check_rounded),
-              tooltip: 'Save',
-              onPressed: _save,
+            title: TextEdit(
+              value: entry.title,
+              onChanged: (newTitle) => entry.title = newTitle,
             ),
-          ],
-        ),
-        body: GradientBackground(
-          child: Column(
-            children: [
-              Expanded(child: _fieldsList(context)),
-              TagInput(),
-            ],
-          ),
-        ),
-        floatingActionButton: Container(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: colorScheme.primary.withAlpha(80),
-                blurRadius: 16,
-                spreadRadius: 2,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.check_rounded),
+                tooltip: 'Save',
+                onPressed: _save,
               ),
             ],
           ),
-          child: FloatingActionButton(
-            backgroundColor: colorScheme.primary,
-            elevation: 6,
-            tooltip: 'Add field',
-            onPressed: () => _showAddFieldDialog(context),
-            child: const Icon(Icons.add, size: 28, color: Colors.white),
+          body: GradientBackground(
+            child: Column(
+              children: [
+                Expanded(child: _fieldsList(context)),
+                TagInput(),
+              ],
+            ),
+          ),
+          floatingActionButton: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: colorScheme.primary.withAlpha(80),
+                  blurRadius: 16,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
+            child: FloatingActionButton(
+              backgroundColor: colorScheme.primary,
+              elevation: 6,
+              tooltip: 'Add field',
+              onPressed: () => _showAddFieldDialog(context),
+              child: const Icon(Icons.add, size: 28, color: Colors.white),
+            ),
           ),
         ),
       ),
@@ -426,7 +464,8 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
   Widget _buildWorkspaceSection(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Obx(() => WorkspaceCheckboxList(
-          workspaces: appStore.workspaceVault.workspaces,
+          // toList() reads the RxList inside the builder, so Obx tracks it.
+          workspaces: appStore.workspaceVault.workspaces.toList(),
           isChecked: (id) => entry.workspaceIds.contains(id),
           onChanged: (id, checked) {
             if (checked) {
