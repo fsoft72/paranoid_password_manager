@@ -51,6 +51,14 @@ struct MainState {
     search: String,
     view: View,
     confirm: Option<Confirm>,
+    /// Navigation held back until the user discards the unsaved entry edits.
+    leave: Option<PendingLeave>,
+}
+
+/// Where the user asked to go while the entry form had unsaved changes.
+struct PendingLeave {
+    tab: Tab,
+    nav: Nav,
 }
 
 pub struct ParanoidApp {
@@ -106,6 +114,7 @@ impl ParanoidApp {
                 search: String::new(),
                 view: View::Welcome,
                 confirm: None,
+                leave: None,
             },
             workspace: String::new(),
             started: Instant::now(),
@@ -156,6 +165,7 @@ impl ParanoidApp {
             search: String::new(),
             view: View::Welcome,
             confirm: None,
+            leave: None,
         };
         self.screen = Screen::Main;
         self.last_activity = Instant::now();
@@ -324,32 +334,36 @@ impl ParanoidApp {
                         }
                         ui.menu_button("☰", |ui| {
                             if ui.button("Templates").clicked() {
-                                main.view = View::Templates;
+                                nav = Some(Nav::To(View::Templates));
                                 ui.close_menu();
                             }
                             if ui.button("Workspaces").clicked() {
-                                main.view = View::Workspaces(Box::default());
+                                nav = Some(Nav::To(View::Workspaces(Box::default())));
                                 ui.close_menu();
                             }
                             if ui.button("2FA import / export").clicked() {
                                 main.tab = Tab::Otp;
-                                main.view = View::OtpTools(Box::<OtpToolsForm>::default());
+                                nav = Some(Nav::To(View::OtpTools(Box::<OtpToolsForm>::default())));
                                 ui.close_menu();
                             }
                             if ui.button("Backup").clicked() {
-                                main.view = View::Backup(Box::default());
+                                nav = Some(Nav::To(View::Backup(Box::default())));
                                 ui.close_menu();
                             }
                             if ui.button("Import from others...").clicked() {
-                                main.view = View::Import(Box::default());
+                                nav = Some(Nav::To(View::Import(Box::default())));
                                 ui.close_menu();
                             }
                             if ui.button("Change master password").clicked() {
-                                main.view = View::ChangePassword(Box::<PasswordForm>::default());
+                                nav = Some(Nav::To(View::ChangePassword(
+                                    Box::<PasswordForm>::default(),
+                                )));
                                 ui.close_menu();
                             }
                             if ui.button("Settings").clicked() {
-                                main.view = View::Settings(Box::new(SettingsForm::load(&env)));
+                                nav = Some(Nav::To(View::Settings(Box::new(SettingsForm::load(
+                                    &env,
+                                )))));
                                 ui.close_menu();
                             }
                             if env.session.sync_active() && ui.button("Sync now").clicked() {
@@ -358,7 +372,7 @@ impl ParanoidApp {
                             }
                             ui.separator();
                             if ui.button("About").clicked() {
-                                main.view = View::About;
+                                nav = Some(Nav::To(View::About));
                                 ui.close_menu();
                             }
                             if ui.button("Quit").clicked() {
@@ -378,7 +392,7 @@ impl ParanoidApp {
                             if r.clicked() {
                                 let mut f = SettingsForm::load(&env);
                                 f.tab = crate::ui::settings::Tab::Sync;
-                                main.view = View::Settings(Box::new(f));
+                                nav = Some(Nav::To(View::Settings(Box::new(f))));
                             }
                         }
                     });
@@ -494,12 +508,50 @@ impl ParanoidApp {
         }
 
         self.main.confirm = confirm;
+        self.guard_unsaved_entry(ctx, &mut nav);
         match nav {
             Some(Nav::To(v)) => self.main.view = v,
             Some(Nav::Lock) => self.lock(),
             Some(Nav::Quit) => self.quit(ctx),
             None => {}
         }
+    }
+}
+
+impl ParanoidApp {
+    /// Holds back `nav` (or a tab switch) that would drop unsaved entry edits
+    /// and asks "Discard changes?"; a confirmed discard releases it.
+    fn guard_unsaved_entry(&mut self, ctx: &egui::Context, nav: &mut Option<Nav>) {
+        let main = &mut self.main;
+        if main.leave.is_some() {
+            let (mut discard, mut keep) = (false, false);
+            modal(ctx, "Discard changes?", |ui| {
+                ui.label("This entry has unsaved changes.");
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    discard = danger_button(ui, "Discard").clicked();
+                    keep = ui.button("Keep editing").clicked();
+                });
+            });
+            if discard {
+                let p = main.leave.take().unwrap();
+                main.tab = p.tab;
+                *nav = Some(p.nav);
+                return;
+            }
+            if keep {
+                main.leave = None;
+            }
+        }
+        let tab_changed = main.tab != main.prev_tab;
+        if !crate::view::leaves_unsaved_entry(&main.view, tab_changed, nav.as_ref()) {
+            return;
+        }
+        main.leave = Some(PendingLeave {
+            tab: main.tab,
+            nav: nav.take().unwrap_or(Nav::To(View::Welcome)),
+        });
+        main.tab = main.prev_tab;
     }
 }
 

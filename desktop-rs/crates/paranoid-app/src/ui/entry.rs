@@ -296,6 +296,8 @@ pub struct GeneratorState {
 
 pub struct EntryForm {
     pub entry: VaultEntry,
+    /// The entry as last loaded or saved, to detect unsaved changes.
+    original: VaultEntry,
     pub is_new: bool,
     /// Template the new entry was created from (template chooser, new entries only).
     pub template_id: Option<String>,
@@ -332,6 +334,7 @@ impl EntryForm {
 
     fn wrap(entry: VaultEntry, is_new: bool) -> Self {
         Self {
+            original: entry.clone(),
             entry,
             is_new,
             template_id: None,
@@ -355,6 +358,25 @@ impl EntryForm {
         self.entry = e;
         self.template_id = Some(t.id.clone());
         self.show.clear();
+        // Picking a template is not an edit: only what the user typed counts.
+        let mut o = VaultEntry::from_template(t, &self.original.title);
+        o.id = self.original.id.clone();
+        o.workspace_ids = self.original.workspace_ids.clone();
+        self.original = o;
+    }
+
+    /// True when the entry differs from the one last loaded or saved
+    /// (timestamps are ignored).
+    pub fn is_dirty(&self) -> bool {
+        let mut e = self.entry.clone();
+        e.created = self.original.created;
+        e.updated = self.original.updated;
+        e != self.original
+    }
+
+    /// Marks the current entry as saved: [`EntryForm::is_dirty`] is false again.
+    pub fn mark_saved(&mut self) {
+        self.original = self.entry.clone();
     }
 }
 
@@ -723,6 +745,7 @@ fn save_entry(env: &mut Env, form: &mut EntryForm) -> Option<Nav> {
     }
     form.entry.touch();
     let id = env.session.vault().add_entry(form.entry.clone());
+    form.mark_saved();
     env.session.mark_dirty();
     env.toasts.ok("Entry saved");
     Some(Nav::To(View::Entry(EntryViewState::new(&id))))
@@ -843,6 +866,29 @@ mod tests {
         assert_eq!(form.entry.workspace_ids, ["ws1"]);
         assert_eq!(form.template_id.as_deref(), Some("email"));
         assert!(form.entry.fields.contains_key("imap_port"));
+    }
+
+    #[test]
+    fn edit_form_is_dirty_only_after_a_change() {
+        let mut e = VaultEntry::new("bank");
+        let pw = e.add_field("Password", FieldType::PASSWORD).unwrap();
+        let mut form = EntryForm::edit(e);
+        assert!(!form.is_dirty());
+        form.entry.fields[&pw].value = "new-secret".into();
+        assert!(form.is_dirty());
+        form.mark_saved();
+        assert!(!form.is_dirty());
+    }
+
+    #[test]
+    fn new_entry_form_is_dirty_after_typing_but_not_after_a_template_switch() {
+        let defaults = FormTemplate::defaults();
+        let mut form = EntryForm::new_entry(Some(&defaults[0]), "");
+        assert!(!form.is_dirty());
+        form.apply_template(&defaults[1]);
+        assert!(!form.is_dirty());
+        form.entry.title = "Mail".into();
+        assert!(form.is_dirty());
     }
 
     #[test]
