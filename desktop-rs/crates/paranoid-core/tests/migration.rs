@@ -89,6 +89,23 @@ fn decode_payload_v2_not_migrated() {
     assert!(d.entries.is_empty() && !d.migrated);
 }
 
+/// A v2 vault next to v1 templates (the only intermediate state an
+/// interrupted write or upload can leave): the entries are kept as they are
+/// and the templates are migrated on their own.
+#[test]
+fn decode_payload_v2_vault_with_v1_templates() {
+    let d = decode_payload(&raw("v2_vault.json"), &raw("v1_templates.json")).unwrap();
+    assert!(d.migrated);
+    assert_eq!(
+        serde_json::to_value(&d.entries).unwrap(),
+        json_of("v2_vault.json")["entries"]
+    );
+    assert_eq!(
+        serde_json::to_value(&d.templates).unwrap(),
+        json_of("v2_templates.json")["templates"]
+    );
+}
+
 #[test]
 fn decode_payload_refuses_format_3() {
     let v3 = json!({"format": 3, "entries": []}).to_string();

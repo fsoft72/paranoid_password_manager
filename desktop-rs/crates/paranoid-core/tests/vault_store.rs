@@ -398,13 +398,25 @@ fn vault_refuses_local_format_3() {
     let v3 = serde_json::json!({"format": 3, "entries": [{"__id": "x", "__title": "future"}]});
     std::fs::write(tmp.path().join("vault.enc"), enc3(&v3.to_string(), v.key())).unwrap();
     drop(v);
+    let snapshot = || {
+        ["vault.enc", "sync_manifest.json", "vault.meta"]
+            .map(|f| std::fs::read(tmp.path().join(f)).unwrap())
+    };
+    let before = snapshot();
     let err = Vault::unlock(tmp.path(), "pw", "d").unwrap_err();
     assert!(matches!(err, Error::FormatTooNew), "{err:?}");
     assert_eq!(err.to_string(), FORMAT_TOO_NEW_MESSAGE);
-    // nothing was rewritten
-    let still = std::fs::read_to_string(tmp.path().join("vault.enc")).unwrap();
-    let key_check = Vault::read_meta(tmp.path()).unwrap();
-    assert!(!still.is_empty() && !key_check.enc.is_empty());
+    // nothing was rewritten: same bytes before and after the refused unlock
+    assert_eq!(snapshot(), before);
+}
+
+#[test]
+fn vault_is_written_before_templates() {
+    let tmp = tempfile::tempdir().unwrap();
+    let v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
+    let names: Vec<&str> = v.plain_files().unwrap().iter().map(|(n, _)| *n).collect();
+    let pos = |n: &str| names.iter().position(|x| *x == n).unwrap();
+    assert!(pos("vault.enc") < pos("templates.enc"), "{names:?}");
 }
 
 #[test]

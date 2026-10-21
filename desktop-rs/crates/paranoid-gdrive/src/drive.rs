@@ -491,8 +491,12 @@ impl SyncBackend for GoogleDriveBackend {
     }
 
     fn upload_data(&mut self, p: &SyncPayload) -> Result<()> {
+        // The vault first, on its own: an interrupted upload can then only
+        // leave a new vault next to old templates, which decodes fine (each
+        // payload is migrated by its own format). Old vault + new templates
+        // would relabel every migrated field as `Field N`.
+        self.upload_files(&[(VAULT_FILE, p.encrypted_vault.as_str())])?;
         let mut files = vec![
-            (VAULT_FILE, p.encrypted_vault.as_str()),
             (TEMPLATES_FILE, p.templates_json.as_str()),
             (TOMBSTONES_FILE, p.tombstones_json.as_str()),
         ];

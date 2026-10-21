@@ -256,10 +256,15 @@ impl Vault {
     }
 
     /// Serialises the collections as `(file name, plaintext JSON)`.
+    ///
+    /// `vault.enc` comes before `templates.enc` (and is renamed first): an
+    /// interrupted write can then only leave a new vault next to old
+    /// templates, which decodes fine since each payload is migrated by its
+    /// own format.
     pub fn plain_files(&self) -> Result<Vec<(&'static str, String)>> {
         Ok(vec![
-            ("templates.enc", self.templates_json()?),
             ("vault.enc", self.entries_json()?),
+            ("templates.enc", self.templates_json()?),
             (
                 "tombstones.enc",
                 serde_json::to_string(&serde_json::json!({"tombstones": self.tombstones}))?,

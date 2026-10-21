@@ -21,6 +21,8 @@ struct State {
     verifier_ok: bool,
     queries: Vec<String>,
     downloads: u32,
+    /// File names of the uploads, in the order the server handled them.
+    uploads: Vec<String>,
 }
 
 fn unquote(q: &str) -> Vec<String> {
@@ -76,6 +78,12 @@ fn start(state: Arc<Mutex<State>>) -> String {
                     .find(|h| h.field.equiv("Content-Type"))
                     .map(|h| h.value.to_string())
                     .unwrap_or_default();
+                // The vault upload is slow on purpose: if it were sent in
+                // parallel with the templates, the templates would land first.
+                if req.url().starts_with("/upload/files") && body.contains(r#""name":"vault.enc""#)
+                {
+                    std::thread::sleep(Duration::from_millis(150));
+                }
                 let mut st = state.lock().unwrap();
                 let path = url.path().to_string();
                 let method = req.method().as_str().to_string();
@@ -168,6 +176,8 @@ fn start(state: Arc<Mutex<State>>) -> String {
                         .strip_suffix("\r\n")
                         .unwrap()
                         .to_string();
+                    st.uploads
+                        .push(meta["name"].as_str().unwrap_or_default().into());
                     if method == "PATCH" {
                         let id = path.trim_start_matches("/upload/files/");
                         match st.files.iter_mut().find(|f| f.0 == id) {
@@ -387,6 +397,29 @@ fn checks_reuse_cached_ids_and_recover_from_stale_ones() {
         .iter()
         .filter(|f| !f.4)
         .all(|f| f.0.starts_with("new-")));
+}
+
+/// The vault is uploaded (and acknowledged) before the templates, so a
+/// partial upload can only leave a new vault next to old templates, which
+/// decodes fine (each payload is migrated by its own `format`).
+#[test]
+fn vault_is_uploaded_before_templates_and_manifest_last() {
+    let state = Arc::new(Mutex::new(State::default()));
+    let base = start(state.clone());
+    let mut b = signed_in(&base, &state);
+    let tmp = tempfile::tempdir().unwrap();
+    let mut v = Vault::create_with_iterations(tmp.path(), "pw", "dev", 1000).unwrap();
+    v.add_entry(VaultEntry::new("x"));
+    let k = derive_sync_key(&hash_sync_password("sync")).unwrap();
+    for _ in 0..2 {
+        // first round creates the files, second round updates them in place
+        state.lock().unwrap().uploads.clear();
+        b.upload_data(&build_payload(&v, &k).unwrap()).unwrap();
+        let ups = state.lock().unwrap().uploads.clone();
+        let pos = |n: &str| ups.iter().position(|u| u == n).unwrap();
+        assert!(pos("vault.enc") < pos("templates.json"), "{ups:?}");
+        assert_eq!(ups.last().unwrap(), "sync_manifest.json", "{ups:?}");
+    }
 }
 
 #[test]
