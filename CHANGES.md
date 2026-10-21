@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-10-21 - android: upgrade plugins that applied KGP
+
+- Upgraded `no_screenshot` to ^2.0.1 and `shared_preferences_android` to 2.5.1 (via `pubspec.lock`), which no longer apply the Kotlin Gradle Plugin.
+- `share_plus` and `package_info_plus` still apply KGP. Fixing them needs `share_plus` 13.x, which requires upgrading `flutter_secure_storage` to 11.x (win32 conflict), so it was left out.
+
 ## 2026-10-21 - android: migrate to built-in Kotlin
 
 - Removed the `kotlin-android` plugin and `kotlinOptions` from `android/app/build.gradle`, and the `org.jetbrains.kotlin.android` plugin and `android.builtInKotlin=false` flag from the Gradle config. The JVM target is now set with a top-level `kotlin { compilerOptions }` block.
