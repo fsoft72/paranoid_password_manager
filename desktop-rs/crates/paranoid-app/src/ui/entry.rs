@@ -310,6 +310,8 @@ pub struct EntryForm {
     pub gen: Option<GeneratorState>,
     pub attach_slot: PathSlot,
     pub attach_field: Option<String>,
+    /// Text typed in the workspace tag input.
+    pub ws_query: String,
     pub error: Option<String>,
 }
 
@@ -345,6 +347,7 @@ impl EntryForm {
             gen: None,
             attach_slot: PathSlot::default(),
             attach_field: None,
+            ws_query: String::new(),
             error: None,
         }
     }
@@ -483,16 +486,12 @@ pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Na
             if !workspaces.is_empty() {
                 ui.add_space(8.0);
                 field_label(ui, "Workspaces");
-                for (id, name) in &workspaces {
-                    let mut on = form.entry.workspace_ids.contains(id);
-                    if ui.checkbox(&mut on, name).changed() {
-                        if on {
-                            form.entry.workspace_ids.push(id.clone());
-                        } else {
-                            form.entry.workspace_ids.retain(|x| x != id);
-                        }
-                    }
-                }
+                workspace_tags(
+                    ui,
+                    &mut form.entry.workspace_ids,
+                    &workspaces,
+                    &mut form.ws_query,
+                );
             }
         });
 

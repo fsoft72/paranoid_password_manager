@@ -106,6 +106,8 @@ pub struct OtpForm {
     pub show_secret: bool,
     pub uri: String,
     pub icon_picker: bool,
+    /// Text typed in the workspace tag input.
+    pub ws_query: String,
     pub error: Option<String>,
 }
 
@@ -121,6 +123,7 @@ impl OtpForm {
             show_secret: false,
             uri: String::new(),
             icon_picker: false,
+            ws_query: String::new(),
             error: None,
         }
     }
@@ -131,6 +134,7 @@ impl OtpForm {
             show_secret: false,
             uri: String::new(),
             icon_picker: false,
+            ws_query: String::new(),
             error: None,
         }
     }
@@ -265,16 +269,12 @@ pub fn edit_otp(ui: &mut Ui, env: &mut Env, form: &mut OtpForm) -> Option<Nav> {
             if !workspaces.is_empty() {
                 ui.add_space(8.0);
                 field_label(ui, "Workspaces");
-                for (id, name) in &workspaces {
-                    let mut on = form.entry.workspace_ids.contains(id);
-                    if ui.checkbox(&mut on, name).changed() {
-                        if on {
-                            form.entry.workspace_ids.push(id.clone());
-                        } else {
-                            form.entry.workspace_ids.retain(|x| x != id);
-                        }
-                    }
-                }
+                workspace_tags(
+                    ui,
+                    &mut form.entry.workspace_ids,
+                    &workspaces,
+                    &mut form.ws_query,
+                );
             }
         });
     icon_picker_window(

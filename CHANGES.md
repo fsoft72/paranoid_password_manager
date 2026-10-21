@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-21 - desktop-rs: workspaces as tags
+
+- Entry and token editors show only the assigned workspaces as tags, each with a small "x" to remove it, plus an input that suggests the other workspaces by name (click a suggestion or press Enter to add the first one). Replaces the checkbox list of every workspace. New widget `workspace_tags` / `tag_suggestions` in `ui/widgets.rs`.
+
 ## 2026-10-21 - Version 2.1.0
 
 - desktop-rs workspace version bumped from 2.0.1 to 2.1.0, aligned with the Flutter app (already 2.1.0).

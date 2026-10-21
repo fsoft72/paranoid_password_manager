@@ -4,6 +4,8 @@ use eframe::egui::{self, Align2, Color32, FontId, Response, RichText, Sense, Ui}
 
 /// Vertical inner margin of every text input.
 const INPUT_V_MARGIN: f32 = 9.0;
+/// Maximum number of suggestions shown under the workspace tag input.
+const MAX_TAG_SUGGESTIONS: usize = 8;
 
 /// Round badge with the entry icon (glyph or monogram) in the chosen colour.
 pub fn icon_badge(ui: &mut Ui, icon: Option<&str>, color: Option<&str>, size: f32) {
@@ -116,6 +118,84 @@ pub fn text_input(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
     ui.add(input(text).hint_text(hint).desired_width(f32::INFINITY))
 }
 
+/// Workspaces not yet in `selected` whose name contains `query`
+/// (case-insensitive), as `(id, name)`. An empty query suggests nothing.
+pub fn tag_suggestions<'a>(
+    all: &'a [(String, String)],
+    selected: &[String],
+    query: &str,
+) -> Vec<&'a (String, String)> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return vec![];
+    }
+    all.iter()
+        .filter(|(id, name)| !selected.contains(id) && name.to_lowercase().contains(&q))
+        .take(MAX_TAG_SUGGESTIONS)
+        .collect()
+}
+
+/// Workspaces of an item as tags: the selected ones (each with a small "x" to
+/// remove it) and an input that suggests the others by name. `all` holds
+/// `(id, name)` of every workspace, `selected` the item's workspace ids and
+/// `query` the text typed in the input. Enter adds the first suggestion.
+pub fn workspace_tags(
+    ui: &mut Ui,
+    selected: &mut Vec<String>,
+    all: &[(String, String)],
+    query: &mut String,
+) {
+    let mut remove = None;
+    ui.horizontal_wrapped(|ui| {
+        for id in selected.iter() {
+            let Some((_, name)) = all.iter().find(|(i, _)| i == id) else {
+                continue;
+            };
+            egui::Frame::new()
+                .fill(theme::INPUT_FILL_BLUE)
+                .corner_radius(egui::CornerRadius::same(10))
+                .inner_margin(egui::Margin::symmetric(8, 2))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(name).color(theme::SECONDARY).size(12.0));
+                        let x = egui::Button::new(RichText::new("\u{d7}").size(12.0)).frame(false);
+                        if ui.add(x).on_hover_text("Remove").clicked() {
+                            remove = Some(id.clone());
+                        }
+                    });
+                });
+        }
+    });
+    if let Some(id) = remove {
+        selected.retain(|x| x != &id);
+    }
+
+    let resp = text_input(ui, query, "Add workspace...");
+    if query.trim().is_empty() {
+        return;
+    }
+    let matches = tag_suggestions(all, selected, query);
+    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    let mut pick = enter
+        .then(|| matches.first().map(|(id, _)| id.clone()))
+        .flatten();
+    if matches.is_empty() {
+        muted(ui, "No matching workspace");
+    }
+    ui.horizontal_wrapped(|ui| {
+        for (id, name) in &matches {
+            if ui.button(name.as_str()).clicked() {
+                pick = Some(id.clone());
+            }
+        }
+    });
+    if let Some(id) = pick {
+        selected.push(id);
+        query.clear();
+        resp.request_focus();
+    }
+}
+
 /// Copy button that copies via the clipboard manager and shows a toast.
 pub fn copy_button(ui: &mut Ui, env: &mut Env, value: &str, sensitive: bool, what: &str) {
     if icon_button(ui, "🗐", "Copy").clicked() {
@@ -175,4 +255,32 @@ pub fn draw_toasts(ctx: &egui::Context, toasts: &mut Toasts) {
 /// Parses a "path" typed by the user; strips surrounding quotes/whitespace.
 pub fn clean_path(s: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(s.trim().trim_matches('"').trim_matches('\''))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tag_suggestions;
+
+    fn all() -> Vec<(String, String)> {
+        ["Work", "Home", "Homelab", "Bank"]
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (format!("w{i}"), n.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn empty_query_suggests_nothing() {
+        assert!(tag_suggestions(&all(), &[], "  ").is_empty());
+    }
+
+    #[test]
+    fn suggestions_are_case_insensitive_and_skip_selected() {
+        let all = all();
+        let got: Vec<&str> = tag_suggestions(&all, &["w1".to_string()], "HOM")
+            .iter()
+            .map(|(_, n)| n.as_str())
+            .collect();
+        assert_eq!(got, ["Homelab"]);
+    }
 }
