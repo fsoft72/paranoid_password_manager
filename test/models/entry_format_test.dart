@@ -265,6 +265,12 @@ void main() {
     expect(e.match('abc123'), isFalse);
     expect(e.match('passw'), isTrue);
     expect(e.match('recovery'), isFalse);
+    // a password value never matches, even with sensitive unticked
+    final pin = e.addField('PIN', FIELD_TYPE_PASSWORD);
+    e.fields[pin]!.value = '9876';
+    e.fields[pin]!.sensitive = false;
+    expect(e.match('9876'), isFalse);
+    expect(e.match('pin'), isTrue);
   });
 
   test('touch updates timestamp', () {

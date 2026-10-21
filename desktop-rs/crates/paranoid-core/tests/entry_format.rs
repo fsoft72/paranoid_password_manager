@@ -272,6 +272,14 @@ fn matches_skips_sensitive_values_but_matches_labels() {
     assert!(!e.matches("abc123")); // sensitive value
     assert!(e.matches("passw")); // label of a filled sensitive field
     assert!(!e.matches("recovery")); // label of an empty field
+
+    // a password value never matches, even with sensitive unticked
+    let pin = e.add_field("PIN", FieldType::PASSWORD).unwrap();
+    let f = e.fields.get_mut(&pin).unwrap();
+    f.value = "9876".into();
+    f.sensitive = false;
+    assert!(!e.matches("9876")); // password value
+    assert!(e.matches("pin")); // its label still matches
 }
 
 #[test]

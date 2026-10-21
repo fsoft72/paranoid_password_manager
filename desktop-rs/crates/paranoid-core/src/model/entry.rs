@@ -233,7 +233,8 @@ impl VaultEntry {
 
     /// Case-insensitive match on title, non-sensitive field values and the
     /// labels of fields that hold a value (a label is never secret, so the
-    /// labels of sensitive fields match too).
+    /// labels of sensitive fields match too). A `password` field is never
+    /// matched by value, even with `sensitive` unticked.
     pub fn matches(&self, query: &str) -> bool {
         let q = query.trim().to_lowercase();
         if self.title.to_lowercase().contains(&q) {
@@ -244,7 +245,9 @@ impl VaultEntry {
             .filter(|f| !f.value.is_empty())
             .any(|f| {
                 f.label.to_lowercase().contains(&q)
-                    || (!f.sensitive && f.value.to_lowercase().contains(&q))
+                    || (!f.sensitive
+                        && f.field_type != FieldType::PASSWORD
+                        && f.value.to_lowercase().contains(&q))
             })
     }
 

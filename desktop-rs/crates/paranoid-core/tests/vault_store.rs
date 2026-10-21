@@ -276,6 +276,20 @@ fn search_matches_labels_of_filled_fields_only() {
 }
 
 #[test]
+fn search_never_matches_password_values_even_when_not_sensitive() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();
+    let mut e = VaultEntry::new("site");
+    let pw = e.add_field("Secret word", FieldType::PASSWORD).unwrap();
+    e.fields[&pw].value = "hunter2swordfish".into();
+    e.fields[&pw].sensitive = false;
+    v.add_entry(e);
+
+    assert_eq!(v.search_entries("swordfish", None).len(), 0); // password value hidden
+    assert_eq!(v.search_entries("secret", None).len(), 1); // label still matches
+}
+
+#[test]
 fn otp_import_dedupes() {
     let tmp = tempfile::tempdir().unwrap();
     let mut v = Vault::create_with_iterations(tmp.path(), "pw", "d", 1000).unwrap();

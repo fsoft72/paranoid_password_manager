@@ -218,14 +218,16 @@ class VaultEntry {
 
   /// Case-insensitive match on title, non-sensitive field values and the
   /// labels of fields that hold a value (a label is never secret, so the
-  /// labels of sensitive fields match too).
+  /// labels of sensitive fields match too). A `password` field is never
+  /// matched by value, even with `sensitive` unticked.
   bool match(String query) {
     final q = query.trim().toLowerCase();
     if (title.toLowerCase().contains(q)) return true;
     for (final f in fields.values) {
       if (f.value.isEmpty) continue;
       if (f.label.toLowerCase().contains(q)) return true;
-      if (!f.sensitive && f.value.toLowerCase().contains(q)) return true;
+      if (f.sensitive || f.type == FIELD_TYPE_PASSWORD) continue;
+      if (f.value.toLowerCase().contains(q)) return true;
     }
     return false;
   }
