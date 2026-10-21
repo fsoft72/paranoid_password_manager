@@ -4,7 +4,7 @@ use crate::migrate::{decode_payload, DATA_FORMAT};
 use crate::model::*;
 use crate::store::Vault;
 use crate::{Error, Result};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncCheckResult {
@@ -109,6 +109,16 @@ fn keys<T>(
         .iter()
         .map(|i| (id_of(i).to_string(), ts_of(i)))
         .collect()
+}
+
+/// True when every merged entry is exactly the remote copy with the same id.
+///
+/// Comparing only `(id, __updated)` is not enough: on equal timestamps the
+/// local copy can win the tie-break, and then it must be uploaded so the other
+/// devices converge.
+fn same_entries(merged: &[VaultEntry], remote: &[VaultEntry]) -> bool {
+    let by_id: HashMap<&str, &VaultEntry> = remote.iter().map(|r| (r.id.as_str(), r)).collect();
+    merged.iter().all(|m| by_id.get(m.id.as_str()) == Some(&m))
 }
 
 /// `(type, id, deletedAt)` of every tombstone.
@@ -256,6 +266,7 @@ pub fn merge_remote(
     let same_as_remote = !decoded.migrated
         && keys(&vault.entries, |e| &e.id, |e| e.updated)
             == keys(&remote_entries, |e| &e.id, |e| e.updated)
+        && same_entries(&vault.entries, &remote_entries)
         && keys(&vault.templates, |t| &t.id, |t| t.last_modified)
             == keys(&remote_templates, |t| &t.id, |t| t.last_modified)
         && tomb_keys(&vault.tombstones) == tomb_keys(&remote_tombs)

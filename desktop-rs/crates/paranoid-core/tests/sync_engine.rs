@@ -501,6 +501,35 @@ fn entries_tie_break_on_equal_updated() {
     assert_eq!(b.entry("t1").unwrap(), winner);
 }
 
+/// The loser pushes first, then the winner syncs (its local copy wins the
+/// tie, so it must upload), then the loser syncs again: both converge.
+#[test]
+fn entries_tie_break_converges_when_the_local_copy_wins() {
+    let k = key(&hash_sync_password("s"));
+    let remote = MemoryBackend::new();
+    let f = migration_json("tiebreak.json");
+    let ea: VaultEntry = serde_json::from_value(f["a"].clone()).unwrap();
+    let eb: VaultEntry = serde_json::from_value(f["b"].clone()).unwrap();
+    let (win, lose) = if f["winner"] == "a" {
+        (ea, eb)
+    } else {
+        (eb, ea)
+    };
+    let (_tw, mut winner) = vault("w", "W");
+    let (_tl, mut loser) = vault("l", "L");
+    winner.entries.push(win.clone());
+    loser.entries.push(lose.clone());
+    perform_sync(&mut remote.clone(), &mut loser, &k).unwrap();
+    perform_sync(&mut remote.clone(), &mut winner, &k).unwrap();
+    perform_sync(&mut remote.clone(), &mut loser, &k).unwrap();
+    assert_eq!(winner.entry("t1").unwrap(), &win);
+    assert_eq!(
+        loser.entry("t1").unwrap(),
+        &win,
+        "loser converges to winner"
+    );
+}
+
 #[test]
 fn manifest_format_defaults_to_one_and_is_written() {
     let old: SyncManifest = serde_json::from_str(r#"{"version":1}"#).unwrap();
