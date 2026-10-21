@@ -1,7 +1,7 @@
 # Self-describing vault entries - Design Spec
 
 **Date:** 2026-10-21
-**Status:** Draft (pending approval, builder check done)
+**Status:** Approved
 **Project:** Paranoid Password Manager (Flutter app in `lib/` and Rust desktop app in `desktop-rs/`)
 
 ## 1. Summary
@@ -179,8 +179,9 @@ the greater one), identical in Dart and Rust. No value is ever lost either way.
 - Fields: first the fields of the linked template in template order, then the old
   `customFields` in their order (builder's call on the order). Each one gets key, label,
   type, sensitive, required from its definition (with the type conversions above) and the
-  value from `values[fieldId]`, or `""` if missing. Template fields without a value are
-  still copied, so the form looks as before.
+  value from `values[fieldId]`. Template fields without a value (missing or empty
+  string) are **not** copied (decided by the user). `section` fields are copied only if
+  at least one non-empty field follows them before the next section.
 - Builder's call for orphans (template missing, or a value whose field id is unknown):
   every remaining value becomes a `text` field with `sensitive: true` and label
   `Field 1`, `Field 2`, ... so nothing is lost and nothing secret is shown by accident.
