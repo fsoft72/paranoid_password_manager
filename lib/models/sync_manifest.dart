@@ -86,6 +86,18 @@ class SyncManifest {
     return SyncManifest.fromJsonString(json);
   }
 
+  /// An independent copy: [bump] changes a manifest in place.
+  SyncManifest copy() =>
+      SyncManifest(version: version, lastModified: lastModified, deviceId: deviceId, format: format);
+
+  /// True when both manifests describe the same save (device id included: two
+  /// devices can save the same version in the same millisecond).
+  bool sameAs(SyncManifest other) =>
+      version == other.version &&
+      lastModified == other.lastModified &&
+      deviceId == other.deviceId &&
+      format == other.format;
+
   /// Returns true if the remote manifest has a newer version than this one.
   bool isOlderThan(SyncManifest remote) {
     if (remote.version > version) return true;

@@ -665,14 +665,18 @@ class Vault {
   ///
   /// Saves run one at a time; each one writes the in-memory state found when
   /// its turn comes, so the last save always persists the latest data.
-  Future<void> saveVault({bool force = false, bool notifySync = true}) {
+  ///
+  /// [adoptManifest] replaces the local manifest instead of bumping it: used
+  /// after a pull whose result equals the remote data, so that the local copy
+  /// is marked as identical to the remote.
+  Future<void> saveVault({bool force = false, bool notifySync = true, SyncManifest? adoptManifest}) {
     _saveDebounce?.cancel();
     _saveDebounce = null;
-    return _saves.run(() => _saveVaultNow(force: force, notifySync: notifySync));
+    return _saves.run(() => _saveVaultNow(force: force, notifySync: notifySync, adoptManifest: adoptManifest));
   }
 
   /// The body of [saveVault]; only the [_saves] queue calls it.
-  Future<void> _saveVaultNow({required bool force, required bool notifySync}) async {
+  Future<void> _saveVaultNow({required bool force, required bool notifySync, SyncManifest? adoptManifest}) async {
     // Must be awaited: the saves below write into Paranoid/, so on a fresh
     // install the directory has to exist before the first write.
     await createVaultDir();
@@ -690,8 +694,12 @@ class Vault {
     await appStore.workspaceVault.save(notifySync: false);
     await saveMeta();
 
-    // Bump the sync manifest version on every save
-    _syncManifest.bump();
+    // Every save bumps the sync manifest version, except a pure pull.
+    if (adoptManifest != null) {
+      _syncManifest = adoptManifest.copy();
+    } else {
+      _syncManifest.bump();
+    }
     await _syncManifest.save();
 
     appStore.vaultExists.value = true;

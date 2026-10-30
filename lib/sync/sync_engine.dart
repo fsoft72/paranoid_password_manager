@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:liwe3/utils/debug.dart';
@@ -60,6 +59,31 @@ ReplaceRemoteAction decideReplaceRemote({
   return ReplaceRemoteAction.push;
 }
 
+/// What a sync cycle has to do, decided from the manifests alone.
+enum SyncPlan {
+  /// Local and remote are the same version: nothing to transfer.
+  upToDate,
+
+  /// The remote is still the one this device last synced with (or there is no
+  /// remote yet): upload local data without downloading anything.
+  pushOnly,
+
+  /// The remote changed: download, merge and upload only if needed.
+  merge,
+}
+
+/// Picks the cheapest safe plan (same as desktop-rs `plan_sync`).
+///
+/// [base] is the remote manifest this device last synced with (in memory, so
+/// null after a restart): when the remote still equals it, nobody else wrote in
+/// the meantime and the local data can be pushed without a merge.
+SyncPlan planSync({required SyncManifest local, required SyncManifest? remote, required SyncManifest? base}) {
+  if (remote == null) return SyncPlan.pushOnly;
+  if (local.sameAs(remote)) return SyncPlan.upToDate;
+  if (base != null && base.sameAs(remote)) return SyncPlan.pushOnly;
+  return SyncPlan.merge;
+}
+
 /// Error with a user-facing message raised by [SyncEngine.performSync].
 ///
 /// [toString] returns only the message so the scheduler can show it as is.
@@ -93,11 +117,44 @@ DecodedPayload decodeRemote(String vaultJson, String templatesJson) {
 class SyncEngine {
   SyncBackend? _backend;
 
+  /// Key material of [_syncKeyHash], see [syncKey].
+  Uint8List? _syncKey;
+  String? _syncKeyHash;
+
+  /// Remote manifest this device last synced with, see [planSync].
+  SyncManifest? _base;
+
   SyncEngine();
 
   /// Sets the active sync backend.
   void setBackend(SyncBackend backend) {
     _backend = backend;
+    _base = null;
+  }
+
+  /// Key material of the remote copy for [syncPasswordHash].
+  ///
+  /// Deriving it takes seconds (PBKDF2), so it is kept in memory until
+  /// [clearSession] or a new sync password, like the vault key itself.
+  Future<Uint8List> syncKey(String syncPasswordHash) async {
+    final cached = _syncKey;
+    if (cached != null && _syncKeyHash == syncPasswordHash) return cached;
+
+    // Deterministic salt from the sync key so every device derives the same key material.
+    final syncSalt = Uint8List.fromList(utf8.encode(syncPasswordHash.substring(0, SALT_LENGTH)));
+    final derived = await deriveKeyMaterialAsync(syncPasswordHash, syncSalt);
+    clearSession();
+    _syncKey = derived;
+    _syncKeyHash = syncPasswordHash;
+    return derived;
+  }
+
+  /// Wipes the sync key and forgets the last remote seen. Called on lock.
+  void clearSession() {
+    _syncKey?.fillRange(0, _syncKey!.length, 0);
+    _syncKey = null;
+    _syncKeyHash = null;
+    _base = null;
   }
 
   /// Returns the currently active backend, if any.
@@ -128,6 +185,9 @@ class SyncEngine {
 
       final vault = appStore.getVault();
       final localManifest = vault.syncManifest;
+
+      // Same save on both sides: the next local change needs no merge.
+      if (localManifest.sameAs(remoteManifest)) _base = remoteManifest;
 
       if (localManifest.isOlderThan(remoteManifest)) {
         zprint('=== SyncEngine: Remote is newer (remote v${remoteManifest.version} > local v${localManifest.version})');
@@ -166,9 +226,33 @@ class SyncEngine {
     final syncPasswordHash = appStore.getSyncPasswordHash();
     if (syncPasswordHash.isEmpty) throw const SyncException(SYNC_PASSWORD_REQUIRED_MESSAGE);
 
-    // Deterministic salt from the sync key so every device derives the same key material.
-    final syncSalt = Uint8List.fromList(utf8.encode(syncPasswordHash.substring(0, SALT_LENGTH)));
-    final syncKeyMaterial = await deriveKeyMaterialAsync(syncPasswordHash, syncSalt);
+    final syncKeyMaterial = await syncKey(syncPasswordHash);
+
+    // Pick the cheapest plan from the manifests alone. A sync password change
+    // always looks at the remote data (see below).
+    if (!appStore.syncReplaceRemote.value) {
+      final SyncManifest? remoteManifest;
+      try {
+        remoteManifest = await _backend!.fetchRemoteManifest();
+      } on Exception catch (e) {
+        zprint('=== SyncEngine: fetchRemoteManifest failed: $e');
+        return false;
+      }
+      if (remoteManifest != null && isFormatTooNew(remoteManifest)) {
+        throw const SyncException(FORMAT_TOO_NEW_MESSAGE);
+      }
+
+      final plan = planSync(local: vault.syncManifest, remote: remoteManifest, base: _base);
+      zprint('=== SyncEngine: plan ${plan.name}');
+      if (plan == SyncPlan.upToDate) {
+        _base = remoteManifest;
+        return true;
+      }
+      if (plan == SyncPlan.pushOnly) {
+        await _pushLocalData(vault, syncKeyMaterial);
+        return true;
+      }
+    }
 
     // 1. Try to fetch remote data
     SyncPayload? remotePayload;
@@ -203,7 +287,7 @@ class SyncEngine {
       zprint('=== SyncEngine: sync password changed, replace remote: ${action.name}');
       if (action == ReplaceRemoteAction.refuse) throw const SyncException(EMPTY_VAULT_REPLACE_REFUSED_MESSAGE);
       if (action == ReplaceRemoteAction.push) {
-        await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
+        await _pushLocalData(vault, syncKeyMaterial);
         await appStore.markRemoteReplaced();
         return true;
       }
@@ -212,7 +296,7 @@ class SyncEngine {
 
     if (remotePayload == null) {
       // First sync: push local data
-      await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
+      await _pushLocalData(vault, syncKeyMaterial);
       return true;
     }
 
@@ -275,9 +359,10 @@ class SyncEngine {
 
     // 7b. Merge OTP entries (if remote has OTP data)
     List<OtpEntry>? mergedOtpEntries;
+    List<OtpEntry>? remoteOtpEntries;
     if (remoteOtpJson != null) {
       try {
-        final remoteOtpEntries = _parseOtpEntries(remoteOtpJson);
+        remoteOtpEntries = _parseOtpEntries(remoteOtpJson);
         final localOtpEntries = List<OtpEntry>.from(appStore.otpVault.entries);
         mergedOtpEntries = _mergeOtpEntries(localOtpEntries, remoteOtpEntries, localTombstones, remoteTombstones);
       } catch (e) {
@@ -287,9 +372,10 @@ class SyncEngine {
 
     // 7c. Merge workspaces (if remote has workspace data).
     List<Workspace>? mergedWorkspaces;
+    List<Workspace>? remoteWorkspaces;
     if (remoteWsJson != null) {
       try {
-        final remoteWorkspaces = _parseWorkspaces(remoteWsJson);
+        remoteWorkspaces = _parseWorkspaces(remoteWsJson);
         final localWorkspaces = List<Workspace>.from(appStore.workspaceVault.workspaces);
         mergedWorkspaces = _mergeByTimestamp<Workspace>(
           local: localWorkspaces,
@@ -322,29 +408,54 @@ class SyncEngine {
     // 8b. Tombstone replay for workspaces: strip orphaned IDs from entries.
     final workspaceTombstones =
         mergedTombstones.where((t) => t.type == TOMBSTONE_TYPE_WORKSPACE).map((t) => t.id).toSet();
-    if (workspaceTombstones.isNotEmpty) {
-      for (final id in workspaceTombstones) {
-        WorkspaceVault.stripWorkspaceFromEntries(
-          vault.entries.map((e) => e.workspaceIds),
-          id,
-        );
-        WorkspaceVault.stripWorkspaceFromEntries(
-          appStore.otpVault.entries.map((e) => e.workspaceIds),
-          id,
-        );
-      }
-      // Reset selection if the active workspace was deleted on another device.
-      if (workspaceTombstones.contains(appStore.currentWorkspaceId.value)) {
-        await appStore.setCurrentWorkspaceId('');
-      }
+    for (final id in workspaceTombstones) {
+      WorkspaceVault.stripWorkspaceFromEntries(
+        vault.entries.map((e) => e.workspaceIds),
+        id,
+      );
+      WorkspaceVault.stripWorkspaceFromEntries(
+        appStore.otpVault.entries.map((e) => e.workspaceIds),
+        id,
+      );
     }
 
-    // 9. Save locally (this bumps the manifest) — skip scheduler notification
-    // to avoid recursive sync triggers.
-    await vault.saveVault(force: true, notifySync: false);
+    // 8c. Pure pull: the remote already holds everything we have, so there is
+    // nothing to upload. Decided here, before anything awaits, on the same
+    // state that is about to be saved. A migrated remote is never "the same":
+    // it must be re-uploaded in the current format.
+    final sameAsRemote = !remote.migrated &&
+        _sameEntries(vault.entries, remoteEntries) &&
+        _sameKeys(vault.templates, remoteTemplates, (t) => '${t.id}:${t.lastModified}') &&
+        _sameKeys(vault.tombstones, remoteTombstones, (t) => '${t.type}:${t.id}:${t.deletedAt}') &&
+        _sameOptional(appStore.otpVault.entries, remotePayload.encryptedOtp, remoteOtpEntries,
+            (e) => '${e.id}:${e.lastModified}') &&
+        _sameOptional(appStore.workspaceVault.workspaces, remotePayload.encryptedWorkspaces, remoteWorkspaces,
+            (w) => '${w.id}:${w.lastModified}');
+
+    // Saved right away: the debounced save of a later change cannot be cancelled
+    // by this one, and it bumps the adopted manifest, so it is pushed as usual.
+    final saving = vault.saveVault(
+      force: true,
+      notifySync: false,
+      adoptManifest: sameAsRemote ? remotePayload.manifest : null,
+    );
+
+    // Reset selection if the active workspace was deleted on another device.
+    if (workspaceTombstones.contains(appStore.currentWorkspaceId.value)) {
+      await appStore.setCurrentWorkspaceId('');
+    }
+
+    // 9. Save locally — skip scheduler notification to avoid recursive sync triggers.
+    await saving;
+
+    if (sameAsRemote) {
+      zprint('=== SyncEngine: pure pull, nothing to upload');
+      _base = remotePayload.manifest.copy();
+      return true;
+    }
 
     // 10. Push merged data to remote
-    await _pushLocalData(vault, appStore.getDerivedKeyBytes(), syncKeyMaterial);
+    await _pushLocalData(vault, syncKeyMaterial);
 
     return true;
   }
@@ -357,6 +468,37 @@ class SyncEngine {
     } catch (_) {
       return false;
     }
+  }
+
+  /// True when every entry of [merged] is exactly the [remote] copy with the same
+  /// id. Comparing only timestamps is not enough: on equal timestamps the local
+  /// copy can win the tie-break, and then it must be uploaded so that the other
+  /// devices converge.
+  bool _sameEntries(List<VaultEntry> merged, List<VaultEntry> remote) {
+    if (merged.length != remote.length) return false;
+    final byId = {for (final r in remote) r.id: r};
+    for (final m in merged) {
+      final r = byId[m.id];
+      if (r == null) return false;
+      if (identical(m, r)) continue;
+      if (jsonEncode(m.toJson()) != jsonEncode(r.toJson())) return false;
+    }
+    return true;
+  }
+
+  /// True when [a] and [b] hold the same items, compared by [keyOf].
+  bool _sameKeys<T>(Iterable<T> a, Iterable<T> b, String Function(T) keyOf) {
+    final ka = a.map(keyOf).toSet();
+    final kb = b.map(keyOf).toSet();
+    return ka.length == kb.length && ka.containsAll(kb);
+  }
+
+  /// [_sameKeys] for an optional remote section: a missing one counts as empty,
+  /// one that could not be read ([parsed] null) never counts as the same.
+  bool _sameOptional<T>(Iterable<T> local, String? encrypted, List<T>? parsed, String Function(T) keyOf) {
+    if (encrypted == null || encrypted.isEmpty) return local.isEmpty;
+    if (parsed == null) return false;
+    return _sameKeys(local, parsed, keyOf);
   }
 
   /// Decrypts an optional remote section. Null when it is missing or cannot be
@@ -525,56 +667,40 @@ class SyncEngine {
     vault.tombstones.addAll(merged);
   }
 
-  /// Pushes local data to the remote backend.
+  /// Pushes the in-memory data to the remote backend, encrypted with [syncKeyMaterial].
   ///
-  /// The [masterKeyMaterial] is used to decrypt the local vault.enc file,
-  /// while [syncKeyMaterial] is used to re-encrypt for the remote backup.
-  Future<void> _pushLocalData(Vault vault, Uint8List masterKeyMaterial, Uint8List syncKeyMaterial) async {
-    final directory = appStore.appDirectory.value;
-
-    // Read and re-encrypt vault data with the sync key material
-    String encVault;
-    if (listEquals(masterKeyMaterial, syncKeyMaterial)) {
-      // Same key material — just read the local encrypted file directly
-      final encFile = File('${directory.path}/Paranoid/vault.enc');
-      encVault = await encFile.readAsString();
-    } else {
-      // Different key material — decrypt with master key, re-encrypt with sync key
-      final encFile = File('${directory.path}/Paranoid/vault.enc');
-      final localEncrypted = await encFile.readAsString();
-      final plainJson = await vault.dec3Async(localEncrypted, masterKeyMaterial);
-      encVault = await vault.enc3Async(plainJson, syncKeyMaterial);
-    }
-
-    final templatesJson = vault.templateManager.toPayloadJson();
-    final tombstonesJson = vault.tombstonesToJson();
-
-    // Encrypt OTP data if entries exist
-    String? encOtp;
-    if (appStore.otpVault.entries.isNotEmpty) {
-      final otpJson = appStore.otpVault.toJson();
-      encOtp = await vault.enc3Async(otpJson, syncKeyMaterial);
-    }
-
-    // Encrypt workspaces if any exist
-    String? encWorkspaces;
-    if (appStore.workspaceVault.workspaces.isNotEmpty) {
-      final wsJson = appStore.workspaceVault.toJson();
-      encWorkspaces = await vault.enc3Async(wsJson, syncKeyMaterial);
-    }
-
+  /// The manifest is copied first and everything else is read right after,
+  /// without awaiting: a save during the upload bumps the local manifest, and
+  /// the remote must keep the older one or the next sync would see no change.
+  Future<void> _pushLocalData(Vault vault, Uint8List syncKeyMaterial) async {
     // Everything uploaded here is written in the current data format.
     vault.syncManifest.format = DATA_FORMAT;
+    final manifest = vault.syncManifest.copy();
+
+    final vaultJson = vault.entriesToJSON();
+    final templatesJson = vault.templateManager.toPayloadJson();
+    final tombstonesJson = vault.tombstonesToJson();
+    final otpJson = appStore.otpVault.entries.isNotEmpty ? appStore.otpVault.toJson() : null;
+    final wsJson = appStore.workspaceVault.workspaces.isNotEmpty ? appStore.workspaceVault.toJson() : null;
+
+    final encrypted = await Future.wait([
+      vault.enc3Async(vaultJson, syncKeyMaterial),
+      if (otpJson != null) vault.enc3Async(otpJson, syncKeyMaterial),
+      if (wsJson != null) vault.enc3Async(wsJson, syncKeyMaterial),
+    ]);
+    final encOtp = otpJson != null ? encrypted[1] : null;
+    final encWorkspaces = wsJson != null ? encrypted.last : null;
 
     final payload = SyncPayload(
-      encryptedVault: encVault,
+      encryptedVault: encrypted.first,
       templatesJson: templatesJson,
       tombstonesJson: tombstonesJson,
-      manifest: vault.syncManifest,
+      manifest: manifest,
       encryptedOtp: encOtp,
       encryptedWorkspaces: encWorkspaces,
     );
 
     await _backend!.uploadData(payload);
+    _base = manifest;
   }
 }

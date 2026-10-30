@@ -996,6 +996,7 @@ class AppStore extends GetxController {
   void lockSession() {
     zprint("=== lockSession: wiping key material");
     syncScheduler.stop();
+    syncEngine.clearSession();
     syncStatus.value = SyncStatus.idle;
     // Zero the key bytes before releasing the reference (ISSUE-10).
     if (derivedKeyBytes != null) {

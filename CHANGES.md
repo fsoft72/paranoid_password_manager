@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-10-30 - flutter: faster sync, same rules as desktop-rs
+
+- The sync key is derived once per session and wiped on lock, instead of running PBKDF2 (about 5 s on a desktop) on every sync.
+- `planSync` (same as desktop-rs `plan_sync`) decides from the manifests alone: nothing to do, push without downloading, or merge.
+- Pure pull: when the merge result equals the remote data, nothing is uploaded and the remote manifest is adopted. Two devices no longer re-upload the same data to each other on every check.
+- Uploads encrypt the in-memory data once, instead of decrypting `vault.enc` and encrypting it again. The uploaded manifest is a copy taken before reading the data, so a save during the upload is pushed by the next sync.
+- Google Drive: one listing per sync cycle instead of one request per file, and each upload reuses the file ids.
+
 ## 2026-10-30 - flutter: update check works again in Android release builds
 
 - `shared_preferences_android` 2.5.1 and `jni` 1.1.0 failed in release builds with `NoSuchMethodError: SharedPreferencesApiRegistrar.getAll`, because R8 renamed `kotlin.coroutines.Continuation`. `upgrader` reads its preferences first, so it stopped there and never checked for updates.

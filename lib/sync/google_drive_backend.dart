@@ -1,7 +1,9 @@
 // ignore_for_file: constant_identifier_names
 
 import 'dart:convert';
+import 'dart:typed_data' show BytesBuilder;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
@@ -74,6 +76,11 @@ class GoogleDriveBackend implements SyncBackend {
   String _remoteFolderName = 'ParanoidPasswordManager';
   String? _folderId;
 
+  /// Drive id of every file in the folder, by name, as of the last listing.
+  /// Drive keeps the id when a file is updated, so uploads can reuse it; each
+  /// sync cycle lists again, so files changed by other devices are seen.
+  Map<String, String>? _fileIds;
+
   // Must use the same dedicated file/backend as the rest of the app so the
   // persisted OAuth credentials survive cold starts (see [kSecureAndroidOptions]).
   final FlutterSecureStorage _secureStorage =
@@ -136,6 +143,14 @@ class GoogleDriveBackend implements SyncBackend {
     }
     _driveApi = null;
     _folderId = null;
+    _fileIds = null;
+  }
+
+  /// Uses [api] and the folder [folderId] without signing in.
+  @visibleForTesting
+  void useApiForTesting(drive.DriveApi api, String folderId) {
+    _driveApi = api;
+    _folderId = folderId;
   }
 
   @override
@@ -156,7 +171,7 @@ class GoogleDriveBackend implements SyncBackend {
     _ensureAuth();
     await _ensureFolder();
 
-    final fileId = await _findFile(_MANIFEST_FILE);
+    final fileId = (await _listFiles())[_MANIFEST_FILE];
     if (fileId == null) return null;
 
     final content = await _downloadFileContent(fileId);
@@ -168,20 +183,13 @@ class GoogleDriveBackend implements SyncBackend {
     _ensureAuth();
     await _ensureFolder();
 
-    final fileIds = await Future.wait([
-      _findFile(_MANIFEST_FILE),
-      _findFile(_VAULT_FILE),
-      _findFile(_TEMPLATES_FILE),
-      _findFile(_TOMBSTONES_FILE),
-      _findFile(_OTP_FILE),
-      _findFile(_WORKSPACES_FILE),
-    ]);
-    final manifestId = fileIds[0];
-    final vaultId = fileIds[1];
-    final templatesId = fileIds[2];
-    final tombstonesId = fileIds[3];
-    final otpId = fileIds[4];
-    final workspacesId = fileIds[5];
+    final fileIds = await _listFiles();
+    final manifestId = fileIds[_MANIFEST_FILE];
+    final vaultId = fileIds[_VAULT_FILE];
+    final templatesId = fileIds[_TEMPLATES_FILE];
+    final tombstonesId = fileIds[_TOMBSTONES_FILE];
+    final otpId = fileIds[_OTP_FILE];
+    final workspacesId = fileIds[_WORKSPACES_FILE];
 
     if (manifestId == null) {
       throw Exception('No remote data found');
@@ -219,6 +227,7 @@ class GoogleDriveBackend implements SyncBackend {
   Future<void> uploadData(SyncPayload payload) async {
     _ensureAuth();
     await _ensureFolder();
+    _fileIds ?? await _listFiles();
 
     await uploadPayloadInOrder(payload, _uploadFile);
 
@@ -405,17 +414,23 @@ class GoogleDriveBackend implements SyncBackend {
     zprint('=== GoogleDriveBackend: Created folder "$_remoteFolderName" (id: $_folderId)');
   }
 
-  /// Finds a file by name in the app folder. Returns its ID or null.
-  Future<String?> _findFile(String fileName) async {
-    final escapedName = _escapeQueryValue(fileName);
+  /// Lists the app folder in one request and remembers the ids in [_fileIds].
+  Future<Map<String, String>> _listFiles() async {
     final escapedFolderId = _escapeQueryValue(_folderId!);
-    final query = "name = '$escapedName' and '$escapedFolderId' in parents and trashed = false";
-    final result = await _driveApi!.files.list(q: query, spaces: 'drive');
+    final result = await _driveApi!.files.list(
+      q: "'$escapedFolderId' in parents and trashed = false",
+      spaces: 'drive',
+      $fields: 'files(id,name)',
+    );
 
-    if (result.files != null && result.files!.isNotEmpty) {
-      return result.files!.first.id;
+    final ids = <String, String>{};
+    for (final file in result.files ?? const <drive.File>[]) {
+      final name = file.name;
+      final id = file.id;
+      if (name != null && id != null) ids.putIfAbsent(name, () => id);
     }
-    return null;
+    _fileIds = ids;
+    return ids;
   }
 
   /// Downloads the text content of a file by its ID.
@@ -427,21 +442,19 @@ class GoogleDriveBackend implements SyncBackend {
       downloadOptions: drive.DownloadOptions.fullMedia,
     ) as drive.Media;
 
-    final bytes = <int>[];
+    final bytes = BytesBuilder(copy: false);
     await for (final chunk in media.stream) {
-      bytes.addAll(chunk);
+      bytes.add(chunk);
     }
-    return utf8.decode(bytes).trim();
+    return utf8.decode(bytes.takeBytes()).trim();
   }
 
   /// Uploads (or updates) a text file in the app folder.
   Future<void> _uploadFile(String fileName, String content) async {
-    final media = drive.Media(
-      Stream.value(utf8.encode(content)),
-      utf8.encode(content).length,
-    );
+    final bytes = utf8.encode(content);
+    final media = drive.Media(Stream.value(bytes), bytes.length);
 
-    final existingId = await _findFile(fileName);
+    final existingId = _fileIds?[fileName];
 
     if (existingId != null) {
       await _driveApi!.files.update(
@@ -454,10 +467,12 @@ class GoogleDriveBackend implements SyncBackend {
         ..name = fileName
         ..parents = [_folderId!];
 
-      await _driveApi!.files.create(
+      final created = await _driveApi!.files.create(
         fileMetadata,
         uploadMedia: media,
       );
+      final id = created.id;
+      if (id != null) _fileIds?[fileName] = id;
     }
   }
 }
