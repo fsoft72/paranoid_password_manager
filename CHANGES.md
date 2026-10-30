@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-10-30 - flutter: update check works again in Android release builds
+
+- `shared_preferences_android` 2.5.1 and `jni` 1.1.0 failed in release builds with `NoSuchMethodError: SharedPreferencesApiRegistrar.getAll`, because R8 renamed `kotlin.coroutines.Continuation`. `upgrader` reads its preferences first, so it stopped there and never checked for updates.
+- Updated to `shared_preferences_android` 2.5.4 and `jni` 1.1.1 (via `pubspec.lock`, which is not versioned), which ship the R8 rules. Users on an older version see the update dialog again.
+
 ## 2026-10-30 - flutter: biometric login no longer asks for the password afterwards
 
 - Creating a vault now stores the unlock key: biometric login enabled during creation stored nothing, because the key did not exist yet, so the next launch showed the fingerprint prompt and then the password.
