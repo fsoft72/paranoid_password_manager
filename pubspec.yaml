@@ -58,6 +58,7 @@ dependencies:
   no_screenshot: ^2.0.1
   otp: ^3.1.4
   mobile_scanner: ^7.4.2
+  cryptography: ^2.9.0
 
 dev_dependencies:
   flutter_test:

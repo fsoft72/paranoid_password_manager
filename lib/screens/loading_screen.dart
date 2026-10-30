@@ -133,12 +133,14 @@ class _KeyDerivationProgress extends StatelessWidget {
           Obx(() {
             final progress = appStore.kdfProgress.value;
             final pct = (progress * 100).toInt();
+            // The key is ready: the vault is being decrypted, which has no percentage.
+            final decrypting = progress >= 1;
             return Column(
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: LinearProgressIndicator(
-                    value: progress > 0 ? progress : null,
+                    value: progress > 0 && !decrypting ? progress : null,
                     minHeight: 8,
                     backgroundColor: colorScheme.primary.withAlpha(30),
                     valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
@@ -146,7 +148,7 @@ class _KeyDerivationProgress extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  progress > 0 ? '$pct%' : 'Preparing\u2026',
+                  decrypting ? 'Opening vault\u2026' : (progress > 0 ? '$pct%' : 'Preparing\u2026'),
                   style: TextStyle(
                     fontSize: 13,
                     color: Colors.white.withAlpha(120),

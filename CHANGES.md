@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-10-30 - flutter: large vaults no longer freeze the app
+
+- AES-256-GCM now uses `DartAesGcm` from the `cryptography` package instead of `encrypt` (PointyCastle), whose bit-by-bit GHASH made a triple encryption of 1000 entries take about 2 s on a desktop and many more on a phone. It is now about 12x faster and writes the same bytes, so the on-disk format and desktop-rs compatibility do not change (interop tests against `encrypt`, a NIST vector and the desktop-rs fixtures).
+- Vault encryption and decryption (load, save, sync) run in a background isolate with `enc3Async` / `dec3Async`, so the UI stays responsive and Android no longer reports "isn't responding". The key is copied at the call: `lockSession` zeroes the live buffer in place, which could encrypt data under a wiped key.
+- `saveVault` runs and encrypted file writes are queued: concurrent saves used to collide on the `.tmp` files and fail.
+- Sync: every decryption happens before the merge, which stays free of `await`, so an entry added during a sync is not lost.
+- Templates: the dirty flag is cleared before the write, so an edit made during a save is not forgotten.
+- Unlock: after 100% the screen shows "Opening vault..." instead of a stuck bar.
+
 ## 2026-10-30 - flutter: entry tags
 
 - Same `__tags` format and tie-break rule as desktop-rs: optional metadata, always lower case, trimmed and unique, also when read from disk.

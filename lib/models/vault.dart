@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart';
 import 'package:liwe3/components/dialog.dart';
 import 'package:liwe3/utils/debug.dart';
@@ -53,6 +54,144 @@ const _ENC_CHECK_PLAINTEXT = 'paranoid_enc_check_v4';
 const MIN_SUPPORTED_VAULT_FORMAT = 1;
 // ignore: constant_identifier_names
 const LEGACY_DECRYPT_SUNSET_VERSION = '3.0.0';
+
+/// Runs tasks one at a time, in the order they were submitted. A failed task
+/// fails only its own future and does not stop the following ones.
+class _SerialQueue {
+  Future<void> _tail = Future<void>.value();
+
+  /// Runs [task] after every task submitted before it.
+  Future<T> run<T>(Future<T> Function() task) {
+    final result = _tail.then((_) => task());
+    _tail = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+}
+
+/// Top-level function for [compute] - runs [enc3Payload].
+String _enc3Isolate(Map<String, dynamic> params) {
+  return enc3Payload(params['source'] as String, params['key'] as Uint8List);
+}
+
+/// Top-level function for [compute] - runs [dec3Payload].
+String _dec3Isolate(Map<String, dynamic> params) {
+  return dec3Payload(params['source'] as String, params['key'] as Uint8List);
+}
+
+/// Triple-encrypts [source] using AES-256-GCM with 3 keys from [keyMaterial].
+///
+/// The [keyMaterial] must be at least [KEY_MATERIAL_LENGTH] (96) bytes.
+/// Output format: `gcm:base64(n1|n2|n3):ciphertext_base64`
+/// The `gcm:` prefix distinguishes format 4 from older formats.
+String enc3Payload(String source, Uint8List keyMaterial) {
+  if (keyMaterial.length < KEY_MATERIAL_LENGTH) {
+    throw ArgumentError('keyMaterial must be at least $KEY_MATERIAL_LENGTH bytes');
+  }
+
+  final n1 = generateNonce();
+  final n2 = generateNonce();
+  final n3 = generateNonce();
+
+  final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
+  final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
+  final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
+
+  String enc = encryptStringGcm(source, key1, nonceFromBytes(n1));
+  enc = encryptStringGcm(enc, key2, nonceFromBytes(n2));
+  enc = encryptStringGcm(enc, key3, nonceFromBytes(n3));
+
+  // Prepend concatenated nonces as base64
+  final nonceBytes = Uint8List.fromList([...n1, ...n2, ...n3]);
+  return 'gcm:${base64.encode(nonceBytes)}:$enc';
+}
+
+/// Triple-decrypts [source] using 3 AES keys derived from [keyMaterial].
+///
+/// Auto-detects the format:
+/// - Format 4 (`gcm:` prefix): AES-256-GCM with 12-byte nonces
+/// - Format 3 (`:` separator): AES-SIC with random 16-byte IVs
+/// - Format 2 (no `:` separator): AES-SIC with key-derived IVs
+///
+/// Decryption is performed in reverse key order (key3 -> key2 -> key1).
+String dec3Payload(String source, Uint8List keyMaterial) {
+  if (keyMaterial.length < KEY_MATERIAL_LENGTH) {
+    throw ArgumentError('keyMaterial must be at least $KEY_MATERIAL_LENGTH bytes');
+  }
+
+  if (source.startsWith('gcm:')) {
+    // Format 4: GCM with 12-byte nonces
+    return _dec3Gcm(source, keyMaterial);
+  }
+
+  // Pre-format-4 paths are scheduled for removal at
+  // [LEGACY_DECRYPT_SUNSET_VERSION]; see top of file.
+  final colonIdx = source.indexOf(':');
+  if (colonIdx > 0) {
+    // Format 3: SIC with random IVs
+    zprint('warn: decrypting legacy format-3 vault; migrate to format 4');
+    return _dec3Sic(source, colonIdx, keyMaterial);
+  }
+
+  // Format 2: SIC with key-derived IVs
+  zprint('warn: decrypting legacy format-2 vault; migrate to format 4');
+  return _dec3Legacy2(source, keyMaterial);
+}
+
+/// Decrypts format-4 GCM data: `gcm:base64(n1|n2|n3):ciphertext`.
+String _dec3Gcm(String source, Uint8List keyMaterial) {
+  // Strip 'gcm:' prefix and split nonces from ciphertext
+  final afterPrefix = source.substring(4);
+  final colonIdx = afterPrefix.indexOf(':');
+  final nonceBytes = base64.decode(afterPrefix.substring(0, colonIdx));
+  final ciphertext = afterPrefix.substring(colonIdx + 1);
+
+  final n1 = nonceFromBytes(Uint8List.fromList(nonceBytes.sublist(0, GCM_NONCE_LENGTH)));
+  final n2 = nonceFromBytes(Uint8List.fromList(nonceBytes.sublist(GCM_NONCE_LENGTH, GCM_NONCE_LENGTH * 2)));
+  final n3 = nonceFromBytes(Uint8List.fromList(nonceBytes.sublist(GCM_NONCE_LENGTH * 2, GCM_NONCE_LENGTH * 3)));
+
+  final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
+  final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
+  final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
+
+  String dec = decryptStringGcm(ciphertext, key3, n3);
+  dec = decryptStringGcm(dec, key2, n2);
+  dec = decryptStringGcm(dec, key1, n1);
+  return dec;
+}
+
+/// Decrypts format-3 SIC data: `base64(iv1|iv2|iv3):ciphertext`.
+String _dec3Sic(String source, int colonIdx, Uint8List keyMaterial) {
+  final ivBytes = base64.decode(source.substring(0, colonIdx));
+  final ciphertext = source.substring(colonIdx + 1);
+
+  final iv1 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(0, IV_LENGTH)));
+  final iv2 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(IV_LENGTH, IV_LENGTH * 2)));
+  final iv3 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(IV_LENGTH * 2, IV_LENGTH * 3)));
+
+  final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
+  final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
+  final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
+
+  String dec = decryptString(ciphertext, key3, iv3);
+  dec = decryptString(dec, key2, iv2);
+  dec = decryptString(dec, key1, iv1);
+  return dec;
+}
+
+/// Decrypts format-2 SIC data with key-derived IVs (no separator).
+String _dec3Legacy2(String source, Uint8List keyMaterial) {
+  final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
+  final iv1 = ivFromBytes(keyMaterial.sublist(0, 16));
+  final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
+  final iv2 = ivFromBytes(keyMaterial.sublist(32, 48));
+  final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
+  final iv3 = ivFromBytes(keyMaterial.sublist(64, 80));
+
+  String dec = decryptString(source, key3, iv3);
+  dec = decryptString(dec, key2, iv2);
+  dec = decryptString(dec, key1, iv1);
+  return dec;
+}
 
 class Vault {
   final RxList<VaultEntry> _entries = <VaultEntry>[].obs;
@@ -260,7 +399,7 @@ class Vault {
     if (await encFile.exists()) {
       final encJSON = await encFile.readAsString();
       final plainJSON = _dec3Legacy(encJSON, password);
-      final newEncJSON = enc3(plainJSON, appStore.getDerivedKeyBytes());
+      final newEncJSON = await enc3Async(plainJSON, appStore.getDerivedKeyBytes());
       final tmpFile = File('${directory.path}/Paranoid/vault.enc.tmp');
       await tmpFile.writeAsString(newEncJSON);
       await tmpFile.rename('${directory.path}/Paranoid/vault.enc');
@@ -291,8 +430,8 @@ class Vault {
     final file = File('${directory.path}/Paranoid/$relPath');
     if (!await file.exists()) return;
 
-    final plain = dec3(await file.readAsString(), oldKey);
-    final reEncrypted = enc3(plain, newKey);
+    final plain = await dec3Async(await file.readAsString(), oldKey);
+    final reEncrypted = await enc3Async(plain, newKey);
     final tmp = File('${directory.path}/Paranoid/$relPath.tmp');
     await tmp.writeAsString(reEncrypted);
     await tmp.rename('${directory.path}/Paranoid/$relPath');
@@ -400,119 +539,29 @@ class Vault {
     return true;
   }
 
-  /// Triple-encrypts [source] using AES-256-GCM with 3 keys from [keyMaterial].
+  /// Triple-encrypts [source] on the calling isolate; see [enc3Payload].
+  /// Blocks for seconds on a large vault: the app uses [enc3Async].
+  String enc3(String source, Uint8List keyMaterial) => enc3Payload(source, keyMaterial);
+
+  /// Triple-decrypts [source] on the calling isolate; see [dec3Payload].
+  /// Blocks for seconds on a large vault: the app uses [dec3Async].
+  String dec3(String source, Uint8List keyMaterial) => dec3Payload(source, keyMaterial);
+
+  /// [enc3] in a background isolate, so that the UI stays responsive.
   ///
-  /// The [keyMaterial] must be at least [KEY_MATERIAL_LENGTH] (96) bytes.
-  /// Output format: `gcm:base64(n1|n2|n3):ciphertext_base64`
-  /// The `gcm:` prefix distinguishes format 4 from older formats.
-  String enc3(String source, Uint8List keyMaterial) {
-    if (keyMaterial.length < KEY_MATERIAL_LENGTH) {
-      throw ArgumentError('keyMaterial must be at least $KEY_MATERIAL_LENGTH bytes');
-    }
-
-    final n1 = generateNonce();
-    final n2 = generateNonce();
-    final n3 = generateNonce();
-
-    final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
-    final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
-    final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
-
-    String enc = encryptStringGcm(source, key1, nonceFromBytes(n1));
-    enc = encryptStringGcm(enc, key2, nonceFromBytes(n2));
-    enc = encryptStringGcm(enc, key3, nonceFromBytes(n3));
-
-    // Prepend concatenated nonces as base64
-    final nonceBytes = Uint8List.fromList([...n1, ...n2, ...n3]);
-    return 'gcm:${base64.encode(nonceBytes)}:$enc';
+  /// [keyMaterial] is copied right away: [AppStore.lockSession] zeroes the live
+  /// buffer in place, and the data must never be encrypted under a wiped key.
+  Future<String> enc3Async(String source, Uint8List keyMaterial) {
+    final key = Uint8List.fromList(keyMaterial);
+    return compute(_enc3Isolate, {'source': source, 'key': key});
   }
 
-  /// Triple-decrypts [source] using 3 AES keys derived from [keyMaterial].
+  /// [dec3] in a background isolate, so that the UI stays responsive.
   ///
-  /// Auto-detects the format:
-  /// - Format 4 (`gcm:` prefix): AES-256-GCM with 12-byte nonces
-  /// - Format 3 (`:` separator): AES-SIC with random 16-byte IVs
-  /// - Format 2 (no `:` separator): AES-SIC with key-derived IVs
-  ///
-  /// Decryption is performed in reverse key order (key3 -> key2 -> key1).
-  String dec3(String source, Uint8List keyMaterial) {
-    if (keyMaterial.length < KEY_MATERIAL_LENGTH) {
-      throw ArgumentError('keyMaterial must be at least $KEY_MATERIAL_LENGTH bytes');
-    }
-
-    if (source.startsWith('gcm:')) {
-      // Format 4: GCM with 12-byte nonces
-      return _dec3Gcm(source, keyMaterial);
-    }
-
-    // Pre-format-4 paths are scheduled for removal at
-    // [LEGACY_DECRYPT_SUNSET_VERSION]; see top of file.
-    final colonIdx = source.indexOf(':');
-    if (colonIdx > 0) {
-      // Format 3: SIC with random IVs
-      zprint('warn: decrypting legacy format-3 vault; migrate to format 4');
-      return _dec3Sic(source, colonIdx, keyMaterial);
-    }
-
-    // Format 2: SIC with key-derived IVs
-    zprint('warn: decrypting legacy format-2 vault; migrate to format 4');
-    return _dec3Legacy2(source, keyMaterial);
-  }
-
-  /// Decrypts format-4 GCM data: `gcm:base64(n1|n2|n3):ciphertext`.
-  String _dec3Gcm(String source, Uint8List keyMaterial) {
-    // Strip 'gcm:' prefix and split nonces from ciphertext
-    final afterPrefix = source.substring(4);
-    final colonIdx = afterPrefix.indexOf(':');
-    final nonceBytes = base64.decode(afterPrefix.substring(0, colonIdx));
-    final ciphertext = afterPrefix.substring(colonIdx + 1);
-
-    final n1 = nonceFromBytes(Uint8List.fromList(nonceBytes.sublist(0, GCM_NONCE_LENGTH)));
-    final n2 = nonceFromBytes(Uint8List.fromList(nonceBytes.sublist(GCM_NONCE_LENGTH, GCM_NONCE_LENGTH * 2)));
-    final n3 = nonceFromBytes(Uint8List.fromList(nonceBytes.sublist(GCM_NONCE_LENGTH * 2, GCM_NONCE_LENGTH * 3)));
-
-    final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
-    final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
-    final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
-
-    String dec = decryptStringGcm(ciphertext, key3, n3);
-    dec = decryptStringGcm(dec, key2, n2);
-    dec = decryptStringGcm(dec, key1, n1);
-    return dec;
-  }
-
-  /// Decrypts format-3 SIC data: `base64(iv1|iv2|iv3):ciphertext`.
-  String _dec3Sic(String source, int colonIdx, Uint8List keyMaterial) {
-    final ivBytes = base64.decode(source.substring(0, colonIdx));
-    final ciphertext = source.substring(colonIdx + 1);
-
-    final iv1 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(0, IV_LENGTH)));
-    final iv2 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(IV_LENGTH, IV_LENGTH * 2)));
-    final iv3 = ivFromBytes(Uint8List.fromList(ivBytes.sublist(IV_LENGTH * 2, IV_LENGTH * 3)));
-
-    final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
-    final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
-    final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
-
-    String dec = decryptString(ciphertext, key3, iv3);
-    dec = decryptString(dec, key2, iv2);
-    dec = decryptString(dec, key1, iv1);
-    return dec;
-  }
-
-  /// Decrypts format-2 SIC data with key-derived IVs (no separator).
-  String _dec3Legacy2(String source, Uint8List keyMaterial) {
-    final key1 = keyFromBytes(keyMaterial.sublist(0, 32));
-    final iv1 = ivFromBytes(keyMaterial.sublist(0, 16));
-    final key2 = keyFromBytes(keyMaterial.sublist(32, 64));
-    final iv2 = ivFromBytes(keyMaterial.sublist(32, 48));
-    final key3 = keyFromBytes(keyMaterial.sublist(64, 96));
-    final iv3 = ivFromBytes(keyMaterial.sublist(64, 80));
-
-    String dec = decryptString(source, key3, iv3);
-    dec = decryptString(dec, key2, iv2);
-    dec = decryptString(dec, key1, iv1);
-    return dec;
+  /// [keyMaterial] is copied right away, see [enc3Async].
+  Future<String> dec3Async(String source, Uint8List keyMaterial) {
+    final key = Uint8List.fromList(keyMaterial);
+    return compute(_dec3Isolate, {'source': source, 'key': key});
   }
 
   /// @deprecated Legacy triple-decryption using MD5 keys. For format-1 migration only.
@@ -546,10 +595,7 @@ class Vault {
     }
 
     // Save the entries in an encrypted file
-    final encFile = File('${directory.path}/Paranoid/vault.enc.tmp');
-    final encJSON = enc3(json, appStore.getDerivedKeyBytes());
-    await encFile.writeAsString(encJSON);
-    await encFile.rename('${directory.path}/Paranoid/vault.enc');
+    await writeEncryptedFile('vault.enc', json);
 
     return true;
   }
@@ -567,13 +613,20 @@ class Vault {
   /// Encrypts [plainJson] with the current derived key and atomically writes
   /// it to `Paranoid/[relPath]` via `.tmp` + rename. The Paranoid directory
   /// is created if missing.
+  ///
+  /// Writes are queued, so two writes of the same file can neither collide on
+  /// the `.tmp` nor land in the wrong order. The key is read now: what is
+  /// written is the data of this call, under the key active at this call.
   Future<void> writeEncryptedFile(String relPath, String plainJson) async {
-    await createVaultDir();
-    final directory = appStore.appDirectory.value;
-    final encrypted = enc3(plainJson, appStore.getDerivedKeyBytes());
-    final tmpFile = File('${directory.path}/Paranoid/$relPath.tmp');
-    await tmpFile.writeAsString(encrypted);
-    await tmpFile.rename('${directory.path}/Paranoid/$relPath');
+    final key = Uint8List.fromList(appStore.getDerivedKeyBytes());
+    return _fileWrites.run(() async {
+      final encrypted = await enc3Async(plainJson, key);
+      await createVaultDir();
+      final directory = appStore.appDirectory.value;
+      final tmpFile = File('${directory.path}/Paranoid/$relPath.tmp');
+      await tmpFile.writeAsString(encrypted);
+      await tmpFile.rename('${directory.path}/Paranoid/$relPath');
+    });
   }
 
   /// Reads `Paranoid/[relPath]` and decrypts it with the current derived key.
@@ -583,8 +636,14 @@ class Vault {
     final encFile = File('${directory.path}/Paranoid/$relPath');
     if (!await encFile.exists()) return null;
     final encrypted = await encFile.readAsString();
-    return dec3(encrypted, appStore.getDerivedKeyBytes());
+    return dec3Async(encrypted, appStore.getDerivedKeyBytes());
   }
+
+  /// Serializes the encrypted file writes, see [writeEncryptedFile].
+  final _SerialQueue _fileWrites = _SerialQueue();
+
+  /// Serializes whole [saveVault] runs: they share `.tmp` files and the manifest.
+  final _SerialQueue _saves = _SerialQueue();
 
   Timer? _saveDebounce;
 
@@ -603,9 +662,17 @@ class Vault {
   /// When [notifySync] is true (default), notifies the sync scheduler that
   /// local data has changed, triggering a debounced auto-push. Pass false
   /// when the save is triggered by the sync engine itself to avoid recursion.
-  Future<void> saveVault({bool force = false, bool notifySync = true}) async {
+  ///
+  /// Saves run one at a time; each one writes the in-memory state found when
+  /// its turn comes, so the last save always persists the latest data.
+  Future<void> saveVault({bool force = false, bool notifySync = true}) {
     _saveDebounce?.cancel();
     _saveDebounce = null;
+    return _saves.run(() => _saveVaultNow(force: force, notifySync: notifySync));
+  }
+
+  /// The body of [saveVault]; only the [_saves] queue calls it.
+  Future<void> _saveVaultNow({required bool force, required bool notifySync}) async {
     // Must be awaited: the saves below write into Paranoid/, so on a fresh
     // install the directory has to exist before the first write.
     await createVaultDir();

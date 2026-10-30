@@ -136,19 +136,20 @@ class TemplateManager {
 
     if (!isDirty && !force) return true;
 
-    final json = toPayloadJson();
+    // Cleared before the write: a template edited while it runs stays dirty.
+    isDirty = false;
 
-    // Save the templates in an encrypted file (atomic via .tmp + rename).
-    final encrypted = appStore.getVault().enc3(json, appStore.getDerivedKeyBytes());
-    final tmpFile = File('${directory.path}/Paranoid/templates.enc.tmp');
-    await tmpFile.writeAsString(encrypted);
-    await tmpFile.rename('${directory.path}/Paranoid/templates.enc');
+    try {
+      // Save the templates in an encrypted file (atomic via .tmp + rename).
+      await appStore.getVault().writeEncryptedFile('templates.enc', toPayloadJson());
+    } catch (_) {
+      isDirty = true;
+      rethrow;
+    }
 
     // Drop any legacy plaintext templates.json left over from older versions.
     final legacy = File('${directory.path}/Paranoid/templates.json');
     if (await legacy.exists()) await legacy.delete();
-
-    isDirty = false;
 
     return true;
   }
@@ -165,7 +166,7 @@ class TemplateManager {
 
     if (await encFile.exists()) {
       final encrypted = await encFile.readAsString();
-      return appStore.getVault().dec3(encrypted, appStore.getDerivedKeyBytes());
+      return appStore.getVault().dec3Async(encrypted, appStore.getDerivedKeyBytes());
     }
     if (!await legacyFile.exists()) return null;
     return legacyFile.readAsString();

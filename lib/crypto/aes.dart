@@ -1,10 +1,21 @@
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:encrypt/encrypt.dart';
+import 'package:cryptography/cryptography.dart' show Mac, SecretBox, SecretKeyData;
+import 'package:cryptography/dart.dart' show DartAesGcm;
 import 'package:encrypt/encrypt.dart' as encrypt;
 
 import 'constants.dart';
+
+/// AES-256-GCM implementation. The `encrypt` package (PointyCastle) produces
+/// the same bytes, but its bit-by-bit GHASH is more than 10x slower: too slow
+/// for a vault with thousands of entries.
+final _AES_GCM = DartAesGcm.with256bits();
+
+/// GCM authentication tag length in bytes.
+// ignore: constant_identifier_names
+const _GCM_TAG_LENGTH = 16;
 
 /// Generates a cryptographically secure random IV of [IV_LENGTH] bytes.
 ///
@@ -95,9 +106,7 @@ List<int> decryptBytes(List<int> source, encrypt.Key key, encrypt.IV iv) {
 /// Returns the encrypted data (ciphertext + 16-byte auth tag) as a Base64-encoded string.
 /// The [nonce] must be 12 bytes.
 String encryptStringGcm(String source, encrypt.Key key, encrypt.IV nonce) {
-  final encrypter = encrypt.Encrypter(encrypt.AES(key, mode: AESMode.gcm));
-  final encrypted = encrypter.encrypt(source, iv: nonce);
-  return encrypted.base64;
+  return base64.encode(encryptBytesGcm(utf8.encode(source), key, nonce));
 }
 
 /// Decrypts a Base64-encoded [source] string using AES-256-GCM with the given [key] and [nonce].
@@ -105,10 +114,9 @@ String encryptStringGcm(String source, encrypt.Key key, encrypt.IV nonce) {
 /// Returns the original plaintext string.
 /// Throws [ArgumentError] if the authentication tag is invalid (tampered ciphertext or wrong key).
 String decryptStringGcm(String source, encrypt.Key key, encrypt.IV nonce) {
-  final encrypter = encrypt.Encrypter(encrypt.AES(key, mode: AESMode.gcm));
   try {
-    return encrypter.decrypt64(source, iv: nonce);
-  } catch (e) {
+    return utf8.decode(decryptBytesGcm(base64.decode(source), key, nonce));
+  } on FormatException {
     throw ArgumentError('GCM authentication failed: ciphertext is tampered or key is wrong');
   }
 }
@@ -118,9 +126,8 @@ String decryptStringGcm(String source, encrypt.Key key, encrypt.IV nonce) {
 /// Returns the encrypted data (ciphertext + 16-byte auth tag) as a list of bytes.
 /// The [nonce] must be 12 bytes.
 List<int> encryptBytesGcm(List<int> source, encrypt.Key key, encrypt.IV nonce) {
-  final encrypter = encrypt.Encrypter(encrypt.AES(key, mode: AESMode.gcm));
-  final encrypted = encrypter.encryptBytes(source, iv: nonce);
-  return encrypted.bytes;
+  final box = _AES_GCM.encryptSync(source, secretKeyData: SecretKeyData(key.bytes), nonce: nonce.bytes);
+  return box.concatenation(nonce: false);
 }
 
 /// Decrypts a list of [source] bytes using AES-256-GCM with the given [key] and [nonce].
@@ -128,10 +135,13 @@ List<int> encryptBytesGcm(List<int> source, encrypt.Key key, encrypt.IV nonce) {
 /// Returns the decrypted data as a list of bytes.
 /// Throws [ArgumentError] if the authentication tag is invalid (tampered ciphertext or wrong key).
 List<int> decryptBytesGcm(List<int> source, encrypt.Key key, encrypt.IV nonce) {
-  final encrypter = encrypt.Encrypter(encrypt.AES(key, mode: AESMode.gcm));
-  final encrypted = encrypt.Encrypted(Uint8List.fromList(source));
+  if (source.length < _GCM_TAG_LENGTH) {
+    throw ArgumentError('GCM authentication failed: ciphertext is tampered or key is wrong');
+  }
+  final tagStart = source.length - _GCM_TAG_LENGTH;
+  final box = SecretBox(source.sublist(0, tagStart), nonce: nonce.bytes, mac: Mac(source.sublist(tagStart)));
   try {
-    return encrypter.decryptBytes(encrypted, iv: nonce);
+    return _AES_GCM.decryptSync(box, secretKeyData: SecretKeyData(key.bytes));
   } catch (e) {
     throw ArgumentError('GCM authentication failed: ciphertext is tampered or key is wrong');
   }

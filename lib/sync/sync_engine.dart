@@ -193,9 +193,11 @@ class SyncEngine {
 
     // The sync password changed: a remote under the old key is replaced.
     if (appStore.syncReplaceRemote.value) {
+      final remoteReadable =
+          remotePayload != null && await _canDecrypt(vault, remotePayload.encryptedVault, syncKeyMaterial);
       final action = decideReplaceRemote(
         remoteExists: remotePayload != null,
-        remoteReadable: remotePayload != null && _canDecrypt(vault, remotePayload.encryptedVault, syncKeyMaterial),
+        remoteReadable: remoteReadable,
         localEmpty: vault.entries.isEmpty && appStore.otpVault.entries.isEmpty,
       );
       zprint('=== SyncEngine: sync password changed, replace remote: ${action.name}');
@@ -217,7 +219,7 @@ class SyncEngine {
     // 2. Decrypt remote vault entries (using sync encryption key)
     String remoteEntriesJson;
     try {
-      remoteEntriesJson = vault.dec3(remotePayload.encryptedVault, syncKeyMaterial);
+      remoteEntriesJson = await vault.dec3Async(remotePayload.encryptedVault, syncKeyMaterial);
     } catch (e) {
       zprint('=== SyncEngine: decrypt remote vault failed: type=${e.runtimeType}');
       throw const SyncException(
@@ -249,6 +251,12 @@ class SyncEngine {
       remoteTombstones = [];
     }
 
+    // 4b. Decrypt the optional remote data. Everything that awaits stays above
+    // this point: from the local snapshots below to step 8 the code must not
+    // yield, or a change made by the user in between would be lost.
+    final remoteOtpJson = await _decryptOptional(vault, remotePayload.encryptedOtp, syncKeyMaterial, 'OTP');
+    final remoteWsJson = await _decryptOptional(vault, remotePayload.encryptedWorkspaces, syncKeyMaterial, 'workspace');
+
     // 5. Merge entries
     final localEntries = List<VaultEntry>.from(vault.entries);
     final localTombstones = List<Tombstone>.from(vault.tombstones);
@@ -267,9 +275,8 @@ class SyncEngine {
 
     // 7b. Merge OTP entries (if remote has OTP data)
     List<OtpEntry>? mergedOtpEntries;
-    if (remotePayload.encryptedOtp != null && remotePayload.encryptedOtp!.isNotEmpty) {
+    if (remoteOtpJson != null) {
       try {
-        final remoteOtpJson = vault.dec3(remotePayload.encryptedOtp!, syncKeyMaterial);
         final remoteOtpEntries = _parseOtpEntries(remoteOtpJson);
         final localOtpEntries = List<OtpEntry>.from(appStore.otpVault.entries);
         mergedOtpEntries = _mergeOtpEntries(localOtpEntries, remoteOtpEntries, localTombstones, remoteTombstones);
@@ -280,9 +287,8 @@ class SyncEngine {
 
     // 7c. Merge workspaces (if remote has workspace data).
     List<Workspace>? mergedWorkspaces;
-    if (remotePayload.encryptedWorkspaces != null && remotePayload.encryptedWorkspaces!.isNotEmpty) {
+    if (remoteWsJson != null) {
       try {
-        final remoteWsJson = vault.dec3(remotePayload.encryptedWorkspaces!, syncKeyMaterial);
         final remoteWorkspaces = _parseWorkspaces(remoteWsJson);
         final localWorkspaces = List<Workspace>.from(appStore.workspaceVault.workspaces);
         mergedWorkspaces = _mergeByTimestamp<Workspace>(
@@ -344,12 +350,24 @@ class SyncEngine {
   }
 
   /// Whether [encrypted] decrypts with [syncKeyMaterial].
-  bool _canDecrypt(Vault vault, String encrypted, Uint8List syncKeyMaterial) {
+  Future<bool> _canDecrypt(Vault vault, String encrypted, Uint8List syncKeyMaterial) async {
     try {
-      vault.dec3(encrypted, syncKeyMaterial);
+      await vault.dec3Async(encrypted, syncKeyMaterial);
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Decrypts an optional remote section. Null when it is missing or cannot be
+  /// decrypted: a broken optional section (named [what] in the log) is not fatal.
+  Future<String?> _decryptOptional(Vault vault, String? encrypted, Uint8List syncKeyMaterial, String what) async {
+    if (encrypted == null || encrypted.isEmpty) return null;
+    try {
+      return await vault.dec3Async(encrypted, syncKeyMaterial);
+    } catch (e) {
+      zprint('=== SyncEngine: $what decrypt failed (non-fatal): $e');
+      return null;
     }
   }
 
@@ -524,8 +542,8 @@ class SyncEngine {
       // Different key material — decrypt with master key, re-encrypt with sync key
       final encFile = File('${directory.path}/Paranoid/vault.enc');
       final localEncrypted = await encFile.readAsString();
-      final plainJson = vault.dec3(localEncrypted, masterKeyMaterial);
-      encVault = vault.enc3(plainJson, syncKeyMaterial);
+      final plainJson = await vault.dec3Async(localEncrypted, masterKeyMaterial);
+      encVault = await vault.enc3Async(plainJson, syncKeyMaterial);
     }
 
     final templatesJson = vault.templateManager.toPayloadJson();
@@ -535,14 +553,14 @@ class SyncEngine {
     String? encOtp;
     if (appStore.otpVault.entries.isNotEmpty) {
       final otpJson = appStore.otpVault.toJson();
-      encOtp = vault.enc3(otpJson, syncKeyMaterial);
+      encOtp = await vault.enc3Async(otpJson, syncKeyMaterial);
     }
 
     // Encrypt workspaces if any exist
     String? encWorkspaces;
     if (appStore.workspaceVault.workspaces.isNotEmpty) {
       final wsJson = appStore.workspaceVault.toJson();
-      encWorkspaces = vault.enc3(wsJson, syncKeyMaterial);
+      encWorkspaces = await vault.enc3Async(wsJson, syncKeyMaterial);
     }
 
     // Everything uploaded here is written in the current data format.
