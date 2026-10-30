@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-10-30 - flutter: removed the Enpass import
+
+- The Enpass import now lives only in desktop-rs. Removed `lib/import/`, `lib/screens/import_others_screen.dart`, the "Import from others..." menu item and their tests.
+
 ## 2026-10-30 - desktop-rs: entry tags, Enpass tags are no longer workspaces
 
 - Entries have free-form tags (optional `__tags` metadata, written only when present; data format stays 2). Tags are always lower case, trimmed and unique, also when read from disk.
