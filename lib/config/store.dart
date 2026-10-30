@@ -537,6 +537,11 @@ class AppStore extends GetxController {
     if (!fastUnlockEnabled.value) return false;
     if (derivedKeyBytes != null) return true;
 
+    // Nothing to unlock with: asking for a fingerprint would only lead to the
+    // password screen anyway.
+    final storedBlob = await _fastUnlockStorage.read(key: SETTING_FAST_UNLOCK_BLOB);
+    if (storedBlob == null || storedBlob.isEmpty) return false;
+
     // Biometric gate: if the user enabled biometric login, require a successful
     // biometric authentication before unwrapping the cached key.
     if (enableBiometric.value && supportsBiometric.value) {
@@ -632,6 +637,18 @@ class AppStore extends GetxController {
     final blob = '${base64.encode(nonce)}:$ciphertext';
 
     await _fastUnlockStorage.write(key: SETTING_FAST_UNLOCK_BLOB, value: blob);
+  }
+
+  /// Stores the validated key for the next unlocks: the fingerprint button of
+  /// the lock screen ([updateBiometricKey]) and the unlock at launch
+  /// ([persistFastUnlock]). Each is a no-op when its setting is off.
+  ///
+  /// Call it once the key is known to be right: after creating the vault and
+  /// after a successful unlock. Enabling biometric login during vault creation
+  /// stores nothing, because the key does not exist yet at that point.
+  Future<void> persistUnlockKey() async {
+    await updateBiometricKey();
+    await persistFastUnlock();
   }
 
   /// Removes the cached blob and the per-install wrap key.
@@ -761,6 +778,7 @@ class AppStore extends GetxController {
       );
       // Remove any legacy plain-text password entry left by older versions.
       await secureStorage.delete(key: SETTING_MASTER_PASSWORD);
+      isMasterPasswordSaved.value = true;
     } catch (e) {
       zprint('=== AppStore: failed to write biometric key material: $e');
     }
@@ -826,8 +844,7 @@ class AppStore extends GetxController {
 
     // Refresh cached key material so biometric and fast-unlock paths use the
     // new key instead of the now-stale one.
-    await updateBiometricKey();
-    await persistFastUnlock();
+    await persistUnlockKey();
 
     // Drop the plaintext password now that key derivation is complete.
     clearPassword();
@@ -849,7 +866,8 @@ class AppStore extends GetxController {
     return false;
   }
 
-  void deleteMasterPassword() async {
+  Future<void> deleteMasterPassword() async {
+    isMasterPasswordSaved.value = false;
     try {
       await secureStorage.delete(key: SETTING_DERIVED_KEY);
       await secureStorage.delete(key: SETTING_DERIVED_SALT);

@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-10-30 - flutter: biometric login no longer asks for the password afterwards
+
+- Creating a vault now stores the unlock key: biometric login enabled during creation stored nothing, because the key did not exist yet, so the next launch showed the fingerprint prompt and then the password.
+- The fingerprint prompt at launch is shown only when there is a stored key to unlock with.
+- A successful unlock also stores the key used by the fingerprint button of the lock screen, and the button now appears and disappears without restarting the app.
+
 ## 2026-10-30 - flutter: large vaults no longer freeze the app
 
 - AES-256-GCM now uses `DartAesGcm` from the `cryptography` package instead of `encrypt` (PointyCastle), whose bit-by-bit GHASH made a triple encryption of 1000 entries take about 2 s on a desktop and many more on a phone. It is now about 12x faster and writes the same bytes, so the on-disk format and desktop-rs compatibility do not change (interop tests against `encrypt`, a NIST vector and the desktop-rs fixtures).

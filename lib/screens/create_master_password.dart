@@ -346,6 +346,7 @@ class CreateMasterPassword extends StatelessWidget {
                           final salt = generateSalt();
                           await appStore.deriveAndCacheKey(password1.value, salt);
                           await appStore.getVault().saveMeta();
+                          await appStore.persistUnlockKey();
                           Get.off(() => const HomeScreen());
                         },
                         style: ElevatedButton.styleFrom(
