@@ -120,9 +120,38 @@ pub fn show_entry(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState) -> Option
             if visible.is_empty() {
                 muted(ui, "This entry has no values.");
             }
+            if let Some(tag) = tag_buttons(ui, &entry.tags) {
+                nav = Some(Nav::FilterTag(tag));
+            }
         });
     save_as_template_window(ui.ctx(), env, st, &entry);
     nav
+}
+
+/// The tags of an entry as small buttons, below the fields. Returns the clicked tag.
+fn tag_buttons(ui: &mut Ui, tags: &[String]) -> Option<String> {
+    if tags.is_empty() {
+        return None;
+    }
+    let mut clicked = None;
+    ui.add_space(10.0);
+    field_label(ui, "Tags");
+    ui.horizontal_wrapped(|ui| {
+        for tag in tags {
+            let text = RichText::new(tag).color(theme::SECONDARY).size(12.0);
+            let button = egui::Button::new(text)
+                .fill(theme::INPUT_FILL_BLUE)
+                .corner_radius(egui::CornerRadius::same(10));
+            if ui
+                .add(button)
+                .on_hover_text("Show entries with this tag")
+                .clicked()
+            {
+                clicked = Some(tag.clone());
+            }
+        }
+    });
+    clicked
 }
 
 /// "Save as template": asks a name and stores the entry fields without values.
@@ -312,6 +341,8 @@ pub struct EntryForm {
     pub attach_field: Option<String>,
     /// Text typed in the workspace tag input.
     pub ws_query: String,
+    /// Text typed in the tag input.
+    pub tag_query: String,
     pub error: Option<String>,
 }
 
@@ -348,16 +379,18 @@ impl EntryForm {
             attach_slot: PathSlot::default(),
             attach_field: None,
             ws_query: String::new(),
+            tag_query: String::new(),
             error: None,
         }
     }
 
     /// Replaces the fields, icon and icon color with those of `t`, keeping
-    /// id, title and workspaces (template chooser of a new entry).
+    /// id, title, workspaces and tags (template chooser of a new entry).
     fn apply_template(&mut self, t: &FormTemplate) {
         let mut e = VaultEntry::from_template(t, &self.entry.title);
         e.id = self.entry.id.clone();
         e.workspace_ids = std::mem::take(&mut self.entry.workspace_ids);
+        e.tags = std::mem::take(&mut self.entry.tags);
         self.entry = e;
         self.template_id = Some(t.id.clone());
         self.show.clear();
@@ -365,6 +398,7 @@ impl EntryForm {
         let mut o = VaultEntry::from_template(t, &self.original.title);
         o.id = self.original.id.clone();
         o.workspace_ids = self.original.workspace_ids.clone();
+        o.tags = self.original.tags.clone();
         self.original = o;
     }
 
@@ -394,7 +428,7 @@ enum RowAction {
 
 pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Nav> {
     let mut nav = None;
-    let (templates, workspaces) = {
+    let (templates, workspaces, all_tags) = {
         let v = env.session.vault();
         (
             v.templates.clone(),
@@ -402,6 +436,7 @@ pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Na
                 .iter()
                 .map(|w| (w.id.clone(), w.name.clone()))
                 .collect::<Vec<_>>(),
+            v.all_tags(),
         )
     };
 
@@ -493,6 +528,10 @@ pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Na
                     &mut form.ws_query,
                 );
             }
+
+            ui.add_space(8.0);
+            field_label(ui, "Tags");
+            tag_editor(ui, &mut form.entry, &all_tags, &mut form.tag_query);
         });
 
     icon_picker_window(
@@ -739,6 +778,9 @@ fn save_entry(env: &mut Env, form: &mut EntryForm) -> Option<Nav> {
         return None;
     }
     form.entry.title = form.entry.title.trim().to_string();
+    // A tag typed but not confirmed with Enter is not lost on Save.
+    let pending_tag = std::mem::take(&mut form.tag_query);
+    form.entry.add_tag(&pending_tag);
     for f in form.entry.fields.values_mut() {
         f.label = f.label.trim().to_string();
     }
@@ -863,8 +905,18 @@ mod tests {
         assert_eq!(form.entry.id, id);
         assert_eq!(form.entry.title, "Mail");
         assert_eq!(form.entry.workspace_ids, ["ws1"]);
+        assert!(form.entry.tags.is_empty());
         assert_eq!(form.template_id.as_deref(), Some("email"));
         assert!(form.entry.fields.contains_key("imap_port"));
+    }
+
+    #[test]
+    fn template_switch_keeps_the_tags() {
+        let defaults = FormTemplate::defaults();
+        let mut form = EntryForm::new_entry(Some(&defaults[0]), "");
+        form.entry.add_tag("Work");
+        form.apply_template(&defaults[1]);
+        assert_eq!(form.entry.tags, ["work"]);
     }
 
     #[test]

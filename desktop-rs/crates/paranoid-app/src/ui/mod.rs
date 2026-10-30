@@ -83,6 +83,8 @@ impl Env<'_> {
 /// Navigation requests returned by views.
 pub enum Nav {
     To(crate::view::View),
+    /// Show in the list only the entries with this tag.
+    FilterTag(String),
     Lock,
     /// Quit the application (bypasses hide-to-tray).
     Quit,

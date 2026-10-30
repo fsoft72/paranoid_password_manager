@@ -1,11 +1,11 @@
 //! Import from other password managers. Parsers produce source-neutral
-//! [`ImportItem`]s; [`apply_import`] turns them into self-describing entries and workspaces.
+//! [`ImportItem`]s; [`apply_import`] turns them into self-describing entries with tags.
 
 mod enpass;
 
 pub use enpass::parse_enpass;
 
-use crate::model::{validate_label, EntryField, FieldType, VaultEntry, Workspace};
+use crate::model::{validate_label, EntryField, FieldType, VaultEntry};
 use crate::store::Vault;
 use std::collections::{HashMap, HashSet};
 
@@ -35,7 +35,8 @@ pub struct ImportItem {
     pub title: String,
     pub category_name: String,
     pub fields: Vec<ImportField>,
-    pub folder_names: Vec<String>,
+    /// Source tags, stored as entry tags. Never mapped to workspaces.
+    pub tags: Vec<String>,
     pub attachments: Vec<ImportAttachment>,
 }
 
@@ -60,7 +61,6 @@ pub struct ImportSummary {
     pub created: usize,
     pub overwritten: usize,
     pub skipped_duplicates: usize,
-    pub workspaces_created: usize,
 }
 
 fn title_key(title: &str) -> String {
@@ -103,29 +103,9 @@ fn push_field(entry: &mut VaultEntry, name: &str, field_type: &str, sensitive: b
     entry.fields.insert(key, f);
 }
 
-fn workspace_for(vault: &mut Vault, name: &str, summary: &mut ImportSummary) -> Option<String> {
-    let name = name.trim();
-    if name.is_empty() {
-        return None;
-    }
-    if let Some(w) = vault
-        .workspaces
-        .iter()
-        .find(|w| w.name.to_lowercase() == name.to_lowercase())
-    {
-        return Some(w.id.clone());
-    }
-    let ws = Workspace::new(name);
-    let id = ws.id.clone();
-    vault.workspaces.push(ws);
-    vault.workspaces.sort_by_key(|w| w.name.to_lowercase());
-    summary.workspaces_created += 1;
-    Some(id)
-}
-
 /// Builds the entry of `item`: its fields in source order (sensitive ones as
-/// `password`), then the attachments as `file` fields.
-fn build_entry(vault: &mut Vault, item: &ImportItem, summary: &mut ImportSummary) -> VaultEntry {
+/// `password`), then the attachments as `file` fields, plus the item tags.
+fn build_entry(item: &ImportItem) -> VaultEntry {
     let mut entry = VaultEntry::new(&item.title);
     for f in &item.fields {
         let is_section = f.field_type == FieldType::SECTION;
@@ -147,12 +127,8 @@ fn build_entry(vault: &mut Vault, item: &ImportItem, summary: &mut ImportSummary
         push_field(&mut entry, &a.name, FieldType::FILE, false, &a.data_base64);
     }
 
-    for folder in &item.folder_names {
-        if let Some(id) = workspace_for(vault, folder, summary) {
-            if !entry.workspace_ids.contains(&id) {
-                entry.workspace_ids.push(id);
-            }
-        }
+    for tag in &item.tags {
+        entry.add_tag(tag);
     }
     entry
 }
@@ -161,7 +137,8 @@ fn build_entry(vault: &mut Vault, item: &ImportItem, summary: &mut ImportSummary
 ///
 /// `decide(index, item)` is called for every item whose title already exists
 /// (see [`find_conflicts`]) and picks overwrite or skip. Overwriting keeps the
-/// id of the existing entry so sync sees an update.
+/// id and the workspaces of the existing entry, so sync sees an update and the
+/// source (which has no workspaces) cannot remove the entry from them.
 pub fn apply_import(
     vault: &mut Vault,
     items: &[ImportItem],
@@ -187,18 +164,20 @@ pub fn apply_import(
                     summary.skipped_duplicates += 1;
                     continue;
                 }
-                let mut entry = build_entry(vault, item, &mut summary);
+                let mut entry = build_entry(item);
                 entry.id = id.clone();
                 match vault.entries.iter_mut().find(|e| e.id == id) {
-                    Some(slot) => *slot = entry,
+                    Some(slot) => {
+                        entry.workspace_ids = std::mem::take(&mut slot.workspace_ids);
+                        *slot = entry;
+                    }
                     None => vault.entries.push(entry),
                 }
                 overwritten.insert(id);
                 summary.overwritten += 1;
             }
             None => {
-                let entry = build_entry(vault, item, &mut summary);
-                vault.entries.push(entry);
+                vault.entries.push(build_entry(item));
                 summary.created += 1;
             }
         }

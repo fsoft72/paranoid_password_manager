@@ -289,3 +289,50 @@ fn touch_updates_timestamp() {
     e.touch();
     assert!(e.updated > 1);
 }
+
+#[test]
+fn tags_are_lower_case_unique_and_searchable() {
+    let mut e = VaultEntry::new("Example");
+    assert!(e.add_tag(" Work "));
+    assert!(!e.add_tag("WORK"));
+    assert!(!e.add_tag("   "));
+    assert_eq!(e.tags, ["work"]);
+    assert!(e.has_tag("WoRk"));
+    assert!(e.matches("WOR"));
+    assert!(!e.matches("home"));
+}
+
+#[test]
+fn tags_round_trip_and_are_omitted_when_empty() {
+    let mut e = VaultEntry::new("Example");
+    assert!(serde_json::to_value(&e).unwrap().get("__tags").is_none());
+
+    e.add_tag("work");
+    let j = serde_json::to_value(&e).unwrap();
+    assert_eq!(j["__tags"], json!(["work"]));
+    let back: VaultEntry = serde_json::from_value(j).unwrap();
+    assert_eq!(back.tags, ["work"]);
+    assert!(back.meta.is_empty());
+}
+
+#[test]
+fn tags_are_normalized_when_read() {
+    let e: VaultEntry =
+        serde_json::from_value(json!({"__id": "a", "__tags": ["Work", "work", " HOME "]})).unwrap();
+    assert_eq!(e.tags, ["work", "home"]);
+}
+
+#[test]
+fn tie_break_hash_ignores_missing_tags_but_sees_present_ones() {
+    let mut a = VaultEntry::new("Example");
+    let without = paranoid_core::migrate::tie_break_hash(&a);
+    a.add_tag("work");
+    assert_ne!(paranoid_core::migrate::tie_break_hash(&a), without);
+    let mut b = a.clone();
+    a.add_tag("home");
+    b.tags = vec!["home".into(), "work".into()];
+    assert_eq!(
+        paranoid_core::migrate::tie_break_hash(&a),
+        paranoid_core::migrate::tie_break_hash(&b)
+    );
+}

@@ -9,7 +9,7 @@ mod template;
 mod tombstone;
 mod workspace;
 
-pub use entry::VaultEntry;
+pub use entry::{normalize_tag, VaultEntry};
 pub use field::{make_key, validate_label, EntryField, FieldType, TemplateField, META_PREFIX};
 pub use manifest::SyncManifest;
 pub use otp_entry::{OtpAlgorithm, OtpEntry};

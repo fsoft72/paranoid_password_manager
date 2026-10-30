@@ -37,7 +37,7 @@ fn parse_skips_trashed_archived_and_empty() {
     assert_eq!((r.skipped_trashed, r.skipped_archived), (1, 1));
     let item = &r.items[0];
     assert_eq!(item.title, "Mail");
-    assert_eq!(item.folder_names, vec!["Work"]);
+    assert_eq!(item.tags, vec!["Work"]);
     let names: Vec<_> = item.fields.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["User", "Password", "Secret", "Notes"]);
     assert_eq!(item.attachments.len(), 1);
@@ -55,7 +55,8 @@ fn apply_builds_self_describing_entries_without_templates() {
     let templates_before = v.templates.clone();
     let r = parse_enpass(&export()).unwrap();
     let s = apply_import(&mut v, &r.items, &mut |_, _| ConflictDecision::Skip);
-    assert_eq!((s.created, s.workspaces_created), (1, 1));
+    assert_eq!(s.created, 1);
+    assert!(v.workspaces.is_empty()); // Enpass has no workspaces
     assert_eq!(v.templates, templates_before); // no template created
 
     let e = &v.entries[0];
@@ -72,7 +73,8 @@ fn apply_builds_self_describing_entries_without_templates() {
     assert_eq!(by_label("Key.jks").field_type, FieldType::FILE);
     assert_eq!(by_label("Key.jks").value, "AAAA");
     assert!(!e.fields.values().any(|f| f.label == "Empty")); // empty values skipped
-    assert_eq!(e.workspace_ids, vec![v.workspaces[0].id.clone()]);
+    assert!(e.workspace_ids.is_empty());
+    assert_eq!(e.tags, ["work"]); // tags are always lower case
     assert!(e.fields.keys().all(|k| !k.starts_with("__")));
 }
 
@@ -112,5 +114,31 @@ fn conflicts_overwrite_keep_id_or_skip() {
     assert_eq!((s.overwritten, v.entries.len()), (1, 1));
     assert_eq!(v.entries[0].id, id);
     assert_eq!(v.templates.len(), 2); // only the defaults
-    assert_eq!(v.workspaces.len(), 1);
+    assert!(v.workspaces.is_empty());
+}
+
+#[test]
+fn overwrite_keeps_the_workspaces_of_the_existing_entry() {
+    let (_d, mut v) = vault();
+    let r = parse_enpass(&export()).unwrap();
+    apply_import(&mut v, &r.items, &mut |_, _| ConflictDecision::Skip);
+    v.entries[0].workspace_ids = vec!["ws1".into()];
+
+    apply_import(&mut v, &r.items, &mut |_, _| ConflictDecision::Overwrite);
+    assert_eq!(v.entries[0].workspace_ids, ["ws1"]);
+    assert_eq!(v.entries[0].tags, ["work"]);
+}
+
+#[test]
+fn folders_become_normalized_unique_tags() {
+    let (_d, mut v) = vault();
+    let src = json!({
+        "folders": [{"uuid": "a", "title": " Work "}, {"uuid": "b", "title": "WORK"}, {"uuid": "c", "title": "Home"}],
+        "items": [{"title": "X", "folders": ["a", "b", "c", "unknown"]}]
+    })
+    .to_string();
+    let r = parse_enpass(&src).unwrap();
+    apply_import(&mut v, &r.items, &mut |_, _| ConflictDecision::Skip);
+    assert_eq!(v.entries[0].tags, ["work", "home"]);
+    assert_eq!(v.all_tags(), ["home", "work"]);
 }

@@ -1,6 +1,7 @@
 use super::{Env, Toast, ToastKind, Toasts};
 use crate::{icons, theme};
 use eframe::egui::{self, Align2, Color32, FontId, Response, RichText, Sense, Ui};
+use paranoid_core::model::{normalize_tag, VaultEntry};
 
 /// Vertical inner margin of every text input.
 const INPUT_V_MARGIN: f32 = 9.0;
@@ -196,6 +197,75 @@ pub fn workspace_tags(
     }
 }
 
+/// Tags from `all` not yet in `selected` that contain `query`. An empty query
+/// suggests nothing.
+pub fn free_tag_suggestions<'a>(
+    all: &'a [String],
+    selected: &[String],
+    query: &str,
+) -> Vec<&'a String> {
+    let q = normalize_tag(query);
+    if q.is_empty() {
+        return vec![];
+    }
+    all.iter()
+        .filter(|t| !selected.contains(t) && t.contains(&q))
+        .take(MAX_TAG_SUGGESTIONS)
+        .collect()
+}
+
+/// Small rounded chip that shows `text` with a "x" button. Returns true when
+/// the "x" is clicked.
+pub fn removable_chip(ui: &mut Ui, text: &str, tip: &str) -> bool {
+    let mut clicked = false;
+    egui::Frame::new()
+        .fill(theme::INPUT_FILL_BLUE)
+        .corner_radius(egui::CornerRadius::same(10))
+        .inner_margin(egui::Margin::symmetric(8, 2))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(text).color(theme::SECONDARY).size(12.0));
+                let x = egui::Button::new(RichText::new("\u{d7}").size(12.0)).frame(false);
+                clicked = ui.add(x).on_hover_text(tip).clicked();
+            });
+        });
+    clicked
+}
+
+/// Tag editor of an entry: the current tags (each with a small "x"), an input
+/// that is forced to lower case and suggests the tags in `all`. Enter adds the
+/// typed text, even when it is a new tag.
+pub fn tag_editor(ui: &mut Ui, entry: &mut VaultEntry, all: &[String], query: &mut String) {
+    let mut remove = None;
+    ui.horizontal_wrapped(|ui| {
+        for tag in &entry.tags {
+            if removable_chip(ui, tag, "Remove") {
+                remove = Some(tag.clone());
+            }
+        }
+    });
+    if let Some(tag) = remove {
+        entry.tags.retain(|t| t != &tag);
+    }
+
+    let resp = text_input(ui, query, "Add tag...");
+    *query = query.to_lowercase();
+    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    let mut pick = (enter && !query.trim().is_empty()).then(|| query.clone());
+    ui.horizontal_wrapped(|ui| {
+        for tag in free_tag_suggestions(all, &entry.tags, query) {
+            if ui.button(tag.as_str()).clicked() {
+                pick = Some(tag.clone());
+            }
+        }
+    });
+    if let Some(tag) = pick {
+        entry.add_tag(&tag);
+        query.clear();
+        resp.request_focus();
+    }
+}
+
 /// Copy button that copies via the clipboard manager and shows a toast.
 pub fn copy_button(ui: &mut Ui, env: &mut Env, value: &str, sensitive: bool, what: &str) {
     if icon_button(ui, "🗐", "Copy").clicked() {
@@ -259,7 +329,7 @@ pub fn clean_path(s: &str) -> std::path::PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::tag_suggestions;
+    use super::{free_tag_suggestions, tag_suggestions};
 
     fn all() -> Vec<(String, String)> {
         ["Work", "Home", "Homelab", "Bank"]
@@ -267,6 +337,18 @@ mod tests {
             .enumerate()
             .map(|(i, n)| (format!("w{i}"), n.to_string()))
             .collect()
+    }
+
+    #[test]
+    fn free_tag_suggestions_match_lower_cased_query_and_skip_selected() {
+        let all = [
+            "bank".to_string(),
+            "home".to_string(),
+            "homelab".to_string(),
+        ];
+        let got = free_tag_suggestions(&all, &["home".to_string()], " HOM ");
+        assert_eq!(got, [&all[2]]);
+        assert!(free_tag_suggestions(&all, &[], "  ").is_empty());
     }
 
     #[test]

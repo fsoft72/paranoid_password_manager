@@ -242,6 +242,7 @@ fn migrate_entry(e: &Value, template: Option<&Value>) -> VaultEntry {
                     .collect()
             })
             .unwrap_or_default(),
+        tags: vec![],
         created: updated,
         updated,
         fields,
@@ -280,7 +281,8 @@ pub fn migrate_v1(vault: &Value, templates: &Value) -> (Value, Value) {
 /// versions of an entry with the same `__updated` (the greater hash wins).
 ///
 /// Canonical form (UTF-8): title, icon, icon color and the sorted workspace ids
-/// joined by `,`, one per line; then one line per field in `__fields` order:
+/// joined by `,`, one per line; then, only when the entry has tags, the sorted
+/// tags joined by `,` on their own line; then one line per field in `__fields` order:
 /// key, label, type, value, sensitive (`1`/`0`), required (`1`/`0`) separated by tabs.
 pub fn tie_break_hash(e: &VaultEntry) -> String {
     let mut ws: Vec<&str> = e.workspace_ids.iter().map(String::as_str).collect();
@@ -293,6 +295,12 @@ pub fn tie_break_hash(e: &VaultEntry) -> String {
         e.icon_color.as_deref().unwrap_or(""),
         ws.join(",")
     );
+    if !e.tags.is_empty() {
+        let mut tags: Vec<&str> = e.tags.iter().map(String::as_str).collect();
+        tags.sort_unstable();
+        s.push_str(&tags.join(","));
+        s.push('\n');
+    }
     for (k, f) in &e.fields {
         s.push_str(&format!(
             "{k}\t{}\t{}\t{}\t{}\t{}\n",

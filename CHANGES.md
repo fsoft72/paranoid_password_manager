@@ -1,5 +1,13 @@
 # Changes
 
+## 2026-10-30 - desktop-rs: entry tags, Enpass tags are no longer workspaces
+
+- Entries have free-form tags (optional `__tags` metadata, written only when present; data format stays 2). Tags are always lower case, trimmed and unique, also when read from disk.
+- The Enpass import stores Enpass tags (the export's `folders`) as entry tags and no longer creates or assigns workspaces. Overwriting a duplicate keeps the workspaces of the existing entry. Workspaces created by earlier imports are not converted. The import still creates no templates.
+- Entry view: tags are shown as small buttons below the fields; clicking one lists every entry with that tag (search and workspace are cleared, the filter shows as a chip with an "x" above the list). The search box also matches tags. The entry editor adds and removes tags, with suggestions from the tags already in use.
+- The sync tie-break hash includes the sorted tags on their own line, only when the entry has tags, so hashes of entries without tags do not change.
+- Removed the legacy `work/scripts/enpass_import.py`, which still produced templates in the old format.
+
 ## 2026-10-21 - android: upgrade plugins that applied KGP
 
 - Upgraded `no_screenshot` to ^2.0.1 and `shared_preferences_android` to 2.5.1 (via `pubspec.lock`), which no longer apply the Kotlin Gradle Plugin.

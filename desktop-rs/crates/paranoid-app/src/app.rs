@@ -49,6 +49,8 @@ struct MainState {
     tab: Tab,
     prev_tab: Tab,
     search: String,
+    /// When set, the password list shows only the entries with this tag.
+    tag_filter: Option<String>,
     view: View,
     confirm: Option<Confirm>,
     /// Navigation held back until the user discards the unsaved entry edits.
@@ -112,6 +114,7 @@ impl ParanoidApp {
                 tab: Tab::Passwords,
                 prev_tab: Tab::Passwords,
                 search: String::new(),
+                tag_filter: None,
                 view: View::Welcome,
                 confirm: None,
                 leave: None,
@@ -163,6 +166,7 @@ impl ParanoidApp {
             tab: Tab::Passwords,
             prev_tab: Tab::Passwords,
             search: String::new(),
+            tag_filter: None,
             view: View::Welcome,
             confirm: None,
             leave: None,
@@ -182,6 +186,7 @@ impl ParanoidApp {
         self.main.view = View::Welcome;
         self.main.confirm = None;
         self.main.search.clear();
+        self.main.tag_filter = None;
         self.screen = Screen::Unlock;
     }
 
@@ -442,7 +447,16 @@ impl ParanoidApp {
                 });
                 ui.add_space(4.0);
                 let n = match main.tab {
-                    Tab::Passwords => entry_list(ui, &mut env, &main.search, &main.view),
+                    Tab::Passwords => {
+                        tag_filter_chip(ui, &mut main.tag_filter);
+                        entry_list(
+                            ui,
+                            &mut env,
+                            &main.search,
+                            main.tag_filter.as_deref(),
+                            &main.view,
+                        )
+                    }
                     Tab::Otp => otp_list(ui, &mut env, &main.search),
                 };
                 if n.is_some() {
@@ -511,6 +525,7 @@ impl ParanoidApp {
         self.guard_unsaved_entry(ctx, &mut nav);
         match nav {
             Some(Nav::To(v)) => self.main.view = v,
+            Some(Nav::FilterTag(tag)) => self.filter_by_tag(tag),
             Some(Nav::Lock) => self.lock(),
             Some(Nav::Quit) => self.quit(ctx),
             None => {}
@@ -519,6 +534,21 @@ impl ParanoidApp {
 }
 
 impl ParanoidApp {
+    /// Lists every entry with `tag`: search and workspace are cleared so that
+    /// no entry with that tag stays hidden.
+    fn filter_by_tag(&mut self, tag: String) {
+        self.main.tag_filter = Some(tag);
+        self.main.search.clear();
+        if self.workspace.is_empty() {
+            return;
+        }
+        self.workspace.clear();
+        self.settings.current_workspace_id.clear();
+        if let Err(e) = self.settings.save(&self.paths.settings_path) {
+            self.toasts.err(format!("Cannot save settings: {e}"));
+        }
+    }
+
     /// Holds back `nav` (or a tab switch) that would drop unsaved entry edits
     /// and asks "Discard changes?"; a confirmed discard releases it.
     fn guard_unsaved_entry(&mut self, ctx: &egui::Context, nav: &mut Option<Nav>) {
@@ -642,7 +672,24 @@ fn workspace_combo(ui: &mut egui::Ui, env: &mut Env) {
     }
 }
 
-fn entry_list(ui: &mut egui::Ui, env: &mut Env, search: &str, view: &View) -> Option<Nav> {
+/// The active tag filter above the password list; its "x" removes the filter.
+fn tag_filter_chip(ui: &mut egui::Ui, tag_filter: &mut Option<String>) {
+    let Some(tag) = tag_filter.as_deref() else {
+        return;
+    };
+    if removable_chip(ui, tag, "Remove filter") {
+        *tag_filter = None;
+    }
+    ui.add_space(4.0);
+}
+
+fn entry_list(
+    ui: &mut egui::Ui,
+    env: &mut Env,
+    search: &str,
+    tag: Option<&str>,
+    view: &View,
+) -> Option<Nav> {
     struct Row {
         id: String,
         title: String,
@@ -656,6 +703,7 @@ fn entry_list(ui: &mut egui::Ui, env: &mut Env, search: &str, view: &View) -> Op
         let mut r: Vec<Row> = v
             .search_entries(search, Some(&ws))
             .into_iter()
+            .filter(|e| tag.is_none_or(|t| e.has_tag(t)))
             .map(|e| {
                 // First visible plain value as subtitle; the icon is the entry's own.
                 let sub = e
@@ -692,7 +740,7 @@ fn entry_list(ui: &mut egui::Ui, env: &mut Env, search: &str, view: &View) -> Op
         ui.vertical_centered(|ui| {
             muted(
                 ui,
-                if search.is_empty() {
+                if search.is_empty() && tag.is_none() {
                     "Nothing here yet. Use “+ New password”."
                 } else {
                     "No matches."

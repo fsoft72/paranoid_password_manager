@@ -386,6 +386,18 @@ impl Vault {
             .collect()
     }
 
+    /// Every tag used by an entry, sorted and without duplicates.
+    pub fn all_tags(&self) -> Vec<String> {
+        let mut tags: Vec<String> = self
+            .entries
+            .iter()
+            .flat_map(|e| e.tags.iter().cloned())
+            .collect();
+        tags.sort_unstable();
+        tags.dedup();
+        tags
+    }
+
     // ---- templates ---------------------------------------------------------
 
     pub fn template(&self, id: &str) -> Option<&FormTemplate> {

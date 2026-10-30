@@ -1,4 +1,5 @@
-//! Parser for the unencrypted JSON export of Enpass.
+//! Parser for the unencrypted JSON export of Enpass. Enpass exports its tags
+//! in the `folders` list.
 
 use super::{ImportAttachment, ImportField, ImportItem, ImportParseResult};
 use crate::model::FieldType;
@@ -156,7 +157,7 @@ pub fn parse_enpass(source: &str) -> Result<ImportParseResult> {
                 value: note.into(),
             });
         }
-        let folder_names = raw["folders"]
+        let tags = raw["folders"]
             .as_array()
             .map(|a| {
                 a.iter()
@@ -173,7 +174,7 @@ pub fn parse_enpass(source: &str) -> Result<ImportParseResult> {
             title: str_of(raw, "title").trim().into(),
             category_name: category_name(raw),
             fields,
-            folder_names,
+            tags,
             attachments: parse_attachments(&raw["attachments"]),
         });
     }

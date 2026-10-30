@@ -50,7 +50,7 @@ pub fn import(ui: &mut Ui, env: &mut Env, f: &mut ImportForm) -> Option<Nav> {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         card(ui, |ui| {
             field_label(ui, "Source: Enpass (unencrypted JSON export)");
-            muted(ui, "Trashed and archived items are not imported. Folders become workspaces.");
+            muted(ui, "Trashed and archived items are not imported. Enpass tags become entry tags.");
             ui.horizontal(|ui| {
                 ui.add(crate::ui::widgets::input(&mut f.path).hint_text("Enpass .json file").desired_width(ui.available_width() - 90.0));
                 if ui.button("Browse…").clicked() {
@@ -183,8 +183,8 @@ fn run_import(env: &mut Env, f: &mut ImportForm) -> Option<Nav> {
         return None;
     }
     env.toasts.ok(format!(
-        "Imported: {} created, {} overwritten, {} skipped duplicates, {} workspaces created",
-        s.created, s.overwritten, s.skipped_duplicates, s.workspaces_created
+        "Imported: {} created, {} overwritten, {} skipped duplicates",
+        s.created, s.overwritten, s.skipped_duplicates
     ));
     Some(Nav::To(View::Welcome))
 }

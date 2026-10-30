@@ -11,9 +11,15 @@ const K_TITLE: &str = "__title";
 const K_ICON: &str = "__icon";
 const K_ICON_COLOR: &str = "__iconColor";
 const K_WORKSPACES: &str = "__workspaceIds";
+const K_TAGS: &str = "__tags";
 const K_CREATED: &str = "__created";
 const K_UPDATED: &str = "__updated";
 const K_FIELDS: &str = "__fields";
+
+/// Canonical form of a tag: trimmed and always lower case.
+pub fn normalize_tag(tag: &str) -> String {
+    tag.trim().to_lowercase()
+}
 
 /// A self-describing vault entry (data format 2).
 ///
@@ -26,6 +32,8 @@ pub struct VaultEntry {
     pub icon: Option<String>,
     pub icon_color: Option<String>,
     pub workspace_ids: Vec<String>,
+    /// Free-form tags, always normalized by [`normalize_tag`] and unique.
+    pub tags: Vec<String>,
     /// Creation time, ms since epoch UTC.
     pub created: i64,
     /// Last modification, ms since epoch UTC (sync merge key).
@@ -44,6 +52,10 @@ impl Serialize for VaultEntry {
         m.serialize_entry(K_ICON, &self.icon)?;
         m.serialize_entry(K_ICON_COLOR, &self.icon_color)?;
         m.serialize_entry(K_WORKSPACES, &self.workspace_ids)?;
+        // Written only when present, so entries without tags keep their shape.
+        if !self.tags.is_empty() {
+            m.serialize_entry(K_TAGS, &self.tags)?;
+        }
         m.serialize_entry(K_CREATED, &self.created)?;
         m.serialize_entry(K_UPDATED, &self.updated)?;
         for (k, v) in self
@@ -79,6 +91,10 @@ impl<'de> Deserialize<'de> for VaultEntry {
             Value::Null => vec![],
             v => serde_json::from_value(v).map_err(D::Error::custom)?,
         };
+        let raw_tags: Vec<String> = match take(&mut obj, K_TAGS) {
+            Value::Null => vec![],
+            v => serde_json::from_value(v).map_err(D::Error::custom)?,
+        };
         let created = take(&mut obj, K_CREATED).as_i64().unwrap_or(0);
         let updated = take(&mut obj, K_UPDATED).as_i64().unwrap_or(0);
         let order: Vec<String> = match take(&mut obj, K_FIELDS) {
@@ -110,17 +126,22 @@ impl<'de> Deserialize<'de> for VaultEntry {
         }
         fields.extend(found);
 
-        Ok(Self {
+        let mut entry = Self {
             id,
             title,
             icon,
             icon_color,
             workspace_ids,
+            tags: vec![],
             created,
             updated,
             fields,
             meta,
-        })
+        };
+        for t in &raw_tags {
+            entry.add_tag(t);
+        }
+        Ok(entry)
     }
 }
 
@@ -134,6 +155,7 @@ impl VaultEntry {
             icon: None,
             icon_color: None,
             workspace_ids: vec![],
+            tags: vec![],
             created: now,
             updated: now,
             fields: IndexMap::new(),
@@ -231,13 +253,32 @@ impl VaultEntry {
             .collect()
     }
 
-    /// Case-insensitive match on title, non-sensitive field values and the
-    /// labels of fields that hold a value (a label is never secret, so the
+    /// Adds `tag` in its normalized form. Returns false when it is empty or
+    /// already present.
+    pub fn add_tag(&mut self, tag: &str) -> bool {
+        let tag = normalize_tag(tag);
+        if tag.is_empty() || self.tags.contains(&tag) {
+            return false;
+        }
+        self.tags.push(tag);
+        true
+    }
+
+    /// True when the entry has `tag` (compared in its normalized form).
+    pub fn has_tag(&self, tag: &str) -> bool {
+        self.tags.contains(&normalize_tag(tag))
+    }
+
+    /// Case-insensitive match on title, tags, non-sensitive field values and
+    /// the labels of fields that hold a value (a label is never secret, so the
     /// labels of sensitive fields match too). A `password` field is never
     /// matched by value, even with `sensitive` unticked.
     pub fn matches(&self, query: &str) -> bool {
         let q = query.trim().to_lowercase();
         if self.title.to_lowercase().contains(&q) {
+            return true;
+        }
+        if self.tags.iter().any(|t| t.contains(&q)) {
             return true;
         }
         self.fields
