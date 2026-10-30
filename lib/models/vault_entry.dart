@@ -14,9 +14,13 @@ const _K_TITLE = '__title';
 const _K_ICON = '__icon';
 const _K_ICON_COLOR = '__iconColor';
 const _K_WORKSPACES = '__workspaceIds';
+const _K_TAGS = '__tags';
 const _K_CREATED = '__created';
 const _K_UPDATED = '__updated';
 const _K_FIELDS = '__fields';
+
+/// Canonical form of a tag: trimmed and always lower case.
+String normalizeTag(String tag) => tag.trim().toLowerCase();
 
 /// A self-describing vault entry (data format 2).
 ///
@@ -38,6 +42,9 @@ class VaultEntry {
 
   /// Workspace IDs this entry belongs to. Empty list = unassigned.
   final RxList<String> workspaceIds = <String>[].obs;
+
+  /// Free-form tags, always normalized by [normalizeTag] and unique.
+  final RxList<String> tags = <String>[].obs;
 
   /// Creation time, ms since epoch UTC.
   int created;
@@ -106,11 +113,20 @@ class VaultEntry {
       }
     }
 
+    final rawTags = json[_K_TAGS];
+    if (rawTags != null && rawTags is! List) throw const FormatException('__tags must be a list');
+    if (rawTags is List) {
+      for (final t in rawTags) {
+        if (t is! String) throw const FormatException('__tags must hold strings');
+        e.addTag(t);
+      }
+    }
+
     final rawOrder = json[_K_FIELDS];
     final order = rawOrder is List ? rawOrder.whereType<String>().toList() : <String>[];
 
     // Every non-metadata object is a field; anything else is kept verbatim.
-    const known = {_K_ID, _K_TITLE, _K_ICON, _K_ICON_COLOR, _K_WORKSPACES, _K_CREATED, _K_UPDATED, _K_FIELDS};
+    const known = {_K_ID, _K_TITLE, _K_ICON, _K_ICON_COLOR, _K_WORKSPACES, _K_TAGS, _K_CREATED, _K_UPDATED, _K_FIELDS};
     final found = LinkedHashMap<String, EntryField>();
     for (final kv in json.entries) {
       if (known.contains(kv.key)) continue;
@@ -142,6 +158,8 @@ class VaultEntry {
       _K_ICON: icon,
       _K_ICON_COLOR: iconColor,
       _K_WORKSPACES: workspaceIds.toList(),
+      // Written only when present, so entries without tags keep their shape.
+      if (tags.isNotEmpty) _K_TAGS: tags.toList(),
       _K_CREATED: created,
       _K_UPDATED: updated,
       for (final m in meta.entries)
@@ -216,13 +234,26 @@ class VaultEntry {
         .toList();
   }
 
-  /// Case-insensitive match on title, non-sensitive field values and the
+  /// Adds [tag] in its normalized form. Returns false when it is empty or
+  /// already present.
+  bool addTag(String tag) {
+    final t = normalizeTag(tag);
+    if (t.isEmpty || tags.contains(t)) return false;
+    tags.add(t);
+    return true;
+  }
+
+  /// True when the entry has [tag] (compared in its normalized form).
+  bool hasTag(String tag) => tags.contains(normalizeTag(tag));
+
+  /// Case-insensitive match on title, tags, non-sensitive field values and the
   /// labels of fields that hold a value (a label is never secret, so the
   /// labels of sensitive fields match too). A `password` field is never
   /// matched by value, even with `sensitive` unticked.
   bool match(String query) {
     final q = query.trim().toLowerCase();
     if (title.toLowerCase().contains(q)) return true;
+    if (tags.any((t) => t.contains(q))) return true;
     for (final f in fields.values) {
       if (f.value.isEmpty) continue;
       if (f.label.toLowerCase().contains(q)) return true;

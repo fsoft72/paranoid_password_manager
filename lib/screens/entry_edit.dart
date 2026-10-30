@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:liwe3/components/tag_input.dart';
 import '../components/gradient_background.dart';
 import '../components/icon_dialog.dart';
+import '../components/tag_editor.dart';
 import '../components/workspace_checkbox_list.dart';
 import '../config/app_colors.dart';
 import '../icons.dart';
@@ -19,7 +19,7 @@ import '../controllers/entry_edit_controller.dart';
 import '../utils/snackbar_helper.dart';
 
 /// Edits a self-describing entry: title, icon, the ordered list of fields
-/// (value, label, type, sensitive / required flags, reorder, remove) and
+/// (value, label, type, sensitive / required flags, reorder, remove), tags and
 /// workspaces. Changes are made on a working copy and stored on Save.
 class EntryEditScreen extends StatefulWidget {
   /// The entry to edit (a new entry or one of the vault).
@@ -92,6 +92,7 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
       );
       return;
     }
+    controller.commitPendingTag();
     entry.touch();
     appStore.getVault().addEntry(entry);
     Get.offAll(() => const HomeScreen());
@@ -136,12 +137,7 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
             ],
           ),
           body: GradientBackground(
-            child: Column(
-              children: [
-                Expanded(child: _fieldsList(context)),
-                TagInput(),
-              ],
-            ),
+            child: _fieldsList(context),
           ),
           floatingActionButton: Container(
             decoration: BoxDecoration(
@@ -167,7 +163,7 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
     );
   }
 
-  /// The reorderable list of fields, with the workspaces section as footer.
+  /// The reorderable list of fields, with tags and workspaces as footer.
   Widget _fieldsList(BuildContext context) {
     final keys = entry.fields.keys.toList();
     return ReorderableListView.builder(
@@ -175,7 +171,14 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
       buildDefaultDragHandles: false,
       itemCount: keys.length,
       onReorderItem: controller.moveField,
-      footer: _buildWorkspaceSection(context),
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionHeader(context, 'Tags'),
+          TagEditor(controller: controller, allTags: _allTags()),
+          _buildWorkspaceSection(context),
+        ],
+      ),
       itemBuilder: (context, index) {
         final key = keys[index];
         return _fieldCard(context, key, entry.fields[key]!, index);
@@ -457,12 +460,41 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
     if (confirmed == true) controller.removeField(key);
   }
 
+  /// Every tag used in the vault.
+  List<String> _allTags() => appStore.vault.value.allTags;
+
+  /// Title of a section below the fields.
+  Widget _sectionHeader(BuildContext context, String title) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 24.0, bottom: 8.0),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: colorScheme.primary.withAlpha(15),
+          borderRadius: BorderRadius.circular(8),
+          border: Border(
+            bottom: BorderSide(color: colorScheme.primary.withAlpha(25), width: 0.5),
+          ),
+        ),
+        child: Text(
+          title,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: colorScheme.primary.withAlpha(200),
+            letterSpacing: 0.5,
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Renders the "Workspaces" section at the bottom of the edit form.
   ///
   /// One CheckboxListTile per existing workspace; toggling adds/removes the
   /// workspace ID on the entry. Hidden entirely when no workspaces exist.
   Widget _buildWorkspaceSection(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     return Obx(() => WorkspaceCheckboxList(
           // toList() reads the RxList inside the builder, so Obx tracks it.
           workspaces: appStore.workspaceVault.workspaces.toList(),
@@ -476,28 +508,7 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
               entry.workspaceIds.remove(id);
             }
           },
-          header: Padding(
-            padding: const EdgeInsets.only(top: 24.0, bottom: 8.0),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: colorScheme.primary.withAlpha(15),
-                borderRadius: BorderRadius.circular(8),
-                border: Border(
-                  bottom: BorderSide(color: colorScheme.primary.withAlpha(25), width: 0.5),
-                ),
-              ),
-              child: Text(
-                'Workspaces',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.primary.withAlpha(200),
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ),
-          ),
+          header: _sectionHeader(context, 'Workspaces'),
         ));
   }
 }

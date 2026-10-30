@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-10-30 - flutter: entry tags
+
+- Same `__tags` format and tie-break rule as desktop-rs: optional metadata, always lower case, trimmed and unique, also when read from disk.
+- Entry view: tags are small buttons below the fields; tapping one goes back to the list filtered by that tag (search and workspace are cleared, the filter shows as a chip with a delete button). The search box also matches tags.
+- Entry editor: real tag editor with suggestions, in place of the `TagInput` placeholder from `liwe3` that was never connected to the entry.
+
 ## 2026-10-30 - flutter: removed the Enpass import
 
 - The Enpass import now lives only in desktop-rs. Removed `lib/import/`, `lib/screens/import_others_screen.dart`, the "Import from others..." menu item and their tests.

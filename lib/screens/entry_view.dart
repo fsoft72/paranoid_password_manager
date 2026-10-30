@@ -125,6 +125,34 @@ class EntryViewScreen extends StatelessWidget {
     );
   }
 
+  /// The tags as small buttons, below the fields. Tapping one goes back to the
+  /// list filtered by that tag.
+  Widget _buildTags(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Tags', style: TextStyle(color: colorScheme.primary.withAlpha(180), fontSize: 12)),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final tag in vaultEntry.tags)
+                ActionChip(
+                  label: Text(tag),
+                  onPressed: () {
+                    appStore.filterByTag(tag);
+                    Navigator.of(context).pop();
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Fields shown by the view: non-empty fields, and a section only when a
   /// shown field follows it before the next section.
   List<MapEntry<String, EntryField>> _visibleFields() {
@@ -444,6 +472,8 @@ class EntryViewScreen extends StatelessWidget {
                             ? _buildSection(ctx, kv.value)
                             : _buildField(ctx, kv.value),
                       )),
+
+                  if (vaultEntry.tags.isNotEmpty) _buildTags(context),
 
                   // Metadata section at bottom
                   Container(

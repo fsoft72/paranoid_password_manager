@@ -283,12 +283,17 @@ int _compareCodePoints(String a, String b) {
 /// versions of an entry with the same `__updated` (the greater hash wins).
 ///
 /// Canonical form (UTF-8): title, icon, icon color and the sorted workspace ids
-/// joined by `,`, one per line; then one line per field in `__fields` order:
+/// joined by `,`, one per line; then, only when the entry has tags, the sorted
+/// tags joined by `,` on their own line; then one line per field in `__fields` order:
 /// key, label, type, value, sensitive (`1`/`0`), required (`1`/`0`) separated by tabs.
 String tieBreakHash(VaultEntry e) {
   final ws = e.workspaceIds.toList()..sort(_compareCodePoints);
   String flag(bool b) => b ? '1' : '0';
   final s = StringBuffer('${e.title}\n${e.icon ?? ''}\n${e.iconColor ?? ''}\n${ws.join(',')}\n');
+  if (e.tags.isNotEmpty) {
+    final tags = e.tags.toList()..sort(_compareCodePoints);
+    s.write('${tags.join(',')}\n');
+  }
   for (final kv in e.fields.entries) {
     final f = kv.value;
     s.write('${kv.key}\t${f.label}\t${f.type}\t${f.value}\t${flag(f.sensitive)}\t${flag(f.required)}\n');

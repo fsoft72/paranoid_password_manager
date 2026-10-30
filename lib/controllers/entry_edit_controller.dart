@@ -11,6 +11,9 @@ class EntryEditController extends GetxController {
   /// Working copy edited by the form.
   final VaultEntry vaultEntry;
 
+  /// Text typed in the tag input and not confirmed yet.
+  String pendingTag = '';
+
   /// JSON of the working copy as last marked clean, to detect unsaved changes.
   late String _clean;
 
@@ -115,6 +118,24 @@ class EntryEditController extends GetxController {
     if (oldIndex < 0 || oldIndex >= keys.length) return;
     vaultEntry.moveField(keys[oldIndex], newIndex);
     update();
+  }
+
+  /// Adds [tag] to the entry (normalized; empty or duplicate tags are ignored).
+  void addTag(String tag) {
+    vaultEntry.addTag(tag);
+    update();
+  }
+
+  /// Removes [tag] from the entry.
+  void removeTag(String tag) {
+    vaultEntry.tags.remove(tag);
+    update();
+  }
+
+  /// Adds the tag typed but not confirmed, so it is not lost on Save.
+  void commitPendingTag() {
+    vaultEntry.addTag(pendingTag);
+    pendingTag = '';
   }
 
   /// Labels of the required fields still empty; saving is blocked while not empty.

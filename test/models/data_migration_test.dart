@@ -171,6 +171,18 @@ void main() {
     expect(tieBreakHash(e), 'e82bf47c25d2cd0d8cb72f5167101d17346e4a9788e496c285c1eb2d71a75ec2');
   });
 
+  test('tie break hash ignores missing tags and sorts present ones', () {
+    final e = VaultEntry.fromJson(_json('tiebreak.json')['a'] as Map<String, dynamic>);
+    final base = tieBreakHash(e);
+    e.addTag('work');
+    e.addTag('home');
+    const canonical = 'Tie ☕\nweb\n\nw1,w2\nhome,work\n'
+        'login\tLogin\ttext\tme@x.ch\t0\t0\n'
+        'password\tPassword\tpassword\tp\tw\n€\t1\t1\n';
+    expect(tieBreakHash(e), isNot(base));
+    expect(tieBreakHash(e), sha256.convert(utf8.encode(canonical)).toString());
+  });
+
   test('tiebreak fixture picks the same winner as Rust', () {
     final f = _json('tiebreak.json');
     final a = VaultEntry.fromJson(f['a'] as Map<String, dynamic>);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:paranoid_password_manager/components/tag_editor.dart';
 import 'package:paranoid_password_manager/config/template_field_types.dart';
 import 'package:paranoid_password_manager/controllers/entry_edit_controller.dart';
 import 'package:paranoid_password_manager/models/vault_entry.dart';
@@ -32,6 +33,27 @@ void main() {
       expect(c.isDirty, isTrue);
       c.markClean();
       expect(c.isDirty, isFalse);
+    });
+  });
+
+  group('EntryEditController tags', () {
+    test('adds lower case tags, removes them and commits the pending one', () {
+      final c = EntryEditController(vaultEntry: _entry());
+      c.addTag('Work');
+      expect(c.vaultEntry.tags, ['work']);
+      expect(c.isDirty, isTrue);
+      c.pendingTag = 'HOME';
+      c.commitPendingTag();
+      expect(c.vaultEntry.tags, ['work', 'home']);
+      expect(c.pendingTag, isEmpty);
+      c.removeTag('work');
+      expect(c.vaultEntry.tags, ['home']);
+    });
+
+    test('suggestions match the lower cased query and skip selected tags', () {
+      const all = ['bank', 'home', 'homelab'];
+      expect(tagSuggestions(all, ['home'], ' HOM '), ['homelab']);
+      expect(tagSuggestions(all, [], '  '), isEmpty);
     });
   });
 

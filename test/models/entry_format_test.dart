@@ -85,6 +85,35 @@ void main() {
     expect(e.icon, isNull);
   });
 
+  test('tags are lower case, unique and searchable', () {
+    final e = VaultEntry(title: 'Example');
+    expect(e.addTag(' Work '), isTrue);
+    expect(e.addTag('WORK'), isFalse);
+    expect(e.addTag('   '), isFalse);
+    expect(e.tags, ['work']);
+    expect(e.hasTag('WoRk'), isTrue);
+    expect(e.match('WOR'), isTrue);
+    expect(e.match('home'), isFalse);
+  });
+
+  test('tags round trip and are omitted when empty', () {
+    final e = VaultEntry(title: 'Example');
+    expect(e.toJson().containsKey('__tags'), isFalse);
+    e.addTag('work');
+    final json = e.toJson();
+    expect(json['__tags'], ['work']);
+    final back = VaultEntry.fromJson(json);
+    expect(back.tags, ['work']);
+    expect(back.meta, isEmpty);
+  });
+
+  test('tags are normalized when read and must be a list of strings', () {
+    final e = VaultEntry.fromJson(_obj('{"__id":"a","__tags":["Work","work"," HOME "]}'));
+    expect(e.tags, ['work', 'home']);
+    expect(() => VaultEntry.fromJson(_obj('{"__id":"a","__tags":"work"}')), throwsFormatException);
+    expect(() => VaultEntry.fromJson(_obj('{"__id":"a","__tags":[1]}')), throwsFormatException);
+  });
+
   test('entry without id is rejected', () {
     expect(() => VaultEntry.fromJson(_obj('{"id":"x","title":"v1"}')), throwsFormatException);
   });

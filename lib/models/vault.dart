@@ -102,6 +102,13 @@ class Vault {
     return true;
   }
 
+  /// Every tag used by an entry, sorted and without duplicates.
+  List<String> get allTags {
+    final tags = <String>{for (final e in _entries) ...e.tags}.toList();
+    tags.sort();
+    return tags;
+  }
+
   /// Returns the entries matching [query]. A plain list (not reactive): callers
   /// only iterate the result, so allocating an [RxList] per search is wasteful.
   List<VaultEntry> search(String query) {

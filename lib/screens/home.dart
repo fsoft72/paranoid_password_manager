@@ -54,6 +54,10 @@ class _HomeScreenState extends State<HomeScreen> {
     // Invalidate entries cache when any dependency changes.
     _cacheWorkers.add(ever(appStore.searchQuery, (_) => _entriesDirty = true));
     _cacheWorkers.add(ever(appStore.currentWorkspaceId, (_) => _entriesDirty = true));
+    _cacheWorkers.add(ever(appStore.tagFilter, (tag) {
+      _entriesDirty = true;
+      if (tag.isNotEmpty) _searchController.clear();
+    }));
     _cacheWorkers.add(ever(appStore.vault, (_) => _entriesDirty = true));
     _cacheWorkers.add(ever(appStore.vault.value.entries, (_) => _entriesDirty = true));
   }
@@ -82,13 +86,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Recomputes the cached filtered/sorted entries and their first-letter
   /// grouping, but only when [_entriesDirty] (set by [_cacheWorkers] when the
-  /// search query, workspace filter, or vault entries change).
+  /// search query, workspace filter, tag filter or vault entries change).
   ///
   /// Reactive dependencies are always accessed first so the enclosing [Obx]
   /// subscribes to them regardless of cache state.
   void _recomputeEntriesIfDirty() {
     final query = searchQuery.value;
     final wsId = appStore.currentWorkspaceId.value;
+    final tag = appStore.tagFilter.value;
     final _ = vault.entries;
 
     if (!_entriesDirty) return;
@@ -97,6 +102,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (wsId.isNotEmpty) {
       entr = entr.where((e) => e.workspaceIds.contains(wsId)).toList();
+    }
+
+    if (tag.isNotEmpty) {
+      entr = entr.where((e) => e.hasTag(tag)).toList();
     }
 
     entr.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
@@ -487,6 +496,21 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             children: [
               const SyncStatusBanner(),
+              Obx(() {
+                final tag = appStore.tagFilter.value;
+                if (tag.isEmpty) return const SizedBox.shrink();
+                return Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Chip(
+                      label: Text(tag),
+                      deleteButtonTooltipMessage: 'Remove filter',
+                      onDeleted: () => appStore.tagFilter.value = '',
+                    ),
+                  ),
+                );
+              }),
               Expanded(child: Obx(
                 () {
                   final grouped = groupedEntries;

@@ -77,6 +77,9 @@ class AppStore extends GetxController {
   RxBool vaultExists = false.obs;
   RxString searchQuery = ''.obs;
 
+  /// When not empty, the password list shows only the entries with this tag.
+  RxString tagFilter = ''.obs;
+
   Rx<Directory> appDirectory = Rx<Directory>(Directory(""));
   RxBool supportsBiometric = false.obs;
 
@@ -663,6 +666,15 @@ class AppStore extends GetxController {
     }
   }
 
+  /// Lists every entry with [tag]: search and workspace are cleared so that no
+  /// entry with that tag stays hidden.
+  Future<void> filterByTag(String tag) async {
+    tagFilter.value = tag;
+    searchQuery.value = '';
+    if (currentWorkspaceId.value.isEmpty) return;
+    await setCurrentWorkspaceId('');
+  }
+
   /// Resets [currentWorkspaceId] to '' if it points to a workspace that no
   /// longer exists. Call after [WorkspaceVault.load] and after sync.
   Future<void> reconcileCurrentWorkspace() async {
@@ -980,6 +992,7 @@ class AppStore extends GetxController {
     otpVault.clear();
     workspaceVault.clear();
     currentWorkspaceId.value = '';
+    tagFilter.value = '';
     // Defensively clear the password string in case it was never purged
     // (e.g., biometric unlock paths that skip LoadingScreen.fetchData).
     clearPassword();
