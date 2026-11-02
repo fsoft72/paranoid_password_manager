@@ -177,12 +177,12 @@ class _OtpListScreenState extends State<OtpListScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               IconButton(
-                icon: Icon(Icons.lock_rounded, color: colorScheme.primary.withAlpha(150), size: 26),
+                icon: Icon(Icons.lock_rounded, color: AppColors.FOOTER_ICON, size: 26),
                 tooltip: 'Passwords',
                 onPressed: () => Get.back(),
               ),
               IconButton(
-                icon: Icon(Icons.settings_rounded, color: colorScheme.primary.withAlpha(150), size: 26),
+                icon: Icon(Icons.settings_rounded, color: AppColors.FOOTER_ICON, size: 26),
                 tooltip: 'Settings',
                 onPressed: () => Get.back(),
               ),

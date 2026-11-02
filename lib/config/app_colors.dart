@@ -49,6 +49,9 @@ class AppColors {
   /// Secondary text (subtitle, metadata)
   static const FIELD_META = Color(0xFFB0B4C8);
 
+  /// Footer navigation icons (brighter than before, dimmer than FIELD_LABEL)
+  static const FOOTER_ICON = Color(0xFF7F95DB);
+
   // ── Theme-level colors ──
 
   /// Primary blue

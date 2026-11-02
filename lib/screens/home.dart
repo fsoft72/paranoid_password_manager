@@ -173,7 +173,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     IconButton(
                       icon: Icon(
                         Icons.grid_view_rounded,
-                        color: colorScheme.primary.withAlpha(150),
+                        color: AppColors.FOOTER_ICON,
                         size: 26,
                       ),
                       tooltip: 'Browse',
@@ -184,7 +184,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     IconButton(
                       icon: Icon(
                         Icons.security_rounded,
-                        color: colorScheme.primary.withAlpha(150),
+                        color: AppColors.FOOTER_ICON,
                         size: 26,
                       ),
                       tooltip: '2FA Tokens',
@@ -203,7 +203,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     IconButton(
                       icon: Icon(
                         Icons.settings_rounded,
-                        color: colorScheme.primary.withAlpha(150),
+                        color: AppColors.FOOTER_ICON,
                         size: 26,
                       ),
                       tooltip: 'Settings',

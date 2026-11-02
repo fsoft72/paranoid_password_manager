@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-11-02 - flutter: brighter footer icons
+
+- The footer icons of the main list and of the 2FA list use `AppColors.FOOTER_ICON`, brighter than before but dimmer than the labels (`FIELD_LABEL`).
+
 ## 2026-11-02 - flutter: brighter alphabetic separators in the main list
 
 - The letters of the section headers now use `AppColors.FIELD_LABEL`, same as the labels in the entry view.
