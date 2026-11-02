@@ -557,7 +557,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
-                              color: colorScheme.primary.withAlpha(200),
+                              color: AppColors.FIELD_LABEL,
                               letterSpacing: 1,
                             ),
                           ),

@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-11-02 - flutter: brighter alphabetic separators in the main list
+
+- The letters of the section headers now use `AppColors.FIELD_LABEL`, same as the labels in the entry view.
+
 ## 2026-11-02 - flutter: brighter labels and icons in the entry view
 
 - Field labels, section titles, tags caption, copy/show/favorite icons and the metadata lines were dark blue or dark grey on a dark background. They now use `FIELD_LABEL`, `FIELD_ICON` and `FIELD_META` from `AppColors`.
