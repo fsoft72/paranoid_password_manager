@@ -128,13 +128,12 @@ class EntryViewScreen extends StatelessWidget {
   /// The tags as small buttons, below the fields. Tapping one goes back to the
   /// list filtered by that tag.
   Widget _buildTags(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Tags', style: TextStyle(color: colorScheme.primary.withAlpha(180), fontSize: 12)),
+          Text('Tags', style: TextStyle(color: AppColors.FIELD_LABEL, fontSize: 12)),
           Wrap(
             spacing: 8,
             children: [
@@ -227,7 +226,7 @@ class EntryViewScreen extends StatelessWidget {
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.bold,
-            color: colorScheme.primary.withAlpha(200),
+            color: AppColors.FIELD_LABEL,
             letterSpacing: 1,
           ),
         ),
@@ -260,7 +259,7 @@ class EntryViewScreen extends StatelessWidget {
                 child: Text(
                   field.label.toUpperCase(),
                   style: TextStyle(
-                    color: colorScheme.primary,
+                    color: AppColors.FIELD_LABEL,
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                     letterSpacing: 0.5,
@@ -300,7 +299,7 @@ class EntryViewScreen extends StatelessWidget {
               child: Text(
                 field.label,
                 style: TextStyle(
-                  color: colorScheme.primary,
+                  color: AppColors.FIELD_LABEL,
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
@@ -338,7 +337,7 @@ class EntryViewScreen extends StatelessWidget {
                     IconButton(
                       icon: Obx(() => Icon(
                             showValue.value ? Icons.visibility_off : Icons.visibility,
-                            color: colorScheme.primary.withAlpha(120),
+                            color: AppColors.FIELD_ICON,
                             size: 20,
                           )),
                       padding: EdgeInsets.zero,
@@ -351,7 +350,7 @@ class EntryViewScreen extends StatelessWidget {
                   IconButton(
                     icon: Icon(
                       Icons.copy_rounded,
-                      color: colorScheme.primary.withAlpha(120),
+                      color: AppColors.FIELD_ICON,
                       size: 20,
                     ),
                     padding: EdgeInsets.zero,
@@ -443,7 +442,7 @@ class EntryViewScreen extends StatelessWidget {
                           _subtitle(),
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: colorScheme.primary.withAlpha(180),
+                            color: AppColors.FIELD_LABEL,
                             fontSize: 14,
                           ),
                         ),
@@ -451,7 +450,7 @@ class EntryViewScreen extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    icon: Icon(Icons.star_border, color: colorScheme.primary.withAlpha(120)),
+                    icon: Icon(Icons.star_border, color: AppColors.FIELD_ICON),
                     onPressed: () {
                       // TODO: Add favorite functionality
                     },
@@ -491,7 +490,7 @@ class EntryViewScreen extends StatelessWidget {
                         Text(
                           'Last Modified: ${_formatTime(vaultEntry.updated)}',
                           style: TextStyle(
-                            color: Colors.grey[600],
+                            color: AppColors.FIELD_META,
                             fontSize: 12,
                           ),
                         ),
@@ -499,7 +498,7 @@ class EntryViewScreen extends StatelessWidget {
                         Text(
                           'Created: ${_formatTime(vaultEntry.created)}',
                           style: TextStyle(
-                            color: Colors.grey[600],
+                            color: AppColors.FIELD_META,
                             fontSize: 12,
                           ),
                         ),

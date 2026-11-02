@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-11-02 - flutter: brighter labels and icons in the entry view
+
+- Field labels, section titles, tags caption, copy/show/favorite icons and the metadata lines were dark blue or dark grey on a dark background. They now use `FIELD_LABEL`, `FIELD_ICON` and `FIELD_META` from `AppColors`.
+
 ## 2026-10-30 - flutter: faster sync, same rules as desktop-rs
 
 - The sync key is derived once per session and wiped on lock, instead of running PBKDF2 (about 5 s on a desktop) on every sync.

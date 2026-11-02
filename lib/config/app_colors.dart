@@ -38,6 +38,17 @@ class AppColors {
   /// Field row border
   static const FIELD_ROW_BORDER = Color(0xFF2A2A45);
 
+  // ── Entry view text / icon colors ──
+
+  /// Field labels and section titles (bright, readable on dark rows)
+  static const FIELD_LABEL = Color(0xFFA9BDFF);
+
+  /// Action icons (copy, show/hide, favorite)
+  static const FIELD_ICON = Color(0xFFC3D0FF);
+
+  /// Secondary text (subtitle, metadata)
+  static const FIELD_META = Color(0xFFB0B4C8);
+
   // ── Theme-level colors ──
 
   /// Primary blue
