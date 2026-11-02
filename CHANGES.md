@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-11-02 - desktop-rs: 2FAS import / export reachable from the 2FA tab
+
+- The 2FAS JSON import / export already existed, but only in the ☰ menu. The 2FA tab now has an "Import / export" button next to "+ New token".
+
 ## 2026-11-02 - flutter: brighter footer icons
 
 - The footer icons of the main list and of the 2FA list use `AppColors.FOOTER_ICON`, brighter than before but dimmer than the labels (`FIELD_LABEL`).

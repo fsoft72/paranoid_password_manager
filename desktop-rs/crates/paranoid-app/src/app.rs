@@ -433,6 +433,14 @@ impl ParanoidApp {
                             View::EditOtp(Box::new(OtpForm::new_token(env.workspace)))
                         }));
                     }
+                    if main.tab == Tab::Otp
+                        && ui
+                            .button("Import / export")
+                            .on_hover_text("Import or export tokens as 2FAS JSON")
+                            .clicked()
+                    {
+                        nav = Some(Nav::To(View::OtpTools(Box::<OtpToolsForm>::default())));
+                    }
                     let v = env.session.vault();
                     let (n, o) = (v.entries.len(), v.otp.len());
                     drop(v);
