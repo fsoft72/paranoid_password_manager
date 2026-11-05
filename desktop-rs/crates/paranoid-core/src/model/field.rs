@@ -16,10 +16,13 @@ impl FieldType {
     pub const URL: &'static str = "url";
     pub const SECTION: &'static str = "section";
     pub const FILE: &'static str = "file";
+    /// Multi-line free text (text area).
+    pub const TEXTAREA: &'static str = "textarea";
     /// `(UI name, type)` of every type, in the order shown by the type pickers.
-    pub const ALL: [(&'static str, &'static str); 7] = [
+    pub const ALL: [(&'static str, &'static str); 8] = [
         ("Section Title", Self::SECTION),
         ("Text", Self::TEXT),
+        ("Text Area", Self::TEXTAREA),
         ("Password", Self::PASSWORD),
         ("URL", Self::URL),
         ("Date", Self::DATE),

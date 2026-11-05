@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-11-05 - desktop-rs + flutter: multi-line text fields (text area)
+
+- New field type `textarea` ("Text Area" in the type pickers), identical in desktop-rs (`FieldType::TEXTAREA`) and Flutter (`FIELD_TYPE_TEXTAREA`).
+- desktop-rs: the edit form shows a multi-line `TextEdit` (4 rows, scrolls beyond that); the entry view already wraps, so every line is shown. The Enpass importer maps `multiline` fields to `textarea` instead of `text`.
+- Flutter: `TextEdit` gets a `multiline` flag (min 4 lines, grows with the text); the entry view no longer ellipsizes text areas.
+
 ## 2026-11-02 - desktop-rs: 2FAS import / export reachable from the 2FA tab
 
 - The 2FAS JSON import / export already existed, but only in the ☰ menu. The 2FA tab now has an "Import / export" button next to "+ New token".

@@ -723,6 +723,10 @@ fn field_value(ui: &mut Ui, env: &mut Env, form: &mut EntryForm, key: &str, f: &
         _ => "",
     };
     let val = &mut form.entry.fields[key].value;
+    if f.field_type == FieldType::TEXTAREA {
+        crate::ui::widgets::text_area(ui, val, hint);
+        return;
+    }
     text_input(ui, val, hint);
     if f.field_type == FieldType::NUMBER {
         val.retain(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | ','));

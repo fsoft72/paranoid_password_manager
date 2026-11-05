@@ -246,12 +246,13 @@ void main() {
     final p = TemplateField(label: 'Pin', type: FIELD_TYPE_PASSWORD);
     expect(p.sensitive && !p.required, isTrue);
     expect(TemplateField(label: 'Name', type: FIELD_TYPE_TEXT).sensitive, isFalse);
-    expect(templateFieldTypes.length, 7);
+    expect(templateFieldTypes.length, 8);
     expect(
       templateFieldTypes.map((t) => '${t['name']}:${t['type']}'),
       [
         'Section Title:section',
         'Text:text',
+        'Text Area:textarea',
         'Password:password',
         'URL:url',
         'Date:date',

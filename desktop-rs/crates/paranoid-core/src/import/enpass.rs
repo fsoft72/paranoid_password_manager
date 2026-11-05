@@ -27,6 +27,7 @@ fn field_type(t: &str) -> &'static str {
         "password" => FieldType::PASSWORD,
         "url" => FieldType::URL,
         "numeric" | "number" => FieldType::NUMBER,
+        "multiline" => FieldType::TEXTAREA,
         _ => FieldType::TEXT,
     }
 }
@@ -179,4 +180,16 @@ pub fn parse_enpass(source: &str) -> Result<ImportParseResult> {
         });
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Enpass `multiline` fields keep their multi-line nature as text areas.
+    #[test]
+    fn multiline_maps_to_textarea() {
+        assert_eq!(field_type("multiline"), FieldType::TEXTAREA);
+        assert_eq!(field_type("unknown"), FieldType::TEXT);
+    }
 }

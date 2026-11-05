@@ -341,6 +341,7 @@ class _EntryEditScreenState extends State<EntryEditScreen> {
       key: ValueKey('value-$key-$masked'),
       value: field.value,
       obscureText: masked,
+      multiline: field.type == FIELD_TYPE_TEXTAREA,
       onChanged: (value) => controller.setValue(key, value),
     );
   }

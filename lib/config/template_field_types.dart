@@ -9,10 +9,14 @@ const FIELD_TYPE_URL = "url";
 const FIELD_TYPE_SECTION = "section";
 const FIELD_TYPE_FILE = "file";
 
+/// Multi-line free text (text area).
+const FIELD_TYPE_TEXTAREA = "textarea";
+
 /// `{name: UI name, type: field type}` of every type, in the order shown by the type pickers.
 const templateFieldTypes = [
   {"name": "Section Title", "type": FIELD_TYPE_SECTION},
   {"name": "Text", "type": FIELD_TYPE_TEXT},
+  {"name": "Text Area", "type": FIELD_TYPE_TEXTAREA},
   {"name": "Password", "type": FIELD_TYPE_PASSWORD},
   {"name": "URL", "type": FIELD_TYPE_URL},
   {"name": "Date", "type": FIELD_TYPE_DATE},

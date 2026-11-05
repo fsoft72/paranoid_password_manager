@@ -232,8 +232,9 @@ fn template_field_new_defaults() {
     let p = TemplateField::new("Pin", FieldType::PASSWORD);
     assert!(p.sensitive && !p.required);
     assert!(!TemplateField::new("Name", FieldType::TEXT).sensitive);
-    assert_eq!(FieldType::ALL.len(), 7);
+    assert_eq!(FieldType::ALL.len(), 8);
     assert!(FieldType::ALL.contains(&("Password", FieldType::PASSWORD)));
+    assert!(FieldType::ALL.contains(&("Text Area", FieldType::TEXTAREA)));
 }
 
 #[test]

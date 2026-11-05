@@ -237,6 +237,7 @@ class EntryViewScreen extends StatelessWidget {
       final value = field.value;
       final bool isSensitive = field.sensitive || field.type == FIELD_TYPE_PASSWORD;
       final bool isUrl = field.type == FIELD_TYPE_URL;
+      final bool isTextArea = field.type == FIELD_TYPE_TEXTAREA;
       final RxBool showValue = isSensitive ? false.obs : true.obs;
 
       if (field.type == FIELD_TYPE_FILE) {
@@ -329,7 +330,8 @@ class EntryViewScreen extends StatelessWidget {
                               color: Colors.white,
                               fontSize: 14,
                             ),
-                            overflow: TextOverflow.ellipsis,
+                            // Text areas show every line.
+                            overflow: isTextArea ? null : TextOverflow.ellipsis,
                           )),
                   ),
                   const SizedBox(width: 8),

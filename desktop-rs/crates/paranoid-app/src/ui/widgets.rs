@@ -7,6 +7,8 @@ use paranoid_core::model::{normalize_tag, VaultEntry};
 const INPUT_V_MARGIN: f32 = 9.0;
 /// Maximum number of suggestions shown under the workspace tag input.
 const MAX_TAG_SUGGESTIONS: usize = 8;
+/// Visible rows of a text area before it scrolls.
+const TEXT_AREA_ROWS: usize = 4;
 
 /// Round badge with the entry icon (glyph or monogram) in the chosen colour.
 pub fn icon_badge(ui: &mut Ui, icon: Option<&str>, color: Option<&str>, size: f32) {
@@ -117,6 +119,17 @@ pub fn secret_input(ui: &mut Ui, text: &mut String, show: &mut bool, hint: &str)
 
 pub fn text_input(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
     ui.add(input(text).hint_text(hint).desired_width(f32::INFINITY))
+}
+
+/// Multi-line text input (text area) filling the available width.
+pub fn text_area(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
+    ui.add(
+        egui::TextEdit::multiline(text)
+            .margin(egui::vec2(8.0, INPUT_V_MARGIN))
+            .hint_text(hint)
+            .desired_rows(TEXT_AREA_ROWS)
+            .desired_width(f32::INFINITY),
+    )
 }
 
 /// Workspaces not yet in `selected` whose name contains `query`
