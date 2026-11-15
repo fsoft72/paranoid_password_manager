@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-11-15 - desktop-rs: drag and drop to reorder fields
+
+- Entry edit form: the up / down arrows are replaced by a grip handle on each field. While dragging, dashed drop targets appear between the fields (accent colour and "Drop here" under the pointer), a label follows the pointer, and the form auto-scrolls near its top / bottom edge. The two slots that would not move the field are hidden.
+
 ## 2026-11-15 - desktop-rs: animated login backdrop
 
 - Login / create screen: diagonal dark-grey to dark-blue gradient (`ui/backdrop.rs`) with 90 drifting, twinkling dust particles of different sizes (bigger ones move faster). Repaints at about 30 fps only while the auth screen is shown.

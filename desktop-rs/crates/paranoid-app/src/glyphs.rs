@@ -20,6 +20,7 @@ pub enum Ico {
     Menu,
     Search,
     Sliders,
+    Grip,
 }
 
 impl Ico {
@@ -141,6 +142,13 @@ pub fn paint(p: &Painter, rect: Rect, ico: Ico, color: Color32) {
         Ico::Search => {
             p.circle_stroke(pt(7.0, 7.0), 4.3 * u, st);
             line(pt(10.2, 10.2), pt(14.0, 14.0));
+        }
+        Ico::Grip => {
+            for x in [5.5, 10.5] {
+                for y in [3.5, 8.0, 12.5] {
+                    p.circle_filled(pt(x, y), 1.2 * u, color);
+                }
+            }
         }
         Ico::Sliders => {
             for (y, k) in [(4.0, 10.0), (8.0, 5.0), (12.0, 11.0)] {

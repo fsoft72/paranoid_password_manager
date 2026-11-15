@@ -421,10 +421,15 @@ impl EntryForm {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RowAction {
     None,
-    Up,
-    Down,
     Remove,
 }
+
+/// Height of a dashed drop target.
+const DROP_ZONE_HEIGHT: f32 = 34.0;
+/// Distance from the form edge that triggers auto-scroll while dragging.
+const AUTOSCROLL_EDGE: f32 = 48.0;
+/// Auto-scroll step per frame, in points.
+const AUTOSCROLL_SPEED: f32 = 14.0;
 
 pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Nav> {
     let mut nav = None;
@@ -501,18 +506,36 @@ pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Na
             ui.add_space(6.0);
 
             let keys: Vec<String> = form.entry.fields.keys().cloned().collect();
-            let mut action: Option<(usize, RowAction)> = None;
+            let dragging = egui::DragAndDrop::payload::<usize>(ui.ctx()).map(|p| *p);
+            if dragging.is_some() {
+                autoscroll_while_dragging(ui);
+            }
+            let mut remove: Option<usize> = None;
+            let mut drop_slot: Option<usize> = None;
             for (i, key) in keys.iter().enumerate() {
-                let a = edit_field(ui, env, form, key, i, keys.len());
-                if a != RowAction::None {
-                    action = Some((i, a));
+                if dragging.is_some_and(|d| drop_slot_visible(d, i)) && drop_zone(ui) {
+                    drop_slot = Some(i);
+                }
+                if edit_field(ui, env, form, key, i) == RowAction::Remove {
+                    remove = Some(i);
                 }
             }
-            match action {
-                Some((i, RowAction::Up)) => form.entry.move_field(&keys[i], i - 1),
-                Some((i, RowAction::Down)) => form.entry.move_field(&keys[i], i + 1),
-                Some((i, RowAction::Remove)) => form.confirm_remove = Some(keys[i].clone()),
-                _ => {}
+            let end = keys.len();
+            if dragging.is_some_and(|d| drop_slot_visible(d, end)) && drop_zone(ui) {
+                drop_slot = Some(end);
+            }
+            if let Some(from) = dragging {
+                drag_ghost(
+                    ui.ctx(),
+                    keys.get(from).and_then(|k| form.entry.fields.get(k)),
+                );
+                if let Some(slot) = drop_slot {
+                    form.entry
+                        .move_field(&keys[from], slot_to_index(from, slot));
+                }
+            }
+            if let Some(i) = remove {
+                form.confirm_remove = Some(keys[i].clone());
             }
 
             ui.add_space(8.0);
@@ -602,14 +625,134 @@ fn add_field_card(ui: &mut Ui, form: &mut EntryForm) {
     });
 }
 
-/// One editable field: label, type, flags, order / remove buttons and value.
+/// Grip that starts dragging the field at `index` (payload: its index).
+fn drag_handle(ui: &mut Ui, index: usize) {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(20.0, 28.0), egui::Sense::drag());
+    let resp = resp
+        .on_hover_text("Drag to reorder")
+        .on_hover_cursor(egui::CursorIcon::Grab);
+    if resp.drag_started() {
+        egui::DragAndDrop::set_payload(ui.ctx(), index);
+    }
+    if resp.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    }
+    let c = if resp.hovered() || resp.dragged() {
+        theme::SECONDARY
+    } else {
+        theme::LABEL
+    };
+    crate::glyphs::paint(ui.painter(), rect, crate::glyphs::Ico::Grip, c);
+}
+
+/// True when a drop target before field `slot` is useful while dragging field
+/// `from` (the two slots next to the dragged field would not move it).
+fn drop_slot_visible(from: usize, slot: usize) -> bool {
+    slot != from && slot != from + 1
+}
+
+/// Final index of a field dragged from `from` and dropped on `slot`.
+fn slot_to_index(from: usize, slot: usize) -> usize {
+    if slot > from {
+        slot - 1
+    } else {
+        slot
+    }
+}
+
+/// Dashed drop target; true when the pointer is released over it.
+fn drop_zone(ui: &mut Ui) -> bool {
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), DROP_ZONE_HEIGHT),
+        egui::Sense::hover(),
+    );
+    let over = ui.rect_contains_pointer(rect);
+    let r = egui::CornerRadius::same(theme::RADIUS_CARD);
+    if over {
+        ui.painter()
+            .rect_filled(rect, r, theme::PRIMARY.gamma_multiply(0.14));
+    }
+    let color = if over {
+        theme::PRIMARY
+    } else {
+        theme::LABEL.gamma_multiply(0.6)
+    };
+    let r = rect.shrink(1.0);
+    let path = [
+        r.left_top(),
+        r.right_top(),
+        r.right_bottom(),
+        r.left_bottom(),
+        r.left_top(),
+    ];
+    ui.painter().extend(egui::Shape::dashed_line(
+        &path,
+        egui::Stroke::new(1.5_f32, color),
+        6.0,
+        4.0,
+    ));
+    ui.painter().text(
+        rect.left_center() + egui::vec2(14.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        if over { "Drop here" } else { "" },
+        egui::FontId::new(12.0, theme::semibold()),
+        theme::SECONDARY,
+    );
+    over && ui.input(|i| i.pointer.any_released())
+}
+
+/// Small label that follows the pointer while a field is dragged.
+fn drag_ghost(ctx: &egui::Context, field: Option<&EntryField>) {
+    let (Some(f), Some(pos)) = (field, ctx.pointer_latest_pos()) else {
+        return;
+    };
+    let name = if f.label.is_empty() {
+        "(unnamed)"
+    } else {
+        &f.label
+    };
+    egui::Area::new(egui::Id::new("drag_ghost"))
+        .order(egui::Order::Tooltip)
+        .fixed_pos(pos + egui::vec2(14.0, 10.0))
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(theme::SURFACE)
+                .stroke(egui::Stroke::new(1.0_f32, theme::PRIMARY))
+                .corner_radius(egui::CornerRadius::same(theme::RADIUS_CTRL))
+                .inner_margin(egui::Margin::symmetric(10, 5))
+                .show(ui, |ui| {
+                    ui.label(RichText::new(name).color(theme::TEXT));
+                });
+        });
+}
+
+/// Scrolls the form when the pointer is near its top or bottom edge during a drag.
+fn autoscroll_while_dragging(ui: &mut Ui) {
+    let Some(p) = ui.ctx().pointer_latest_pos() else {
+        return;
+    };
+    let view = ui.clip_rect();
+    let dy = if p.y < view.top() + AUTOSCROLL_EDGE {
+        AUTOSCROLL_SPEED
+    } else if p.y > view.bottom() - AUTOSCROLL_EDGE {
+        -AUTOSCROLL_SPEED
+    } else {
+        0.0
+    };
+    if dy != 0.0 {
+        ui.scroll_with_delta(egui::vec2(0.0, dy));
+        ui.ctx().request_repaint();
+    }
+}
+
+/// One editable field: drag handle, label, type, flags, remove button and value.
 fn edit_field(
     ui: &mut Ui,
     env: &mut Env,
     form: &mut EntryForm,
     key: &str,
     index: usize,
-    count: usize,
 ) -> RowAction {
     let mut action = RowAction::None;
     let Some(f) = form.entry.fields.get(key).cloned() else {
@@ -618,6 +761,7 @@ fn edit_field(
     let mut kind = f.field_type.clone();
     card(ui, |ui| {
         ui.horizontal(|ui| {
+            drag_handle(ui, index);
             let field = form.entry.fields.get_mut(key).unwrap();
             ui.add(
                 crate::ui::widgets::input(&mut field.label)
@@ -639,12 +783,6 @@ fn edit_field(
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if icon_button(ui, "🗑", "Remove field").clicked() {
                     action = RowAction::Remove;
-                }
-                if index + 1 < count && icon_button(ui, "⏷", "Move down").clicked() {
-                    action = RowAction::Down;
-                }
-                if index > 0 && icon_button(ui, "⏶", "Move up").clicked() {
-                    action = RowAction::Up;
                 }
             });
         });
@@ -962,5 +1100,25 @@ mod tests {
         e.fields[&a].value = "x".into();
         let keys: Vec<_> = visible_fields(&e).into_iter().map(|(k, _)| k).collect();
         assert_eq!(keys, ["head", "a"]);
+    }
+}
+
+#[cfg(test)]
+mod drag_tests {
+    use super::{drop_slot_visible, slot_to_index};
+
+    #[test]
+    fn slots_next_to_the_dragged_field_are_hidden() {
+        assert!(!drop_slot_visible(2, 2));
+        assert!(!drop_slot_visible(2, 3));
+        assert!(drop_slot_visible(2, 0));
+        assert!(drop_slot_visible(2, 4));
+    }
+
+    #[test]
+    fn drop_slot_maps_to_final_index() {
+        assert_eq!(slot_to_index(0, 3), 2); // down: the gap shifts by one
+        assert_eq!(slot_to_index(3, 0), 0); // up
+        assert_eq!(slot_to_index(1, 4), 3);
     }
 }
