@@ -64,7 +64,7 @@ pub fn show_entry(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState) -> Option
     }
 
     ui.horizontal(|ui| {
-        icon_badge(ui, entry.icon.as_deref(), entry.icon_color.as_deref(), 44.0);
+        icon_badge(ui, entry.icon.as_deref(), entry.icon_color.as_deref(), 52.0);
         ui.vertical(|ui| {
             heading(ui, &entry.title);
         });
@@ -98,12 +98,13 @@ pub fn show_entry(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState) -> Option
         if !names.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 for n in names {
-                    ui.label(
-                        RichText::new(format!("  {n}  "))
-                            .background_color(theme::INPUT_FILL_BLUE)
-                            .color(theme::SECONDARY)
-                            .size(12.0),
-                    );
+                    egui::Frame::new()
+                        .fill(theme::INPUT_FILL_BLUE)
+                        .corner_radius(egui::CornerRadius::same(theme::RADIUS_CTRL))
+                        .inner_margin(egui::Margin::symmetric(8, 2))
+                        .show(ui, |ui| {
+                            ui.label(RichText::new(n).color(theme::SECONDARY).size(12.0));
+                        });
                 }
             });
         }
@@ -141,7 +142,11 @@ fn tag_buttons(ui: &mut Ui, tags: &[String]) -> Option<String> {
             let text = RichText::new(tag).color(theme::SECONDARY).size(12.0);
             let button = egui::Button::new(text)
                 .fill(theme::INPUT_FILL_BLUE)
-                .corner_radius(egui::CornerRadius::same(10));
+                .stroke(egui::Stroke::new(
+                    1.0_f32,
+                    theme::PRIMARY.gamma_multiply(0.35),
+                ))
+                .corner_radius(egui::CornerRadius::same(theme::RADIUS_CTRL));
             if ui
                 .add(button)
                 .on_hover_text("Show entries with this tag")
@@ -220,12 +225,7 @@ fn visible_fields(entry: &VaultEntry) -> Vec<(String, EntryField)> {
 fn field_row(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState, key: &str, f: &EntryField) {
     if f.field_type == FieldType::SECTION {
         ui.add_space(10.0);
-        ui.label(
-            RichText::new(&f.label)
-                .color(theme::PRIMARY)
-                .size(15.0)
-                .strong(),
-        );
+        ui.label(semibold(f.label.to_uppercase(), 12.0).color(theme::SECONDARY));
         ui.separator();
         return;
     }
@@ -240,15 +240,15 @@ fn field_row(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState, key: &str, f: 
                     let bytes = B64.decode(value).map(|b| b.len()).unwrap_or(0);
                     ui.label(format!("File attached ({:.1} KB)", bytes as f64 / 1024.0));
                 } else if secret && !st.reveal.contains(key) {
-                    ui.label(RichText::new("••••••••••").size(15.0));
+                    ui.label(RichText::new("\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}").size(15.0).monospace().color(theme::MUTED));
                 } else if is_url {
                     ui.hyperlink_to(value, normalize_url(value));
                 } else {
-                    ui.add(
-                        egui::Label::new(RichText::new(value).size(15.0))
-                            .selectable(true)
-                            .wrap(),
-                    );
+                    let mut t = RichText::new(value).size(15.0);
+                    if secret {
+                        t = t.monospace();
+                    }
+                    ui.add(egui::Label::new(t).selectable(true).wrap());
                 }
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

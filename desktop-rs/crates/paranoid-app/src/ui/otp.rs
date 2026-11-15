@@ -51,7 +51,8 @@ pub fn otp_list(ui: &mut Ui, env: &mut Env, search: &str) -> Option<Nav> {
                             36.0,
                         );
                         ui.vertical(|ui| {
-                            ui.label(RichText::new(&e.service_name).strong());
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.label(super::widgets::semibold(e.service_name.clone(), 14.0));
                             if !e.username.is_empty() {
                                 muted(ui, &e.username);
                             }
@@ -62,6 +63,26 @@ pub fn otp_list(ui: &mut Ui, env: &mut Env, search: &str) -> Option<Nav> {
                                     theme::TERTIARY
                                 },
                             ));
+                            // Time left in the current period, as a thin bar.
+                            let (bar, _) =
+                                ui.allocate_exact_size(egui::vec2(96.0, 3.0), egui::Sense::hover());
+                            let frac = (left as f32 / e.period.max(1) as f32).clamp(0.0, 1.0);
+                            ui.painter().rect_filled(
+                                bar,
+                                egui::CornerRadius::same(1),
+                                theme::FIELD_ROW_BORDER,
+                            );
+                            let mut fill = bar;
+                            fill.set_width(bar.width() * frac);
+                            ui.painter().rect_filled(
+                                fill,
+                                egui::CornerRadius::same(1),
+                                if left <= 5 {
+                                    theme::ERROR
+                                } else {
+                                    theme::PRIMARY
+                                },
+                            );
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if icon_button(ui, "🗑", "Delete").clicked() {

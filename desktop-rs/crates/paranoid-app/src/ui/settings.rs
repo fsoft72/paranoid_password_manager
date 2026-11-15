@@ -95,8 +95,8 @@ pub fn settings(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) -> Option<Nav>
     });
     ui.horizontal(|ui| {
         ui.selectable_value(&mut f.tab, Tab::Security, "Security");
-        ui.selectable_value(&mut f.tab, Tab::Sync, "⟳ Sync");
-        ui.selectable_value(&mut f.tab, Tab::Misc, "⚙ Misc");
+        ui.selectable_value(&mut f.tab, Tab::Sync, "Sync");
+        ui.selectable_value(&mut f.tab, Tab::Misc, "Misc");
     });
     ui.separator();
     egui::ScrollArea::vertical()

@@ -1,6 +1,7 @@
 use super::{Env, Toast, ToastKind, Toasts};
+use crate::glyphs::{self, Ico};
 use crate::{icons, theme};
-use eframe::egui::{self, Align2, Color32, FontId, Response, RichText, Sense, Ui};
+use eframe::egui::{self, Align2, Color32, FontFamily, FontId, Response, RichText, Sense, Ui};
 use paranoid_core::model::{normalize_tag, VaultEntry};
 
 /// Vertical inner margin of every text input.
@@ -10,14 +11,21 @@ const MAX_TAG_SUGGESTIONS: usize = 8;
 /// Visible rows of a text area before it scrolls.
 const TEXT_AREA_ROWS: usize = 4;
 
-/// Round badge with the entry icon (glyph or monogram) in the chosen colour.
+/// Rounded-square badge with the entry icon (glyph or monogram) in the chosen colour.
 pub fn icon_badge(ui: &mut Ui, icon: Option<&str>, color: Option<&str>, size: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), Sense::hover());
     let c = color
         .and_then(theme::parse_hex_color)
         .unwrap_or(theme::PRIMARY);
+    let radius = egui::CornerRadius::same((size * 0.22).round() as u8);
     ui.painter()
-        .circle_filled(rect.center(), size / 2.0, c.gamma_multiply(0.22));
+        .rect_filled(rect, radius, c.gamma_multiply(0.16));
+    ui.painter().rect_stroke(
+        rect,
+        radius,
+        egui::Stroke::new(1.0_f32, c.gamma_multiply(0.45)),
+        egui::StrokeKind::Inside,
+    );
     let g = icons::glyph(icon);
     let fs = if g.chars().count() > 1 && g.is_ascii() {
         size * 0.38
@@ -34,7 +42,12 @@ pub fn icon_badge(ui: &mut Ui, icon: Option<&str>, color: Option<&str>, size: f3
 }
 
 pub fn heading(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).size(20.0).strong());
+    ui.label(RichText::new(text).size(22.0).family(theme::semibold()));
+}
+
+/// Semi-bold text of `size` points.
+pub fn semibold(text: impl Into<String>, size: f32) -> RichText {
+    RichText::new(text).size(size).family(theme::semibold())
 }
 
 pub fn muted(ui: &mut Ui, text: &str) {
@@ -45,31 +58,110 @@ pub fn field_label(ui: &mut Ui, text: &str) {
     ui.label(
         RichText::new(text.to_uppercase())
             .color(theme::LABEL)
-            .size(12.0)
-            .strong(),
+            .size(11.0)
+            .family(theme::semibold()),
     );
 }
 
+/// Solid accent button: the one main action of a screen.
 pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
-    ui.add(
-        egui::Button::new(RichText::new(text).color(Color32::WHITE).strong()).fill(theme::PRIMARY),
-    )
+    let resp = ui.add(
+        egui::Button::new(
+            RichText::new(text)
+                .color(theme::ON_ACCENT)
+                .family(theme::semibold()),
+        )
+        .fill(theme::PRIMARY)
+        .stroke(egui::Stroke::NONE),
+    );
+    if resp.hovered() {
+        ui.painter().rect_filled(
+            resp.rect,
+            egui::CornerRadius::same(theme::RADIUS_CTRL),
+            if resp.is_pointer_button_down_on() {
+                theme::PRIMARY_ACTIVE
+            } else {
+                theme::PRIMARY_HOVER
+            },
+        );
+        ui.painter().text(
+            resp.rect.center(),
+            Align2::CENTER_CENTER,
+            text,
+            FontId::new(13.5, theme::semibold()),
+            theme::ON_ACCENT,
+        );
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
 }
 
+/// Outlined destructive button (red hairline, fills on hover).
 pub fn danger_button(ui: &mut Ui, text: &str) -> Response {
-    ui.add(
-        egui::Button::new(RichText::new(text).color(Color32::WHITE))
-            .fill(theme::ERROR.gamma_multiply(0.75)),
-    )
+    let resp = ui.add(
+        egui::Button::new(RichText::new(text).color(theme::ERROR))
+            .fill(Color32::TRANSPARENT)
+            .stroke(egui::Stroke::new(1.0_f32, theme::ERROR.gamma_multiply(0.6))),
+    );
+    if resp.hovered() {
+        ui.painter().rect_filled(
+            resp.rect,
+            egui::CornerRadius::same(theme::RADIUS_CTRL),
+            theme::ERROR.gamma_multiply(0.18),
+        );
+        ui.painter().rect_stroke(
+            resp.rect,
+            egui::CornerRadius::same(theme::RADIUS_CTRL),
+            egui::Stroke::new(1.0_f32, theme::ERROR),
+            egui::StrokeKind::Inside,
+        );
+        ui.painter().text(
+            resp.rect.center(),
+            Align2::CENTER_CENTER,
+            text,
+            FontId::new(13.5, FontFamily::Name("medium".into())),
+            theme::ERROR,
+        );
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
 }
 
+/// Square, frameless icon button. `glyph` is a legacy emoji string that maps
+/// to a vector icon (see `Ico::from_legacy`) or plain text.
 pub fn icon_button(ui: &mut Ui, glyph: &str, tip: &str) -> Response {
-    ui.add(
-        egui::Button::new(RichText::new(glyph).size(15.0))
-            .frame(false)
-            .min_size(egui::vec2(28.0, 28.0)),
-    )
-    .on_hover_text(tip)
+    match Ico::from_legacy(glyph) {
+        Some(ico) => ico_button(ui, ico, tip),
+        None => ui
+            .add(
+                egui::Button::new(RichText::new(glyph).size(15.0))
+                    .frame(false)
+                    .min_size(egui::vec2(28.0, 28.0)),
+            )
+            .on_hover_text(tip),
+    }
+}
+
+/// Square icon button with a vector icon, hover background and tooltip.
+pub fn ico_button(ui: &mut Ui, ico: Ico, tip: &str) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), Sense::click());
+    let resp = resp
+        .on_hover_text(tip)
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    if resp.hovered() {
+        ui.painter().rect_filled(
+            rect,
+            egui::CornerRadius::same(theme::RADIUS_CTRL),
+            theme::INPUT_FILL_BLUE,
+        );
+    }
+    let color = if resp.hovered() {
+        Color32::WHITE
+    } else {
+        theme::LABEL
+    };
+    glyphs::paint(ui.painter(), rect, ico, color);
+    resp
 }
 
 pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
@@ -80,8 +172,8 @@ pub fn card_resp<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerR
     egui::Frame::new()
         .fill(theme::FIELD_ROW_BG)
         .stroke(egui::Stroke::new(1.0_f32, theme::FIELD_ROW_BORDER))
-        .corner_radius(egui::CornerRadius::same(12))
-        .inner_margin(egui::Margin::same(14))
+        .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
+        .inner_margin(egui::Margin::symmetric(16, 12))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             add(ui)
@@ -167,7 +259,11 @@ pub fn workspace_tags(
             };
             egui::Frame::new()
                 .fill(theme::INPUT_FILL_BLUE)
-                .corner_radius(egui::CornerRadius::same(10))
+                .corner_radius(egui::CornerRadius::same(theme::RADIUS_CTRL))
+                .stroke(egui::Stroke::new(
+                    1.0_f32,
+                    theme::PRIMARY.gamma_multiply(0.35),
+                ))
                 .inner_margin(egui::Margin::symmetric(8, 2))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -233,7 +329,11 @@ pub fn removable_chip(ui: &mut Ui, text: &str, tip: &str) -> bool {
     let mut clicked = false;
     egui::Frame::new()
         .fill(theme::INPUT_FILL_BLUE)
-        .corner_radius(egui::CornerRadius::same(10))
+        .corner_radius(egui::CornerRadius::same(theme::RADIUS_CTRL))
+        .stroke(egui::Stroke::new(
+            1.0_f32,
+            theme::PRIMARY.gamma_multiply(0.35),
+        ))
         .inner_margin(egui::Margin::symmetric(8, 2))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -324,11 +424,23 @@ pub fn draw_toasts(ctx: &egui::Context, toasts: &mut Toasts) {
                 };
                 egui::Frame::new()
                     .fill(theme::SURFACE)
-                    .stroke(egui::Stroke::new(1.5_f32, c))
-                    .corner_radius(egui::CornerRadius::same(10))
+                    .stroke(egui::Stroke::new(1.0_f32, theme::FIELD_ROW_BORDER))
+                    .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
+                    .shadow(egui::Shadow {
+                        offset: [0, 6],
+                        blur: 18,
+                        spread: 0,
+                        color: Color32::from_black_alpha(140),
+                    })
                     .inner_margin(egui::Margin::symmetric(14, 10))
                     .show(ui, |ui| {
-                        ui.label(RichText::new(text).color(Color32::WHITE));
+                        ui.horizontal(|ui| {
+                            let (dot, _) =
+                                ui.allocate_exact_size(egui::vec2(3.0, 18.0), Sense::hover());
+                            ui.painter()
+                                .rect_filled(dot, egui::CornerRadius::same(1), c);
+                            ui.label(RichText::new(text).color(theme::TEXT));
+                        });
                     });
             }
         });

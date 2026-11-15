@@ -110,8 +110,14 @@ pub fn auth_screen(
                     egui::Frame::new()
                         .fill(theme::FIELD_ROW_BG)
                         .stroke(egui::Stroke::new(1.0_f32, theme::FIELD_ROW_BORDER))
-                        .corner_radius(egui::CornerRadius::same(18))
-                        .inner_margin(egui::Margin::same(26))
+                        .corner_radius(egui::CornerRadius::same(theme::RADIUS_WINDOW))
+                        .shadow(egui::Shadow {
+                            offset: [0, 18],
+                            blur: 48,
+                            spread: 0,
+                            color: egui::Color32::from_black_alpha(170),
+                        })
+                        .inner_margin(egui::Margin::same(32))
                         .show(ui, |ui| form(ui, mode, st, env));
                 });
         });
@@ -120,8 +126,20 @@ pub fn auth_screen(
 
 fn form(ui: &mut Ui, mode: Mode, st: &mut AuthState, env: &mut AuthEnv) {
     ui.vertical_centered(|ui| {
-        ui.label(RichText::new("🔐").size(40.0));
-        ui.label(RichText::new("Paranoid").size(28.0).strong());
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(56.0, 56.0), egui::Sense::hover());
+        ui.painter().rect_filled(
+            rect,
+            egui::CornerRadius::same(theme::RADIUS_CARD),
+            theme::PRIMARY,
+        );
+        crate::glyphs::paint(
+            ui.painter(),
+            rect,
+            crate::glyphs::Ico::Lock,
+            theme::ON_ACCENT,
+        );
+        ui.add_space(6.0);
+        ui.label(semibold("Paranoid", 28.0));
         ui.label(
             RichText::new(if mode == Mode::Create {
                 "Create your vault"
@@ -161,16 +179,7 @@ fn form(ui: &mut Ui, mode: Mode, st: &mut AuthState, env: &mut AuthEnv) {
         ui.checkbox(&mut st.show, "Show password");
         if mode == Mode::Create {
             let score = password_strength(&st.pw);
-            ui.add(
-                egui::ProgressBar::new(score as f32 / 5.0)
-                    .fill(match score {
-                        0..=1 => theme::ERROR,
-                        2 => egui::Color32::from_rgb(0xFF, 0x98, 0x00),
-                        3 => theme::TERTIARY,
-                        _ => theme::OK,
-                    })
-                    .text(strength_label(score)),
-            );
+            strength_meter(ui, score);
             muted(ui, &format!("At least {MIN_PASSWORD_LENGTH} characters with upper and lower case letters, a digit and a symbol."));
             ui.colored_label(theme::TERTIARY, "There is no way to recover a forgotten master password.");
             if cfg!(debug_assertions) {
@@ -212,9 +221,14 @@ fn form(ui: &mut Ui, mode: Mode, st: &mut AuthState, env: &mut AuthEnv) {
     let clicked = ui
         .add_enabled(
             ready,
-            egui::Button::new(RichText::new(label).strong().color(egui::Color32::WHITE))
-                .fill(theme::PRIMARY)
-                .min_size(egui::vec2(ui.available_width(), 36.0)),
+            egui::Button::new(
+                RichText::new(label)
+                    .family(theme::semibold())
+                    .color(theme::ON_ACCENT),
+            )
+            .fill(theme::PRIMARY)
+            .stroke(egui::Stroke::NONE)
+            .min_size(egui::vec2(ui.available_width(), 40.0)),
         )
         .clicked();
     if (clicked || submit) && ready {
@@ -252,4 +266,28 @@ fn start(mode: Mode, st: &mut AuthState, env: &mut AuthEnv) {
     st.job = Some(rx);
     st.pw.zeroize();
     st.pw2.zeroize();
+}
+
+/// Five-segment strength meter with the verdict as text.
+fn strength_meter(ui: &mut Ui, score: u8) {
+    let color = match score {
+        0..=1 => theme::ERROR,
+        2 => theme::TERTIARY,
+        3 => theme::SECONDARY,
+        _ => theme::OK,
+    };
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        for i in 0..5u8 {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(34.0, 4.0), egui::Sense::hover());
+            let on = i < score;
+            ui.painter().rect_filled(
+                r,
+                egui::CornerRadius::same(1),
+                if on { color } else { theme::FIELD_ROW_BORDER },
+            );
+        }
+        ui.add_space(6.0);
+        ui.label(RichText::new(strength_label(score)).color(color).size(12.0));
+    });
 }

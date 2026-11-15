@@ -1,5 +1,14 @@
 # Changes
 
+## 2026-11-15 - desktop-rs: "Obsidian" UI redesign
+
+- New design system in `theme.rs`: near-black neutral surfaces, one electric-blue accent, sharp corners (3 px controls, 4 px cards, 6 px windows) instead of the 10-18 px rounding. Text contrast checked: body 15:1, muted 5.3:1.
+- Typography: IBM Plex Sans (regular / medium / semi-bold) and Plex Mono bundled in `assets/fonts` (SIL OFL); secrets and 2FA codes are monospace.
+- Layout: the top bar is gone. A 64 px nav rail (Passwords, 2FA, Settings, Menu, Lock, sync dot) sits left of the list; the list header holds title, "+ New", search with magnifier and workspace filter. Detail column is capped at 820 pt.
+- New `glyphs.rs`: vector line icons drawn with the painter (eye, copy, external link, key, token, lock, ...) replace emoji at the old call sites (`icon_button` maps the legacy strings).
+- Buttons: solid accent primary with dark text, outlined danger, hairline default. Badges are rounded squares, chips are square-ish, toasts have a left status bar, the strength meter is segmented, 2FA rows show a time-left bar.
+- `tests/e2e/smoke.sh` looks for the new accent colour.
+
 ## 2026-11-05 - desktop-rs + flutter: multi-line text fields (text area)
 
 - New field type `textarea` ("Text Area" in the type pickers), identical in desktop-rs (`FieldType::TEXTAREA`) and Flutter (`FIELD_TYPE_TEXTAREA`).

@@ -1,6 +1,7 @@
 mod app;
 mod clipboard;
 mod dialogs;
+mod glyphs;
 mod icons;
 mod instance;
 mod keyring_store;

@@ -1,4 +1,5 @@
 use crate::clipboard::ClipboardManager;
+use crate::glyphs::Ico;
 use crate::keyring_store::KeyringStore;
 use crate::paths::AppPaths;
 use crate::session::Session;
@@ -22,6 +23,9 @@ use paranoid_core::store::Vault;
 use paranoid_core::sync::SyncCommand;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+/// Maximum width of the detail column, in points.
+const DETAIL_MAX_WIDTH: f32 = 820.0;
 
 #[derive(Default, Clone)]
 pub struct Options {
@@ -306,154 +310,163 @@ impl ParanoidApp {
             main.prev_tab = main.tab;
         }
 
-        // ---- top bar -------------------------------------------------------
-        egui::TopBottomPanel::top("top")
+        // ---- nav rail --------------------------------------------------------
+        egui::SidePanel::left("rail")
+            .exact_width(64.0)
+            .resizable(false)
             .frame(
                 egui::Frame::new()
                     .fill(theme::NAVY_DARK)
-                    .inner_margin(egui::Margin::symmetric(12, 8)),
+                    .stroke(egui::Stroke::new(1.0_f32, theme::FIELD_ROW_BORDER))
+                    .inner_margin(egui::Margin::symmetric(8, 10)),
             )
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("🔐 Paranoid").size(18.0).strong());
-                    ui.add_space(12.0);
-                    ui.selectable_value(&mut main.tab, Tab::Passwords, "Passwords");
-                    ui.selectable_value(&mut main.tab, Tab::Otp, "2FA");
-                    ui.add_space(12.0);
-                    workspace_combo(ui, &mut env);
-                    ui.add(
-                        crate::ui::widgets::input(&mut main.search)
-                            .hint_text("🔍 Search")
-                            .desired_width(220.0),
-                    );
-                    if !main.search.is_empty() && icon_button(ui, "✖", "Clear").clicked() {
-                        main.search.clear();
+                ui.spacing_mut().item_spacing.y = 6.0;
+                ui.vertical_centered(|ui| {
+                    brand_mark(ui);
+                    ui.add_space(14.0);
+                    rail_tab(ui, &mut main.tab, Tab::Passwords, Ico::Key, "Passwords");
+                    rail_tab(ui, &mut main.tab, Tab::Otp, Ico::Token, "2FA tokens");
+                });
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    if rail_button(ui, Ico::Lock, "Lock the vault (Ctrl+L)").clicked() {
+                        nav = Some(Nav::Lock);
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .button("Lock")
-                            .on_hover_text("Lock the vault (Ctrl+L)")
-                            .clicked()
-                        {
-                            nav = Some(Nav::Lock);
-                        }
-                        ui.menu_button("☰", |ui| {
+                    let more = rail_button(ui, Ico::Menu, "Menu");
+                    let menu_id = egui::Id::new("main_menu");
+                    if more.clicked() {
+                        ui.memory_mut(|m| m.toggle_popup(menu_id));
+                    }
+                    egui::popup::popup_above_or_below_widget(
+                        ui,
+                        menu_id,
+                        &more,
+                        egui::AboveOrBelow::Above,
+                        egui::PopupCloseBehavior::CloseOnClick,
+                        |ui| {
+                            ui.set_min_width(200.0);
                             if ui.button("Templates").clicked() {
                                 nav = Some(Nav::To(View::Templates));
-                                ui.close_menu();
                             }
                             if ui.button("Workspaces").clicked() {
                                 nav = Some(Nav::To(View::Workspaces(Box::default())));
-                                ui.close_menu();
                             }
                             if ui.button("2FA import / export").clicked() {
                                 main.tab = Tab::Otp;
                                 nav = Some(Nav::To(View::OtpTools(Box::<OtpToolsForm>::default())));
-                                ui.close_menu();
                             }
                             if ui.button("Backup").clicked() {
                                 nav = Some(Nav::To(View::Backup(Box::default())));
-                                ui.close_menu();
                             }
                             if ui.button("Import from others...").clicked() {
                                 nav = Some(Nav::To(View::Import(Box::default())));
-                                ui.close_menu();
                             }
                             if ui.button("Change master password").clicked() {
                                 nav = Some(Nav::To(View::ChangePassword(
                                     Box::<PasswordForm>::default(),
                                 )));
-                                ui.close_menu();
-                            }
-                            if ui.button("Settings").clicked() {
-                                nav = Some(Nav::To(View::Settings(Box::new(SettingsForm::load(
-                                    &env,
-                                )))));
-                                ui.close_menu();
                             }
                             if env.session.sync_active() && ui.button("Sync now").clicked() {
                                 env.session.sync_send(SyncCommand::ForceSync);
-                                ui.close_menu();
                             }
                             ui.separator();
                             if ui.button("About").clicked() {
                                 nav = Some(Nav::To(View::About));
-                                ui.close_menu();
                             }
                             if ui.button("Quit").clicked() {
                                 nav = Some(Nav::Quit);
-                                ui.close_menu();
                             }
-                        });
-                        if let Some(st) = env.session.sync_state() {
-                            let (txt, c) = status_text(st.status);
-                            let r = ui.add(
-                                egui::Label::new(RichText::new(txt).color(c).size(12.0))
-                                    .sense(egui::Sense::click()),
-                            );
-                            if !st.message.is_empty() {
-                                r.clone().on_hover_text(&st.message);
-                            }
-                            if r.clicked() {
-                                let mut f = SettingsForm::load(&env);
-                                f.tab = crate::ui::settings::Tab::Sync;
-                                nav = Some(Nav::To(View::Settings(Box::new(f))));
-                            }
+                        },
+                    );
+                    if rail_button(ui, Ico::Sliders, "Settings").clicked() {
+                        nav = Some(Nav::To(View::Settings(Box::new(SettingsForm::load(&env)))));
+                    }
+                    if let Some(st) = env.session.sync_state() {
+                        let (txt, c) = status_text(st.status);
+                        let r = sync_dot(ui, c, txt);
+                        if !st.message.is_empty() {
+                            r.clone().on_hover_text(&st.message);
                         }
-                    });
+                        if r.clicked() {
+                            let mut f = SettingsForm::load(&env);
+                            f.tab = crate::ui::settings::Tab::Sync;
+                            nav = Some(Nav::To(View::Settings(Box::new(f))));
+                        }
+                    }
                 });
             });
 
         // ---- list ----------------------------------------------------------
         egui::SidePanel::left("list")
             .resizable(true)
-            .default_width(380.0)
-            .width_range(300.0..=560.0)
+            .default_width(340.0)
+            .width_range(280.0..=520.0)
             .frame(
                 egui::Frame::new()
                     .fill(theme::DEEP_DARK)
-                    .inner_margin(egui::Margin::same(10)),
+                    .stroke(egui::Stroke::new(1.0_f32, theme::FIELD_ROW_BORDER))
+                    .inner_margin(egui::Margin::same(12)),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    let label = if main.tab == Tab::Passwords {
-                        "+ New password"
-                    } else {
-                        "+ New token"
-                    };
-                    if primary_button(ui, label).clicked() {
-                        nav = Some(Nav::To(if main.tab == Tab::Passwords {
-                            let tpl = default_template(&env);
-                            let t = env.session.vault().template(&tpl).cloned();
-                            View::EditEntry(Box::new(EntryForm::new_entry(
-                                t.as_ref(),
-                                env.workspace,
-                            )))
+                    ui.label(semibold(
+                        if main.tab == Tab::Passwords {
+                            "Passwords"
                         } else {
-                            View::EditOtp(Box::new(OtpForm::new_token(env.workspace)))
-                        }));
-                    }
-                    if main.tab == Tab::Otp
-                        && ui
-                            .button("Import / export")
-                            .on_hover_text("Import or export tokens as 2FAS JSON")
-                            .clicked()
-                    {
-                        nav = Some(Nav::To(View::OtpTools(Box::<OtpToolsForm>::default())));
-                    }
+                            "2FA tokens"
+                        },
+                        18.0,
+                    ));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let label = if main.tab == Tab::Passwords {
+                            "New"
+                        } else {
+                            "New token"
+                        };
+                        if primary_button(ui, &format!("+  {label}")).clicked() {
+                            nav = Some(Nav::To(if main.tab == Tab::Passwords {
+                                let tpl = default_template(&env);
+                                let t = env.session.vault().template(&tpl).cloned();
+                                View::EditEntry(Box::new(EntryForm::new_entry(
+                                    t.as_ref(),
+                                    env.workspace,
+                                )))
+                            } else {
+                                View::EditOtp(Box::new(OtpForm::new_token(env.workspace)))
+                            }));
+                        }
+                    });
+                });
+                ui.add_space(2.0);
+                search_box(ui, &mut main.search);
+                ui.horizontal(|ui| {
+                    workspace_combo(ui, &mut env);
                     let v = env.session.vault();
                     let (n, o) = (v.entries.len(), v.otp.len());
                     drop(v);
+                    let (count, noun) = if main.tab == Tab::Passwords {
+                        (n, "item")
+                    } else {
+                        (o, "token")
+                    };
                     muted(
                         ui,
-                        &format!(
-                            "{n} {} · {o} {}",
-                            if n == 1 { "password" } else { "passwords" },
-                            if o == 1 { "token" } else { "tokens" }
-                        ),
+                        &format!("{count} {noun}{}", if count == 1 { "" } else { "s" }),
                     );
+                    if main.tab == Tab::Otp {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .small_button("Import / export")
+                                .on_hover_text("Import or export tokens as 2FAS JSON")
+                                .clicked()
+                            {
+                                nav = Some(Nav::To(View::OtpTools(Box::<OtpToolsForm>::default())));
+                            }
+                        });
+                    }
                 });
-                ui.add_space(4.0);
+                ui.add_space(2.0);
                 let n = match main.tab {
                     Tab::Passwords => {
                         tag_filter_chip(ui, &mut main.tag_filter);
@@ -477,24 +490,34 @@ impl ParanoidApp {
             .frame(
                 egui::Frame::new()
                     .fill(theme::DEEP_DARK)
-                    .inner_margin(egui::Margin::same(16)),
+                    .inner_margin(egui::Margin::symmetric(28, 22)),
             )
             .show(ctx, |ui| {
-                let n = match &mut main.view {
-                    View::Welcome => welcome(ui, &mut env),
-                    View::Entry(st) => show_entry(ui, &mut env, st),
-                    View::EditEntry(f) => edit_entry(ui, &mut env, f),
-                    View::EditOtp(f) => edit_otp(ui, &mut env, f),
-                    View::OtpTools(f) => otp_tools(ui, &mut env, f),
-                    View::Templates => templates(ui, &mut env),
-                    View::EditTemplate(f) => edit_template(ui, &mut env, f),
-                    View::Workspaces(f) => workspaces(ui, &mut env, f),
-                    View::Settings(f) => settings(ui, &mut env, f),
-                    View::Backup(f) => backup(ui, &mut env, f),
-                    View::Import(f) => import(ui, &mut env, f),
-                    View::ChangePassword(f) => change_password(ui, &mut env, f),
-                    View::About => about(ui),
-                };
+                // Cap the reading width: very wide windows keep a comfortable column.
+                let full = ui.max_rect();
+                let col = egui::Rect::from_min_size(
+                    full.min,
+                    egui::vec2(full.width().min(DETAIL_MAX_WIDTH), full.height()),
+                );
+                let n = ui
+                    .scope_builder(egui::UiBuilder::new().max_rect(col), |ui| {
+                        match &mut main.view {
+                            View::Welcome => welcome(ui, &mut env),
+                            View::Entry(st) => show_entry(ui, &mut env, st),
+                            View::EditEntry(f) => edit_entry(ui, &mut env, f),
+                            View::EditOtp(f) => edit_otp(ui, &mut env, f),
+                            View::OtpTools(f) => otp_tools(ui, &mut env, f),
+                            View::Templates => templates(ui, &mut env),
+                            View::EditTemplate(f) => edit_template(ui, &mut env, f),
+                            View::Workspaces(f) => workspaces(ui, &mut env, f),
+                            View::Settings(f) => settings(ui, &mut env, f),
+                            View::Backup(f) => backup(ui, &mut env, f),
+                            View::Import(f) => import(ui, &mut env, f),
+                            View::ChangePassword(f) => change_password(ui, &mut env, f),
+                            View::About => about(ui),
+                        }
+                    })
+                    .inner;
                 if n.is_some() {
                     nav = n;
                 }
@@ -648,6 +671,116 @@ fn apply_confirm(env: &mut Env, action: ConfirmAction) -> Option<Nav> {
     Some(Nav::To(View::Welcome))
 }
 
+/// Logo tile at the top of the nav rail.
+fn brand_mark(ui: &mut egui::Ui) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(36.0, 36.0), egui::Sense::hover());
+    ui.painter().rect_filled(
+        rect,
+        egui::CornerRadius::same(theme::RADIUS_CARD),
+        theme::PRIMARY,
+    );
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "P",
+        egui::FontId::new(20.0, theme::semibold()),
+        theme::ON_ACCENT,
+    );
+}
+
+/// Nav rail tab: icon tile with an accent bar on the left edge when active.
+fn rail_tab(ui: &mut egui::Ui, current: &mut Tab, tab: Tab, ico: Ico, tip: &str) {
+    let active = *current == tab;
+    let r = rail_tile(ui, ico, tip, active);
+    if r.clicked() {
+        *current = tab;
+    }
+}
+
+/// Nav rail action (not a tab).
+fn rail_button(ui: &mut egui::Ui, ico: Ico, tip: &str) -> egui::Response {
+    rail_tile(ui, ico, tip, false)
+}
+
+fn rail_tile(ui: &mut egui::Ui, ico: Ico, tip: &str, active: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::click());
+    let resp = resp
+        .on_hover_text(tip)
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let r = egui::CornerRadius::same(theme::RADIUS_CARD);
+    if active {
+        ui.painter().rect_filled(rect, r, theme::INPUT_FILL_BLUE);
+        let bar = egui::Rect::from_min_size(
+            egui::pos2(rect.left() - 8.0, rect.top() + 8.0),
+            egui::vec2(3.0, rect.height() - 16.0),
+        );
+        ui.painter()
+            .rect_filled(bar, egui::CornerRadius::same(1), theme::PRIMARY);
+    } else if resp.hovered() {
+        ui.painter().rect_filled(rect, r, theme::FIELD_ROW_BG);
+    }
+    let color = if active {
+        theme::SECONDARY
+    } else if resp.hovered() {
+        theme::TEXT
+    } else {
+        theme::LABEL
+    };
+    crate::glyphs::paint(ui.painter(), rect.shrink(2.0), ico, color);
+    resp
+}
+
+/// Small coloured dot with the sync state as tooltip.
+fn sync_dot(ui: &mut egui::Ui, color: egui::Color32, tip: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(44.0, 24.0), egui::Sense::click());
+    ui.painter().circle_filled(rect.center(), 4.0, color);
+    resp.on_hover_text(tip)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Search field with a vector magnifier and an inline clear button.
+fn search_box(ui: &mut egui::Ui, search: &mut String) {
+    let w = ui.available_width();
+    let left = ui.available_rect_before_wrap().left();
+    let resp = ui.add(
+        crate::ui::widgets::input(search)
+            .hint_text("Search")
+            .margin(egui::vec2(34.0, 9.0))
+            .desired_width(w),
+    );
+    let c = egui::pos2(left + 17.0, resp.rect.center().y);
+    crate::glyphs::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(c, egui::vec2(24.0, 24.0)),
+        Ico::Search,
+        if resp.has_focus() {
+            theme::SECONDARY
+        } else {
+            theme::LABEL
+        },
+    );
+    if !search.is_empty() {
+        let r = egui::Rect::from_center_size(
+            resp.rect.right_center() - egui::vec2(16.0, 0.0),
+            egui::vec2(24.0, 24.0),
+        );
+        let cr = ui.interact(r, resp.id.with("clear"), egui::Sense::click());
+        crate::glyphs::paint(
+            ui.painter(),
+            r,
+            Ico::Close,
+            if cr.hovered() {
+                theme::TEXT
+            } else {
+                theme::LABEL
+            },
+        );
+        if cr.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            search.clear();
+        }
+    }
+}
+
 fn workspace_combo(ui: &mut egui::Ui, env: &mut Env) {
     let list: Vec<(String, String)> = env
         .session
@@ -777,14 +910,17 @@ fn entry_list(
                             theme::FIELD_ROW_BORDER
                         },
                     ))
-                    .corner_radius(egui::CornerRadius::same(10))
+                    .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
                     .inner_margin(egui::Margin::symmetric(10, 8))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
                             icon_badge(ui, r.icon.as_deref(), r.color.as_deref(), 34.0);
                             ui.vertical(|ui| {
-                                ui.label(RichText::new(&r.title).strong());
+                                ui.spacing_mut().item_spacing.y = 1.0;
+                                ui.label(
+                                    RichText::new(&r.title).family(theme::semibold()).size(14.0),
+                                );
                                 if !r.sub.is_empty() {
                                     muted(ui, &r.sub);
                                 }
@@ -804,7 +940,20 @@ fn entry_list(
 fn welcome(ui: &mut egui::Ui, env: &mut Env) -> Option<Nav> {
     ui.add_space(40.0);
     ui.vertical_centered(|ui| {
-        ui.label(RichText::new("🔐").size(48.0));
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
+        ui.painter().rect_filled(
+            rect,
+            egui::CornerRadius::same(theme::RADIUS_CARD),
+            theme::INPUT_FILL_BLUE,
+        );
+        ui.painter().rect_stroke(
+            rect,
+            egui::CornerRadius::same(theme::RADIUS_CARD),
+            egui::Stroke::new(1.0_f32, theme::PRIMARY.gamma_multiply(0.5)),
+            egui::StrokeKind::Inside,
+        );
+        crate::glyphs::paint(ui.painter(), rect, Ico::Lock, theme::SECONDARY);
+        ui.add_space(8.0);
         heading(ui, "Your vault is unlocked");
         muted(ui, "Select an item on the left or create a new one.");
         ui.add_space(12.0);
