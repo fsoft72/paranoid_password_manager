@@ -137,18 +137,13 @@ pub fn auth_screen(
 
 fn form(ui: &mut Ui, mode: Mode, st: &mut AuthState, env: &mut AuthEnv) {
     ui.vertical_centered(|ui| {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(56.0, 56.0), egui::Sense::hover());
-        ui.painter().rect_filled(
-            rect,
-            egui::CornerRadius::same(theme::RADIUS_CARD),
-            theme::PRIMARY,
-        );
-        crate::glyphs::paint(
-            ui.painter(),
-            rect,
-            crate::glyphs::Ico::Lock,
-            theme::ON_ACCENT,
-        );
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(72.0, 72.0), egui::Sense::hover());
+        if let Some(tex) = super::about::logo(ui.ctx()) {
+            egui::Image::from_texture(&tex)
+                .fit_to_exact_size(rect.size())
+                .corner_radius(egui::CornerRadius::same(16))
+                .paint_at(ui, rect);
+        }
         ui.add_space(6.0);
         ui.label(semibold("Paranoid Password Manager", 24.0));
         ui.label(

@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-11-15 - desktop-rs: app logo on the login screen
+
+- The generic lock tile on the login / create screen is replaced by the app logo (72 pt, rounded).
+
 ## 2026-11-15 - desktop-rs: app icon in the nav rail
 
 - The "P" tile at the top of the nav rail is replaced by the app icon (same texture as the About page).
