@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-11-15 - desktop-rs: app icon in the nav rail
+
+- The "P" tile at the top of the nav rail is replaced by the app icon (same texture as the About page).
+
 ## 2026-11-15 - desktop-rs: new About page, flat menu
 
 - About (`ui/about.rs`): app logo (rounded, with three breathing rings), name, tagline, version chip, three security tiles (zero knowledge, AES-256-GCM x3, PBKDF2 + HKDF), "Open on GitHub" and "Copy version info" (version, OS, arch for bug reports), licence and copyright. It uses the animated gradient / dust backdrop of the login screen over the whole detail pane (the 820 pt column cap does not apply to this page).

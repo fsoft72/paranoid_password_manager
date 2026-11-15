@@ -32,7 +32,7 @@ const FACTS: [(&str, &str); 3] = [
 ];
 
 /// Logo texture, decoded once and kept in the egui data store.
-fn logo(ctx: &egui::Context) -> Option<TextureHandle> {
+pub fn logo(ctx: &egui::Context) -> Option<TextureHandle> {
     let id = egui::Id::new("about_logo");
     if let Some(t) = ctx.data(|d| d.get_temp::<TextureHandle>(id)) {
         return Some(t);

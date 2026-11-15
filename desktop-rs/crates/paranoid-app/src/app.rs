@@ -695,21 +695,16 @@ fn flat_menu_style(ui: &mut egui::Ui) {
     ui.style_mut().override_text_style = None;
 }
 
-/// Logo tile at the top of the nav rail.
+/// App icon at the top of the nav rail.
 fn brand_mark(ui: &mut egui::Ui) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(36.0, 36.0), egui::Sense::hover());
-    ui.painter().rect_filled(
-        rect,
-        egui::CornerRadius::same(theme::RADIUS_CARD),
-        theme::PRIMARY,
-    );
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        "P",
-        egui::FontId::new(20.0, theme::semibold()),
-        theme::ON_ACCENT,
-    );
+    let Some(tex) = crate::ui::about::logo(ui.ctx()) else {
+        return;
+    };
+    egui::Image::from_texture(&tex)
+        .fit_to_exact_size(rect.size())
+        .corner_radius(egui::CornerRadius::same(8))
+        .paint_at(ui, rect);
 }
 
 /// Nav rail tab: icon tile with an accent bar on the left edge when active.
