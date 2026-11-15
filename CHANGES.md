@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-11-15 - desktop-rs: login screen texts
+
+- Title is "Paranoid Password Manager"; the Unlock / Create vault label is centred in the button; white copyright line centred at the bottom of the screen.
+
 ## 2026-11-15 - desktop-rs: crisper button labels
 
 - Dark text on the light accent rendered fuzzy (egui's text blending is tuned for light-on-dark). The accent is now a deeper blue (`#3F6BDB`) with white labels (4.8:1), and the primary / danger buttons use the widget visuals for hover and press instead of repainting the label on top (it was drawn twice on hover). Removed the global `override_text_color`, so per-widget colours (e.g. the red "Delete") apply.

@@ -12,6 +12,9 @@ use std::sync::Arc;
 use std::time::Instant;
 use zeroize::{Zeroize, Zeroizing};
 
+/// Footer line of the login screen.
+const COPYRIGHT: &str = "(C) Copyright OS3 srl - Fabio Rotondo. This software is Open Source";
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Create,
@@ -102,6 +105,13 @@ pub fn auth_screen(
         .show(ctx, |ui| {
             let rect = ui.max_rect();
             super::backdrop::paint(ctx, ui.painter(), rect);
+            ui.painter().text(
+                rect.center_bottom() - egui::vec2(0.0, 14.0),
+                Align2::CENTER_BOTTOM,
+                COPYRIGHT,
+                egui::FontId::proportional(12.0),
+                egui::Color32::WHITE,
+            );
             let w = 420.0_f32.min(rect.width() - 32.0);
             let area = egui::Rect::from_center_size(rect.center(), egui::vec2(w, 0.0));
             egui::Area::new(egui::Id::new("auth"))
@@ -140,7 +150,7 @@ fn form(ui: &mut Ui, mode: Mode, st: &mut AuthState, env: &mut AuthEnv) {
             theme::ON_ACCENT,
         );
         ui.add_space(6.0);
-        ui.label(semibold("Paranoid", 28.0));
+        ui.label(semibold("Paranoid Password Manager", 24.0));
         ui.label(
             RichText::new(if mode == Mode::Create {
                 "Create your vault"
@@ -219,18 +229,22 @@ fn form(ui: &mut Ui, mode: Mode, st: &mut AuthState, env: &mut AuthEnv) {
         "Unlock"
     };
     let ready = !st.pw.is_empty() && locked_ms == 0;
+    // add_sized centres the label inside the full-width button.
+    let size = egui::vec2(ui.available_width(), 40.0);
     let clicked = ui
-        .add_enabled(
-            ready,
-            egui::Button::new(
-                RichText::new(label)
-                    .family(theme::semibold())
-                    .color(theme::ON_ACCENT),
+        .add_enabled_ui(ready, |ui| {
+            ui.add_sized(
+                size,
+                egui::Button::new(
+                    RichText::new(label)
+                        .family(theme::semibold())
+                        .color(theme::ON_ACCENT),
+                )
+                .fill(theme::PRIMARY)
+                .stroke(egui::Stroke::NONE),
             )
-            .fill(theme::PRIMARY)
-            .stroke(egui::Stroke::NONE)
-            .min_size(egui::vec2(ui.available_width(), 40.0)),
-        )
+        })
+        .inner
         .clicked();
     if (clicked || submit) && ready {
         start(mode, st, env);
