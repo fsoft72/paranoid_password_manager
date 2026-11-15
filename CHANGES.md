@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-11-15 - desktop-rs: crisper button labels
+
+- Dark text on the light accent rendered fuzzy (egui's text blending is tuned for light-on-dark). The accent is now a deeper blue (`#3F6BDB`) with white labels (4.8:1), and the primary / danger buttons use the widget visuals for hover and press instead of repainting the label on top (it was drawn twice on hover). Removed the global `override_text_color`, so per-widget colours (e.g. the red "Delete") apply.
+- `tests/e2e/smoke.sh` looks for the new accent colour.
+
 ## 2026-11-15 - desktop-rs: drag and drop to reorder fields
 
 - Entry edit form: the up / down arrows are replaced by a grip handle on each field. While dragging, dashed drop targets appear between the fields (accent colour and "Drop here" under the pointer), a label follows the pointer, and the form auto-scrolls near its top / bottom edge. The two slots that would not move the field are hidden.

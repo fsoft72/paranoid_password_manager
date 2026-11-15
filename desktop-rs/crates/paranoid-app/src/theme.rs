@@ -1,7 +1,7 @@
 //! "Obsidian" design system: near-black neutral surfaces, one electric-blue
 //! accent, sharp corners (3-6 px) and IBM Plex typography.
 //!
-//! Contrast (WCAG): TEXT on DEEP_DARK 15:1, MUTED 5.3:1, ON_ACCENT on PRIMARY 6.4:1.
+//! Contrast (WCAG): TEXT on DEEP_DARK 15:1, MUTED 5.3:1, white on PRIMARY 4.8:1.
 
 use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Stroke};
 use std::sync::Arc;
@@ -18,8 +18,8 @@ pub const INPUT_FILL_BLUE: Color32 = Color32::from_rgb(0x17, 0x20, 0x38);
 pub const FIELD_ROW_BG: Color32 = Color32::from_rgb(0x14, 0x18, 0x21);
 /// Card / divider border.
 pub const FIELD_ROW_BORDER: Color32 = Color32::from_rgb(0x25, 0x2B, 0x3A);
-/// Accent.
-pub const PRIMARY: Color32 = Color32::from_rgb(0x5B, 0x8D, 0xEF);
+/// Accent (solid fills and strokes; white text on it is 4.8:1).
+pub const PRIMARY: Color32 = Color32::from_rgb(0x3F, 0x6B, 0xDB);
 /// Accent used for text and icons on dark surfaces.
 pub const SECONDARY: Color32 = Color32::from_rgb(0x8F, 0xB1, 0xF7);
 /// Warnings.
@@ -35,11 +35,11 @@ pub const MUTED: Color32 = Color32::from_rgb(0x80, 0x89, 0x9E);
 /// Primary text.
 pub const TEXT: Color32 = Color32::from_rgb(0xE6, 0xEA, 0xF2);
 /// Text on a solid accent button.
-pub const ON_ACCENT: Color32 = Color32::from_rgb(0x07, 0x0B, 0x14);
+pub const ON_ACCENT: Color32 = Color32::WHITE;
 /// Hovered accent button.
-pub const PRIMARY_HOVER: Color32 = Color32::from_rgb(0x7A, 0xA3, 0xF5);
+pub const PRIMARY_HOVER: Color32 = Color32::from_rgb(0x4F, 0x7B, 0xE8);
 /// Pressed accent button.
-pub const PRIMARY_ACTIVE: Color32 = Color32::from_rgb(0x46, 0x75, 0xD6);
+pub const PRIMARY_ACTIVE: Color32 = Color32::from_rgb(0x34, 0x59, 0xC0);
 
 /// Corner radius of buttons, inputs and chips.
 pub const RADIUS_CTRL: u8 = 3;
@@ -107,7 +107,6 @@ fn install_fonts(ctx: &egui::Context) {
 pub fn apply(ctx: &egui::Context) {
     install_fonts(ctx);
     let mut v = egui::Visuals::dark();
-    v.override_text_color = Some(TEXT);
     v.panel_fill = DEEP_DARK;
     v.window_fill = SURFACE;
     v.extreme_bg_color = INPUT_FILL;

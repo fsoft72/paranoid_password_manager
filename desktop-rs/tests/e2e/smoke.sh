@@ -29,7 +29,7 @@ xvfb-run -a -s "-screen 0 1280x800x24" bash -euo pipefail -c '
 import sys
 from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB"); px = im.load(); w, h = im.size
-n = sum(1 for x in range(0, w, 2) for y in range(0, h, 2) if abs(px[x,y][0]-91) < 12 and abs(px[x,y][1]-141) < 12 and abs(px[x,y][2]-239) < 12)
+n = sum(1 for x in range(0, w, 2) for y in range(0, h, 2) if abs(px[x,y][0]-63) < 12 and abs(px[x,y][1]-107) < 12 and abs(px[x,y][2]-219) < 12)
 print(n)
 PY
   }

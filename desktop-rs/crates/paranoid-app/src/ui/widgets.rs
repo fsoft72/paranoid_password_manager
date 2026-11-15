@@ -1,7 +1,7 @@
 use super::{Env, Toast, ToastKind, Toasts};
 use crate::glyphs::{self, Ico};
 use crate::{icons, theme};
-use eframe::egui::{self, Align2, Color32, FontFamily, FontId, Response, RichText, Sense, Ui};
+use eframe::egui::{self, Align2, Color32, FontId, Response, RichText, Sense, Ui};
 use paranoid_core::model::{normalize_tag, VaultEntry};
 
 /// Vertical inner margin of every text input.
@@ -63,68 +63,48 @@ pub fn field_label(ui: &mut Ui, text: &str) {
     );
 }
 
-/// Solid accent button: the one main action of a screen.
+/// Solid accent button: the one main action of a screen. Hover / press colours
+/// come from the widget visuals, so the label is drawn once (crisp text).
 pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
-    let resp = ui.add(
-        egui::Button::new(
-            RichText::new(text)
-                .color(theme::ON_ACCENT)
-                .family(theme::semibold()),
-        )
-        .fill(theme::PRIMARY)
-        .stroke(egui::Stroke::NONE),
-    );
-    if resp.hovered() {
-        ui.painter().rect_filled(
-            resp.rect,
-            egui::CornerRadius::same(theme::RADIUS_CTRL),
-            if resp.is_pointer_button_down_on() {
-                theme::PRIMARY_ACTIVE
-            } else {
-                theme::PRIMARY_HOVER
-            },
-        );
-        ui.painter().text(
-            resp.rect.center(),
-            Align2::CENTER_CENTER,
-            text,
-            FontId::new(13.5, theme::semibold()),
-            theme::ON_ACCENT,
-        );
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    resp
+    ui.scope(|ui| {
+        let w = &mut ui.visuals_mut().widgets;
+        for (s, fill) in [
+            (&mut w.inactive, theme::PRIMARY),
+            (&mut w.hovered, theme::PRIMARY_HOVER),
+            (&mut w.active, theme::PRIMARY_ACTIVE),
+        ] {
+            s.weak_bg_fill = fill;
+            s.bg_fill = fill;
+            s.bg_stroke = egui::Stroke::NONE;
+            s.fg_stroke = egui::Stroke::new(1.0_f32, theme::ON_ACCENT);
+        }
+        ui.add(egui::Button::new(
+            RichText::new(text).family(theme::semibold()),
+        ))
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+    })
+    .inner
 }
 
-/// Outlined destructive button (red hairline, fills on hover).
+/// Outlined destructive button (red hairline, tinted on hover).
 pub fn danger_button(ui: &mut Ui, text: &str) -> Response {
-    let resp = ui.add(
-        egui::Button::new(RichText::new(text).color(theme::ERROR))
-            .fill(Color32::TRANSPARENT)
-            .stroke(egui::Stroke::new(1.0_f32, theme::ERROR.gamma_multiply(0.6))),
-    );
-    if resp.hovered() {
-        ui.painter().rect_filled(
-            resp.rect,
-            egui::CornerRadius::same(theme::RADIUS_CTRL),
-            theme::ERROR.gamma_multiply(0.18),
-        );
-        ui.painter().rect_stroke(
-            resp.rect,
-            egui::CornerRadius::same(theme::RADIUS_CTRL),
-            egui::Stroke::new(1.0_f32, theme::ERROR),
-            egui::StrokeKind::Inside,
-        );
-        ui.painter().text(
-            resp.rect.center(),
-            Align2::CENTER_CENTER,
-            text,
-            FontId::new(13.5, FontFamily::Name("medium".into())),
-            theme::ERROR,
-        );
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    resp
+    ui.scope(|ui| {
+        let w = &mut ui.visuals_mut().widgets;
+        for (s, a) in [
+            (&mut w.inactive, 0.0),
+            (&mut w.hovered, 0.18),
+            (&mut w.active, 0.30),
+        ] {
+            let fill = theme::ERROR.gamma_multiply(a);
+            s.weak_bg_fill = fill;
+            s.bg_fill = fill;
+            s.bg_stroke = egui::Stroke::new(1.0_f32, theme::ERROR.gamma_multiply(0.6 + a));
+            s.fg_stroke = egui::Stroke::new(1.0_f32, theme::ERROR);
+        }
+        ui.add(egui::Button::new(text))
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+    })
+    .inner
 }
 
 /// Square, frameless icon button. `glyph` is a legacy emoji string that maps
