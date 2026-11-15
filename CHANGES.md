@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-11-15 - desktop-rs: new About page, flat menu
+
+- About (`ui/about.rs`): app logo (rounded, with three breathing rings), name, tagline, version chip, three security tiles (zero knowledge, AES-256-GCM x3, PBKDF2 + HKDF), "Open on GitHub" and "Copy version info" (version, OS, arch for bug reports), licence and copyright. It uses the animated gradient / dust backdrop of the login screen over the whole detail pane (the 820 pt column cap does not apply to this page).
+- The rail menu items are flat (tint on hover, no frames).
+
 ## 2026-11-15 - desktop-rs: login screen texts
 
 - Title is "Paranoid Password Manager"; the Unlock / Create vault label is centred in the button; white copyright line centred at the bottom of the screen.

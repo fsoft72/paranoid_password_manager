@@ -346,6 +346,7 @@ impl ParanoidApp {
                         egui::PopupCloseBehavior::CloseOnClick,
                         |ui| {
                             ui.set_min_width(200.0);
+                            flat_menu_style(ui);
                             if ui.button("Templates").clicked() {
                                 nav = Some(Nav::To(View::Templates));
                             }
@@ -493,11 +494,23 @@ impl ParanoidApp {
                     .inner_margin(egui::Margin::symmetric(28, 22)),
             )
             .show(ctx, |ui| {
+                if matches!(main.view, View::About) {
+                    // The panel margin is part of the backdrop: it fills the whole pane.
+                    let pane = ui.max_rect().expand2(egui::vec2(28.0, 22.0));
+                    crate::ui::about::paint_backdrop(ctx, ui, pane);
+                }
                 // Cap the reading width: very wide windows keep a comfortable column.
                 let full = ui.max_rect();
                 let col = egui::Rect::from_min_size(
                     full.min,
-                    egui::vec2(full.width().min(DETAIL_MAX_WIDTH), full.height()),
+                    egui::vec2(
+                        if matches!(main.view, View::About) {
+                            full.width()
+                        } else {
+                            full.width().min(DETAIL_MAX_WIDTH)
+                        },
+                        full.height(),
+                    ),
                 );
                 let n = ui
                     .scope_builder(egui::UiBuilder::new().max_rect(col), |ui| {
@@ -514,7 +527,7 @@ impl ParanoidApp {
                             View::Backup(f) => backup(ui, &mut env, f),
                             View::Import(f) => import(ui, &mut env, f),
                             View::ChangePassword(f) => change_password(ui, &mut env, f),
-                            View::About => about(ui),
+                            View::About => crate::ui::about::about(ui, &mut env),
                         }
                     })
                     .inner;
@@ -669,6 +682,17 @@ fn apply_confirm(env: &mut Env, action: ConfirmAction) -> Option<Nav> {
     }
     env.session.mark_dirty();
     Some(Nav::To(View::Welcome))
+}
+
+/// Menu items without frame: a tinted row on hover, text aligned left.
+fn flat_menu_style(ui: &mut egui::Ui) {
+    ui.style_mut().spacing.button_padding = egui::vec2(10.0, 6.0);
+    let w = &mut ui.visuals_mut().widgets;
+    w.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+    w.inactive.bg_stroke = egui::Stroke::NONE;
+    w.hovered.bg_stroke = egui::Stroke::NONE;
+    w.active.bg_stroke = egui::Stroke::NONE;
+    ui.style_mut().override_text_style = None;
 }
 
 /// Logo tile at the top of the nav rail.
@@ -970,23 +994,6 @@ fn welcome(ui: &mut egui::Ui, env: &mut Env) -> Option<Nav> {
         );
         let _ = icons::ICONS.len();
     });
-    None
-}
-
-fn about(ui: &mut egui::Ui) -> Option<Nav> {
-    heading(ui, "Paranoid Password Manager");
-    ui.label(format!(
-        "Desktop edition (Rust + egui) v{}",
-        env!("CARGO_PKG_VERSION")
-    ));
-    muted(
-        ui,
-        "Compatible with the Flutter app's vault format 4 (PBKDF2 + HKDF, triple AES-256-GCM).",
-    );
-    ui.hyperlink_to(
-        "Project on GitHub",
-        "https://github.com/fsoft72/paranoid_password_manager",
-    );
     None
 }
 

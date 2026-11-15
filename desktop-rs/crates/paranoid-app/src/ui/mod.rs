@@ -1,5 +1,6 @@
 //! egui screens. Every view is a function `(ui, env, state) -> Option<Nav>`.
 
+pub mod about;
 pub mod auth;
 pub mod backdrop;
 pub mod backup;
