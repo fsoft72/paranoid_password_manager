@@ -47,7 +47,7 @@ Options:
 
 Google Drive: build with `PARANOID_GOOGLE_CLIENT_ID` / `PARANOID_GOOGLE_CLIENT_SECRET` set to embed
 a default OAuth client, or enter your own in *Settings → Sync*.
-`script/build-paranoid.sh` does this for you: it reads `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` from the project `.env` (the client must be of type *Desktop app*).
+`scripts/build-paranoid.sh` does this for you: it reads `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` from the project `.env` (the client must be of type *Desktop app*).
 
 ## Layout
 

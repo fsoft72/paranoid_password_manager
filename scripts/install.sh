@@ -78,7 +78,7 @@ for other in "$HOME/.local/bin/$BIN_NAME" /usr/local/bin/$BIN_NAME /usr/bin/$BIN
 done
 
 # 1. Release build (embeds the Google OAuth client from .env, see build-paranoid.sh).
-"$ROOT_DIR/script/build-paranoid.sh"
+"$ROOT_DIR/scripts/build-paranoid.sh"
 SRC="$ROOT_DIR/bin/$BIN_NAME"
 [ -f "$SRC" ] || { echo "error: build output not found: $SRC" >&2; exit 1; }
 

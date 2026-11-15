@@ -1,8 +1,12 @@
 # Changes
 
+## 2026-11-15 - script/ moved to scripts/
+
+- Moved `script/build-paranoid.sh` to `scripts/build-paranoid.sh`; `scripts/install.sh`, `.gitignore` and `desktop-rs/README.md` updated.
+
 ## 2026-11-15 - scripts/install.sh
 
-- New `scripts/install.sh` (reports an existing install in the target and other copies in ~/.local/bin, /usr/local/bin, /usr/bin): builds the desktop-rs release (via `script/build-paranoid.sh`), generates a `.desktop` launcher named "Paranoid Password Manager" with the official app icon (256 and 512 px hicolor), and installs binary, icons and launcher. User install into `~/.local` by default, `--system` for `/usr/local` (sudo), `--uninstall` to remove.
+- New `scripts/install.sh` (reports an existing install in the target and other copies in ~/.local/bin, /usr/local/bin, /usr/bin): builds the desktop-rs release (via `scripts/build-paranoid.sh`), generates a `.desktop` launcher named "Paranoid Password Manager" with the official app icon (256 and 512 px hicolor), and installs binary, icons and launcher. User install into `~/.local` by default, `--system` for `/usr/local` (sudo), `--uninstall` to remove.
 
 ## 2026-11-15 - desktop-rs: app logo on the login screen
 
