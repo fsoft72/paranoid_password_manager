@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-11-15 - desktop-rs: animated login backdrop
+
+- Login / create screen: diagonal dark-grey to dark-blue gradient (`ui/backdrop.rs`) with 90 drifting, twinkling dust particles of different sizes (bigger ones move faster). Repaints at about 30 fps only while the auth screen is shown.
+
 ## 2026-11-15 - desktop-rs: "Obsidian" UI redesign
 
 - New design system in `theme.rs`: near-black neutral surfaces, one electric-blue accent, sharp corners (3 px controls, 4 px cards, 6 px windows) instead of the 10-18 px rounding. Text contrast checked: body 15:1, muted 5.3:1.

@@ -101,6 +101,7 @@ pub fn auth_screen(
         .frame(egui::Frame::new().fill(theme::DEEP_DARK))
         .show(ctx, |ui| {
             let rect = ui.max_rect();
+            super::backdrop::paint(ctx, ui.painter(), rect);
             let w = 420.0_f32.min(rect.width() - 32.0);
             let area = egui::Rect::from_center_size(rect.center(), egui::vec2(w, 0.0));
             egui::Area::new(egui::Id::new("auth"))
