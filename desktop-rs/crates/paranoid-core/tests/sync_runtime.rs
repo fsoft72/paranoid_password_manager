@@ -291,9 +291,11 @@ fn startup_pull_does_not_upload_and_later_pushes_do_not_download() {
         fetches: Arc::new(Mutex::new(0)),
         uploads: Arc::new(Mutex::new(0)),
     };
-    let b = Arc::new(Mutex::new(
-        Vault::create_with_iterations(tb.path(), "b", "B", 1000).unwrap(),
-    ));
+    let mut vb = Vault::create_with_iterations(tb.path(), "b", "B", 1000).unwrap();
+    // The default templates carry a creation timestamp: copy A's so B holds
+    // nothing newer than the remote and the startup pull is a pure pull.
+    vb.templates = a.templates.clone();
+    let b = Arc::new(Mutex::new(vb));
     let rt = SyncRuntime::start(
         b.clone(),
         Box::new(counting.clone()),

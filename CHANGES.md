@@ -4,6 +4,7 @@
 
 - `tray.rs`: `TRAY_ID` is only used by the Linux backend, so it is now `cfg(target_os = "linux")` (dead-code error on Windows and macOS).
 - `ui/manage.rs`: template field loop uses `iter_mut().enumerate()` (needless_range_loop on the newer clippy).
+- `tests/sync_runtime.rs`: `startup_pull_does_not_upload...` was flaky (failed ~4 runs out of 5, always on CI). The default templates get a creation timestamp, so a vault created a millisecond after the remote one won the template merge and triggered an upload. The test now gives vault B the same templates as A.
 
 ## 2026-12-06 - desktop-rs: reliable field drag and drop in the entry editor
 
