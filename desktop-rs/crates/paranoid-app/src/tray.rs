@@ -10,6 +10,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 
 const ICON_PNG: &[u8] = include_bytes!("../assets/icon-256.png");
+#[cfg(target_os = "linux")]
 const TRAY_ID: &str = "paranoid-password-manager";
 const TRAY_TITLE: &str = "Paranoid Password Manager";
 

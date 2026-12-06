@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-12-06 - desktop-rs: fix CI clippy failures
+
+- `tray.rs`: `TRAY_ID` is only used by the Linux backend, so it is now `cfg(target_os = "linux")` (dead-code error on Windows and macOS).
+- `ui/manage.rs`: template field loop uses `iter_mut().enumerate()` (needless_range_loop on the newer clippy).
+
 ## 2026-12-06 - desktop-rs: reliable field drag and drop in the entry editor
 
 - Fixed: a dragged field sometimes landed above where it was dropped. The dashed drop zones that appeared on drag start shifted the whole list down, so the pointer ended up over a zone higher up. The layout no longer moves while dragging.

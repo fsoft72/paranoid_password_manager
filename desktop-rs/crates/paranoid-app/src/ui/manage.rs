@@ -160,8 +160,7 @@ pub fn edit_template(ui: &mut Ui, env: &mut Env, f: &mut TemplateForm) -> Option
             let n = f.tpl.fields.len();
             let (mut up, mut down, mut del): (Option<usize>, Option<usize>, Option<usize>) =
                 (None, None, None);
-            for i in 0..n {
-                let fd = &mut f.tpl.fields[i];
+            for (i, fd) in f.tpl.fields.iter_mut().enumerate() {
                 card(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.add(
