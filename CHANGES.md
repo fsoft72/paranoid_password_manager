@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-12-06 - desktop-rs: version 2.1.1
+
+- Workspace version bumped from 2.1.0 to 2.1.1 (`desktop-rs/Cargo.toml`, `Cargo.lock`) to match the Flutter app. The About page shows the new number.
+
 ## 2026-12-06 - desktop-rs: file fields keep the original file name
 
 - Fixed: saving an attached file proposed the field label as file name. The name of the picked file is now stored in the field's `file_name` extra property (preserved on round-trip, ignored by the Flutter app) and used as the default name in the save dialog; it is removed when the file is cleared.
