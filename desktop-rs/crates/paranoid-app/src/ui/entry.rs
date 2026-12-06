@@ -344,6 +344,9 @@ pub struct EntryForm {
     /// Text typed in the tag input.
     pub tag_query: String,
     pub error: Option<String>,
+    /// Insertion slot shown by the last frame of a field drag: the release
+    /// drops there, so the field lands exactly where the line was seen.
+    drop_slot: Option<usize>,
 }
 
 impl EntryForm {
@@ -381,6 +384,7 @@ impl EntryForm {
             ws_query: String::new(),
             tag_query: String::new(),
             error: None,
+            drop_slot: None,
         }
     }
 
@@ -424,8 +428,6 @@ enum RowAction {
     Remove,
 }
 
-/// Height of a dashed drop target.
-const DROP_ZONE_HEIGHT: f32 = 34.0;
 /// Distance from the form edge that triggers auto-scroll while dragging.
 const AUTOSCROLL_EDGE: f32 = 48.0;
 /// Auto-scroll step per frame, in points.
@@ -507,32 +509,21 @@ pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Na
 
             let keys: Vec<String> = form.entry.fields.keys().cloned().collect();
             let dragging = egui::DragAndDrop::payload::<usize>(ui.ctx()).map(|p| *p);
-            if dragging.is_some() {
+            if dragging.is_some() && !ui.input(|i| i.pointer.any_released()) {
                 autoscroll_while_dragging(ui);
             }
             let mut remove: Option<usize> = None;
-            let mut drop_slot: Option<usize> = None;
+            let mut rows: Vec<egui::Rect> = Vec::with_capacity(keys.len());
             for (i, key) in keys.iter().enumerate() {
-                if dragging.is_some_and(|d| drop_slot_visible(d, i)) && drop_zone(ui) {
-                    drop_slot = Some(i);
-                }
-                if edit_field(ui, env, form, key, i) == RowAction::Remove {
+                let row = ui.scope(|ui| edit_field(ui, env, form, key, i));
+                if row.inner == RowAction::Remove {
                     remove = Some(i);
                 }
+                rows.push(row.response.rect);
             }
-            let end = keys.len();
-            if dragging.is_some_and(|d| drop_slot_visible(d, end)) && drop_zone(ui) {
-                drop_slot = Some(end);
-            }
-            if let Some(from) = dragging {
-                drag_ghost(
-                    ui.ctx(),
-                    keys.get(from).and_then(|k| form.entry.fields.get(k)),
-                );
-                if let Some(slot) = drop_slot {
-                    form.entry
-                        .move_field(&keys[from], slot_to_index(from, slot));
-                }
+            match dragging.filter(|&d| d < keys.len()) {
+                Some(from) => drag_over_fields(ui, form, &keys, &rows, from),
+                None => form.drop_slot = None,
             }
             if let Some(i) = remove {
                 form.confirm_remove = Some(keys[i].clone());
@@ -625,9 +616,45 @@ fn add_field_card(ui: &mut Ui, form: &mut EntryForm) {
     });
 }
 
+/// Frame of a field drag: ghost, highlight and insertion line; on release
+/// moves field `from` to the slot shown on the previous frame. Releasing
+/// away from the list (or where the line was hidden) cancels the drag.
+fn drag_over_fields(
+    ui: &mut Ui,
+    form: &mut EntryForm,
+    keys: &[String],
+    rows: &[egui::Rect],
+    from: usize,
+) {
+    drag_ghost(ui.ctx(), form.entry.fields.get(&keys[from]));
+    highlight_dragged_row(ui, rows[from]);
+    let over = ui
+        .ctx()
+        .pointer_latest_pos()
+        .filter(|p| pointer_over_list(ui.clip_rect(), rows, *p));
+    if ui.input(|i| i.pointer.any_released()) {
+        let shown = form.drop_slot.take();
+        egui::DragAndDrop::clear_payload(ui.ctx());
+        if let (Some(_), Some(slot)) = (over, shown) {
+            form.entry
+                .move_field(&keys[from], slot_to_index(from, slot));
+        }
+        return;
+    }
+    form.drop_slot = over
+        .map(|p| slot_for_pointer(rows, p.y))
+        .filter(|&slot| drop_slot_visible(from, slot));
+    if let Some(slot) = form.drop_slot {
+        paint_insertion_line(ui, rows, slot);
+    }
+}
+
 /// Grip that starts dragging the field at `index` (payload: its index).
 fn drag_handle(ui: &mut Ui, index: usize) {
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(20.0, 28.0), egui::Sense::drag());
+    #[cfg(test)]
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(egui::Id::new(("drag_handle", index)), rect));
     let resp = resp
         .on_hover_text("Drag to reorder")
         .on_hover_cursor(egui::CursorIcon::Grab);
@@ -660,45 +687,69 @@ fn slot_to_index(from: usize, slot: usize) -> usize {
     }
 }
 
-/// Dashed drop target; true when the pointer is released over it.
-fn drop_zone(ui: &mut Ui) -> bool {
-    let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), DROP_ZONE_HEIGHT),
-        egui::Sense::hover(),
-    );
-    let over = ui.rect_contains_pointer(rect);
-    let r = egui::CornerRadius::same(theme::RADIUS_CARD);
-    if over {
-        ui.painter()
-            .rect_filled(rect, r, theme::PRIMARY.gamma_multiply(0.14));
-    }
-    let color = if over {
-        theme::PRIMARY
-    } else {
-        theme::LABEL.gamma_multiply(0.6)
+/// Extra vertical room above the first and below the last row that still
+/// counts as "over the list" while dragging.
+const DROP_MARGIN: f32 = 24.0;
+
+/// True when `pointer` is inside the visible form area and vertically close
+/// enough to the field rows for a drop to make sense.
+fn pointer_over_list(view: egui::Rect, rows: &[egui::Rect], pointer: egui::Pos2) -> bool {
+    let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
+        return false;
     };
-    let r = rect.shrink(1.0);
-    let path = [
-        r.left_top(),
-        r.right_top(),
-        r.right_bottom(),
-        r.left_bottom(),
-        r.left_top(),
-    ];
-    ui.painter().extend(egui::Shape::dashed_line(
-        &path,
-        egui::Stroke::new(1.5_f32, color),
-        6.0,
-        4.0,
-    ));
-    ui.painter().text(
-        rect.left_center() + egui::vec2(14.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        if over { "Drop here" } else { "" },
-        egui::FontId::new(12.0, theme::semibold()),
-        theme::SECONDARY,
+    if !view.contains(pointer) {
+        return false;
+    }
+    pointer.y >= first.top() - DROP_MARGIN && pointer.y <= last.bottom() + DROP_MARGIN
+}
+
+/// Insertion slot (0..=rows.len()) for a pointer at height `y`: the number of
+/// rows whose vertical center lies above the pointer.
+fn slot_for_pointer(rows: &[egui::Rect], y: f32) -> usize {
+    rows.iter().take_while(|r| r.center().y < y).count()
+}
+
+/// Height of the insertion marker painted for `slot`, halfway in the gap
+/// between the two rows around it.
+fn insertion_y(rows: &[egui::Rect], slot: usize) -> Option<f32> {
+    let gap = |a: &egui::Rect, b: &egui::Rect| (a.bottom() + b.top()) / 2.0;
+    match (
+        slot.checked_sub(1).and_then(|i| rows.get(i)),
+        rows.get(slot),
+    ) {
+        (Some(above), Some(below)) => Some(gap(above, below)),
+        (None, Some(below)) => Some(below.top() - 3.0),
+        (Some(above), None) => Some(above.bottom() + 3.0),
+        (None, None) => None,
+    }
+}
+
+/// Accent line showing where the dragged field will land.
+fn paint_insertion_line(ui: &Ui, rows: &[egui::Rect], slot: usize) {
+    let Some(y) = insertion_y(rows, slot) else {
+        return;
+    };
+    let (left, right) = (rows[0].left(), rows[0].right());
+    let painter = ui.painter();
+    painter.line_segment(
+        [egui::pos2(left + 4.0, y), egui::pos2(right - 4.0, y)],
+        egui::Stroke::new(3.0_f32, theme::PRIMARY),
     );
-    over && ui.input(|i| i.pointer.any_released())
+    painter.circle_filled(egui::pos2(left + 4.0, y), 4.5, theme::PRIMARY);
+    painter.circle_filled(egui::pos2(right - 4.0, y), 4.5, theme::PRIMARY);
+}
+
+/// Tints the card of the field being dragged.
+fn highlight_dragged_row(ui: &Ui, rect: egui::Rect) {
+    let r = egui::CornerRadius::same(theme::RADIUS_CARD);
+    ui.painter()
+        .rect_filled(rect, r, theme::PRIMARY.gamma_multiply(0.10));
+    ui.painter().rect_stroke(
+        rect,
+        r,
+        egui::Stroke::new(1.5_f32, theme::PRIMARY),
+        egui::StrokeKind::Inside,
+    );
 }
 
 /// Small label that follows the pointer while a field is dragged.
@@ -1105,7 +1156,52 @@ mod tests {
 
 #[cfg(test)]
 mod drag_tests {
-    use super::{drop_slot_visible, slot_to_index};
+    use super::{
+        drop_slot_visible, insertion_y, pointer_over_list, slot_for_pointer, slot_to_index,
+    };
+    use crate::egui::{pos2, Rect};
+
+    /// Three 40pt rows at y 0, 50 and 100 (10pt gaps).
+    fn rows() -> Vec<Rect> {
+        [0.0, 50.0, 100.0]
+            .iter()
+            .map(|&y| Rect::from_min_max(pos2(0.0, y), pos2(200.0, y + 40.0)))
+            .collect()
+    }
+
+    #[test]
+    fn slot_follows_row_centers() {
+        let r = rows();
+        assert_eq!(slot_for_pointer(&r, -10.0), 0);
+        assert_eq!(slot_for_pointer(&r, 19.0), 0);
+        assert_eq!(slot_for_pointer(&r, 21.0), 1);
+        assert_eq!(slot_for_pointer(&r, 69.0), 1);
+        assert_eq!(slot_for_pointer(&r, 71.0), 2);
+        assert_eq!(slot_for_pointer(&r, 121.0), 3);
+        assert_eq!(slot_for_pointer(&r, 500.0), 3);
+    }
+
+    #[test]
+    fn insertion_line_sits_in_the_gaps() {
+        let r = rows();
+        assert_eq!(insertion_y(&r, 0), Some(-3.0));
+        assert_eq!(insertion_y(&r, 1), Some(45.0));
+        assert_eq!(insertion_y(&r, 2), Some(95.0));
+        assert_eq!(insertion_y(&r, 3), Some(143.0));
+        assert_eq!(insertion_y(&[], 0), None);
+    }
+
+    #[test]
+    fn drops_only_near_the_list_and_inside_the_view() {
+        let r = rows();
+        let view = Rect::from_min_max(pos2(0.0, -100.0), pos2(300.0, 400.0));
+        assert!(pointer_over_list(view, &r, pos2(10.0, 70.0)));
+        assert!(pointer_over_list(view, &r, pos2(10.0, -20.0)));
+        assert!(!pointer_over_list(view, &r, pos2(10.0, -30.0)));
+        assert!(!pointer_over_list(view, &r, pos2(10.0, 170.0)));
+        assert!(!pointer_over_list(view, &r, pos2(350.0, 70.0)));
+        assert!(!pointer_over_list(view, &[], pos2(10.0, 0.0)));
+    }
 
     #[test]
     fn slots_next_to_the_dragged_field_are_hidden() {
@@ -1120,5 +1216,243 @@ mod drag_tests {
         assert_eq!(slot_to_index(0, 3), 2); // down: the gap shifts by one
         assert_eq!(slot_to_index(3, 0), 0); // up
         assert_eq!(slot_to_index(1, 4), 3);
+    }
+}
+
+/// Drives the real edit form headlessly with synthetic pointer events.
+#[cfg(test)]
+mod drag_e2e_tests {
+    use super::{edit_entry, EntryForm};
+    use crate::clipboard::{ClipboardBackend, ClipboardManager};
+    use crate::egui::{self, pos2, Event, PointerButton, Pos2, RawInput, Rect};
+    use crate::paths::AppPaths;
+    use crate::session::Session;
+    use crate::ui::{Env, Toasts};
+    use paranoid_core::model::{FieldType, VaultEntry};
+    use paranoid_core::settings::{MemorySecrets, Settings};
+    use paranoid_core::store::Vault;
+    use std::sync::Arc;
+
+    const LABELS: [&str; 5] = ["A", "B", "C", "D", "E"];
+
+    /// Clipboard that keeps nothing.
+    struct NoClipboard;
+
+    impl ClipboardBackend for NoClipboard {
+        fn get_text(&mut self) -> Option<String> {
+            None
+        }
+        fn set_text(&mut self, _text: &str) {}
+    }
+
+    /// Edit form plus everything [`Env`] borrows.
+    struct Harness {
+        ctx: egui::Context,
+        form: EntryForm,
+        session: Session,
+        settings: Settings,
+        paths: AppPaths,
+        clipboard: ClipboardManager,
+        toasts: Toasts,
+        repaint: Arc<dyn Fn() + Send + Sync>,
+        workspace: String,
+        confirm: Option<crate::view::Confirm>,
+        screen: Rect,
+        /// Slot whose insertion line was painted by the frame before release.
+        last_shown: Option<usize>,
+        _tmp: tempfile::TempDir,
+    }
+
+    impl Harness {
+        fn new(screen_height: f32) -> Self {
+            let tmp = tempfile::tempdir().unwrap();
+            let vault = Vault::create_with_iterations(tmp.path(), "pw", "dev", 1000).unwrap();
+            let mut entry = VaultEntry::new("T");
+            for l in LABELS {
+                entry.add_field(l, FieldType::TEXT).unwrap();
+            }
+            let ctx = egui::Context::default();
+            crate::theme::apply(&ctx);
+            Self {
+                ctx,
+                form: EntryForm::edit(entry),
+                session: Session::new(vault, Arc::new(MemorySecrets::default())),
+                settings: Settings::default(),
+                paths: AppPaths {
+                    vault_dir: tmp.path().into(),
+                    settings_path: tmp.path().join("s.json"),
+                },
+                clipboard: ClipboardManager::new(Box::new(NoClipboard)),
+                toasts: Toasts::default(),
+                repaint: Arc::new(|| {}),
+                workspace: String::new(),
+                confirm: None,
+                screen: Rect::from_min_size(Pos2::ZERO, egui::vec2(900.0, screen_height)),
+                last_shown: None,
+                _tmp: tmp,
+            }
+        }
+
+        /// Runs one frame with `events`.
+        fn frame(&mut self, events: Vec<Event>) {
+            let input = RawInput {
+                screen_rect: Some(self.screen),
+                events,
+                ..Default::default()
+            };
+            let ctx = self.ctx.clone();
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let mut env = Env {
+                        session: &mut self.session,
+                        settings: &mut self.settings,
+                        paths: &self.paths,
+                        clipboard: &self.clipboard,
+                        toasts: &mut self.toasts,
+                        repaint: &self.repaint,
+                        workspace: &mut self.workspace,
+                        confirm: &mut self.confirm,
+                    };
+                    edit_entry(ui, &mut env, &mut self.form);
+                });
+            });
+        }
+
+        /// Center of the grip of the field at `index`, as last painted.
+        fn handle(&self, index: usize) -> Pos2 {
+            self.ctx
+                .data(|d| d.get_temp::<Rect>(egui::Id::new(("drag_handle", index))))
+                .expect("handle painted")
+                .center()
+        }
+
+        fn labels(&self) -> Vec<String> {
+            self.form
+                .entry
+                .fields
+                .values()
+                .map(|f| f.label.clone())
+                .collect()
+        }
+
+        /// Presses on the grip of `index`, moves to `target` in small steps
+        /// (one frame each), lingers there and releases.
+        fn drag(&mut self, index: usize, target: impl Fn(&Self) -> Pos2) {
+            self.drag_steps(index, 40, target);
+        }
+
+        /// [`Self::drag`] with `steps` frames of movement.
+        fn drag_steps(&mut self, index: usize, steps: usize, target: impl Fn(&Self) -> Pos2) {
+            self.frame(vec![]);
+            let start = self.handle(index);
+            self.frame(vec![Event::PointerMoved(start)]);
+            self.frame(vec![button(start, true)]);
+            let mut p = start;
+            for _ in 0..steps {
+                let t = target(self);
+                p += (t - p) * 0.25;
+                self.frame(vec![Event::PointerMoved(p)]);
+            }
+            let t = target(self);
+            self.frame(vec![Event::PointerMoved(t)]);
+            self.frame(vec![Event::PointerMoved(t)]);
+            self.last_shown = self.form.drop_slot;
+            self.frame(vec![button(t, false)]);
+            self.frame(vec![]);
+            self.frame(vec![]);
+        }
+    }
+
+    fn button(pos: Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        }
+    }
+
+    /// Point halfway between the grips of fields `a` and `b` (the gap).
+    fn between(h: &Harness, a: usize, b: usize) -> Pos2 {
+        let (pa, pb) = (h.handle(a), h.handle(b));
+        pos2(pa.x + 200.0, (pa.y + pb.y) / 2.0 + 10.0)
+    }
+
+    #[test]
+    fn drag_last_field_between_first_two() {
+        let mut h = Harness::new(2000.0);
+        h.drag(4, |h| between(h, 0, 1));
+        assert_eq!(h.labels(), ["A", "E", "B", "C", "D"]);
+    }
+
+    #[test]
+    fn drag_first_field_between_last_two() {
+        let mut h = Harness::new(2000.0);
+        h.drag(0, |h| between(h, 3, 4));
+        assert_eq!(h.labels(), ["B", "C", "D", "A", "E"]);
+    }
+
+    #[test]
+    fn drag_to_the_very_top_and_bottom() {
+        let mut h = Harness::new(2000.0);
+        h.drag(2, |h| h.handle(0) + egui::vec2(200.0, -12.0));
+        assert_eq!(h.labels(), ["C", "A", "B", "D", "E"]);
+        h.drag(0, |h| h.handle(4) + egui::vec2(200.0, 60.0));
+        assert_eq!(h.labels(), ["A", "B", "D", "E", "C"]);
+    }
+
+    #[test]
+    fn every_move_lands_where_dropped() {
+        for from in 0..LABELS.len() {
+            for slot in 0..=LABELS.len() {
+                let mut h = Harness::new(2000.0);
+                let n = LABELS.len();
+                h.drag(from, |h| match slot {
+                    0 => h.handle(0) + egui::vec2(200.0, -12.0),
+                    s if s == n => h.handle(n - 1) + egui::vec2(200.0, 60.0),
+                    s => between(h, s - 1, s),
+                });
+                let mut want: Vec<&str> = LABELS.to_vec();
+                let moved = want.remove(from);
+                want.insert(super::slot_to_index(from, slot), moved);
+                assert_eq!(h.labels(), want, "from {from} to slot {slot}");
+            }
+        }
+    }
+
+    #[test]
+    fn release_on_own_card_or_far_away_changes_nothing() {
+        let mut h = Harness::new(2000.0);
+        h.drag(2, |h| h.handle(2) + egui::vec2(200.0, 5.0));
+        assert_eq!(h.labels(), LABELS);
+        h.drag(2, |h| h.handle(4) + egui::vec2(200.0, 400.0));
+        assert_eq!(h.labels(), LABELS);
+    }
+
+    #[test]
+    fn drop_after_autoscroll_in_short_window() {
+        let mut h = Harness::new(300.0);
+        // Hover the bottom edge until the gap between D and E scrolls into
+        // a calm area, then drop there.
+        h.drag_steps(0, 150, |h| {
+            let t = between(h, 3, 4);
+            if t.y > h.screen.bottom() - 70.0 {
+                pos2(t.x, h.screen.bottom() - 10.0)
+            } else {
+                t
+            }
+        });
+        assert_eq!(h.labels(), ["B", "C", "D", "A", "E"]);
+    }
+
+    #[test]
+    fn release_while_scrolling_drops_on_the_line_that_was_shown() {
+        let mut h = Harness::new(300.0);
+        h.drag(0, |h| pos2(h.handle(0).x + 200.0, h.screen.bottom() - 10.0));
+        let shown = h.last_shown.expect("a line was shown before release");
+        let mut want: Vec<&str> = LABELS.to_vec();
+        let moved = want.remove(0);
+        want.insert(super::slot_to_index(0, shown), moved);
+        assert_eq!(h.labels(), want);
     }
 }

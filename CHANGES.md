@@ -1,5 +1,12 @@
 # Changes
 
+## 2026-12-06 - desktop-rs: reliable field drag and drop in the entry editor
+
+- Fixed: a dragged field sometimes landed above where it was dropped. The dashed drop zones that appeared on drag start shifted the whole list down, so the pointer ended up over a zone higher up. The layout no longer moves while dragging.
+- The target slot now comes from the pointer height against the center of each field card; an accent insertion line shows where the field will land and the dragged card is tinted.
+- On release the field goes exactly where the line was last shown (auto-scroll can no longer shift it by one slot); releasing away from the list, on the dragged card or with Escape cancels.
+- Unit tests for the slot math and headless end-to-end tests that drive the real edit form with synthetic pointer events (every from/to pair, top/bottom, cancel, auto-scroll).
+
 ## 2026-11-15 - script/ moved to scripts/
 
 - Moved `script/build-paranoid.sh` to `scripts/build-paranoid.sh`; `scripts/install.sh`, `.gitignore` and `desktop-rs/README.md` updated.
