@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-12-06 - desktop-rs: file fields keep the original file name
+
+- Fixed: saving an attached file proposed the field label as file name. The name of the picked file is now stored in the field's `file_name` extra property (preserved on round-trip, ignored by the Flutter app) and used as the default name in the save dialog; it is removed when the file is cleared.
+- Files attached before this change have no stored name and still fall back to the field label.
+
 ## 2026-12-06 - desktop-rs: fix CI clippy failures
 
 - `tray.rs`: `TRAY_ID` is only used by the Linux backend, so it is now `cfg(target_os = "linux")` (dead-code error on Windows and macOS).

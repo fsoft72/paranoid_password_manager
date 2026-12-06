@@ -12,6 +12,8 @@ use paranoid_core::model::*;
 use paranoid_core::security::generate_password;
 use std::collections::HashSet;
 
+/// Key in a file field's extra properties holding the original file name.
+const FILE_NAME_KEY: &str = "file_name";
 /// Largest file accepted as a `file` field value.
 const MAX_ATTACHMENT_BYTES: usize = 20 * 1024 * 1024;
 
@@ -255,7 +257,13 @@ fn field_row(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState, key: &str, f: 
                 if f.field_type == FieldType::FILE {
                     if icon_button(ui, "💾", "Save file…").clicked() {
                         st.save_field = Some(key.to_string());
-                        st.save_slot.pick_save(&f.label, env.repaint.clone());
+                        let name = f
+                            .extra
+                            .get(FILE_NAME_KEY)
+                            .and_then(|v| v.as_str())
+                            .filter(|n| !n.is_empty())
+                            .unwrap_or(&f.label);
+                        st.save_slot.pick_save(name, env.repaint.clone());
                     }
                     return;
                 }
@@ -453,6 +461,15 @@ pub fn edit_entry(ui: &mut Ui, env: &mut Env, form: &mut EntryForm) -> Option<Na
             Ok(b) if b.len() <= MAX_ATTACHMENT_BYTES => {
                 if let Some(f) = form.entry.fields.get_mut(&key) {
                     f.value = B64.encode(b);
+                    // Remember the original name so saving restores it.
+                    match path.file_name().and_then(|n| n.to_str()) {
+                        Some(n) => {
+                            f.extra.insert(FILE_NAME_KEY.to_string(), n.into());
+                        }
+                        None => {
+                            f.extra.remove(FILE_NAME_KEY);
+                        }
+                    }
                 }
             }
             Ok(_) => env.toasts.err("File too large (max 20 MB)"),
@@ -871,6 +888,7 @@ fn field_value(ui: &mut Ui, env: &mut Env, form: &mut EntryForm, key: &str, f: &
                 muted(ui, "File selected");
                 if ui.button("Clear").clicked() {
                     form.entry.fields[key].value.clear();
+                    form.entry.fields[key].extra.remove(FILE_NAME_KEY);
                 }
             }
         });
