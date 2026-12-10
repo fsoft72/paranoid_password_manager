@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-12-10 - desktop-rs: release pipeline on the `publish` branch
+
+- `.github/workflows/desktop-rs-release.yml` now runs on every push to `publish` (and manually), instead of on `desktop-v*` tags. It builds Linux (on ubuntu-22.04 for wider glibc compatibility), Windows and macOS and publishes the release `desktop-v<version>` with auto-generated notes; a new push with the same version overwrites the assets.
+- New `desktop-rs/packaging/linux/build_deb.sh`: builds `dist/paranoid_<version>_amd64.deb` with `dpkg-deb` (binary in `/usr/bin`, desktop file, 256/512 hicolor icons; runtime GL/xkbcommon/Wayland/X11 libs declared because winit loads them with dlopen).
+- All asset file names include the version (AppImage, deb, tar.gz, Windows zip, macOS zip and dmg).
+
 ## 2026-12-10 - desktop-rs: redesigned password generator
 
 - New `ui/generator.rs` dialog (460 px wide): large monospace preview with digits and symbols tinted, strength meter and "Regenerate" button; "Length" section with the value, a custom slider (visible rail, accent fill, round knob, arrow keys), -/+ steppers and presets 12/16/20/24/32; "Characters" card with a short description of each set; "Cancel" / "Use password" footer, Escape closes.
