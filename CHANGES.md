@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-12-10 - desktop-rs: redesigned password generator
+
+- New `ui/generator.rs` dialog (460 px wide): large monospace preview with digits and symbols tinted, strength meter and "Regenerate" button; "Length" section with the value, a custom slider (visible rail, accent fill, round knob, arrow keys), -/+ steppers and presets 12/16/20/24/32; "Characters" card with a short description of each set; "Cancel" / "Use password" footer, Escape closes.
+- `generate_password` now limits symbols to one every 10 characters (at least one) and fills the rest with letters and digits, so passwords are easier to type; default length raised to 24 (`DEFAULT_GENERATED_LENGTH`).
+- `strength_meter` moved from `ui/auth.rs` to `ui/widgets.rs` to be shared.
+
 ## 2026-12-06 - desktop-rs: version 2.1.1
 
 - Workspace version bumped from 2.1.0 to 2.1.1 (`desktop-rs/Cargo.toml`, `Cargo.lock`) to match the Flutter app. The About page shows the new number.

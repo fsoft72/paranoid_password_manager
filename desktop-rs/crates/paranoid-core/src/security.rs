@@ -65,29 +65,51 @@ impl LoginThrottle {
     }
 }
 
+/// Default length offered by the password generator.
+pub const DEFAULT_GENERATED_LENGTH: usize = 24;
+/// One symbol every `SYMBOL_EVERY` characters (at least one when enabled).
+pub const SYMBOL_EVERY: usize = 10;
+
+const LOWER_CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyz";
+const UPPER_CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const DIGIT_CHARS: &[u8] = b"0123456789";
+const SYMBOL_CHARS: &[u8] = b"!@#$%^&*()-_=+[]{};:,.?/";
+
+/// Number of symbols placed in a generated password of `len` characters.
+pub fn symbol_count(len: usize) -> usize {
+    (len / SYMBOL_EVERY).max(1)
+}
+
 /// Random password using the OS CSPRNG; guarantees one char of every selected class.
+/// Symbols are kept to a few (see [`symbol_count`]) so the result stays easy to
+/// type: the rest is drawn from letters and digits.
 pub fn generate_password(len: usize, upper: bool, digits: bool, symbols: bool) -> String {
     use rand::{seq::SliceRandom, Rng};
-    let mut classes: Vec<&[u8]> = vec![b"abcdefghijklmnopqrstuvwxyz"];
+    let mut classes: Vec<&[u8]> = vec![LOWER_CHARS];
     if upper {
-        classes.push(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+        classes.push(UPPER_CHARS);
     }
     if digits {
-        classes.push(b"0123456789");
+        classes.push(DIGIT_CHARS);
     }
-    if symbols {
-        classes.push(b"!@#$%^&*()-_=+[]{};:,.?/");
-    }
-    let len = len.max(classes.len());
+    let len = len.max(classes.len() + usize::from(symbols));
     let mut rng = rand::rngs::OsRng;
-    let all: Vec<u8> = classes.iter().flat_map(|c| c.iter().copied()).collect();
-    let mut out: Vec<u8> = classes
-        .iter()
-        .map(|c| c[rng.gen_range(0..c.len())])
-        .collect();
+    let pick = |set: &[u8], rng: &mut rand::rngs::OsRng| set[rng.gen_range(0..set.len())];
+    let mut out: Vec<u8> = classes.iter().map(|c| pick(c, &mut rng)).collect();
+    if symbols {
+        for _ in 0..symbol_count(len) {
+            out.push(pick(SYMBOL_CHARS, &mut rng));
+        }
+    }
+    let pool: Vec<u8> = classes.iter().flat_map(|c| c.iter().copied()).collect();
     while out.len() < len {
-        out.push(all[rng.gen_range(0..all.len())]);
+        out.push(pick(&pool, &mut rng));
     }
     out.shuffle(&mut rng);
-    String::from_utf8(out).unwrap()
+    String::from_utf8(out).expect("generated password is ASCII")
+}
+
+/// Whether `c` is one of the generator's symbol characters.
+pub fn is_generator_symbol(c: char) -> bool {
+    c.is_ascii() && SYMBOL_CHARS.contains(&(c as u8))
 }

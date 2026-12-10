@@ -1,6 +1,7 @@
 //! Password entries: read-only view and edit form. Entries are
 //! self-describing: every field (label, type, flags, value) lives in the entry.
 
+use super::generator::{generator_window, GeneratorOutcome, GeneratorState};
 use super::widgets::*;
 use super::{Env, Nav};
 use crate::dialogs::PathSlot;
@@ -9,7 +10,6 @@ use crate::{icons, theme};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use eframe::egui::{self, Color32, RichText, Ui};
 use paranoid_core::model::*;
-use paranoid_core::security::generate_password;
 use std::collections::HashSet;
 
 /// Key in a file field's extra properties holding the original file name.
@@ -320,15 +320,6 @@ impl Default for NewField {
             error: None,
         }
     }
-}
-
-pub struct GeneratorState {
-    pub field: String,
-    pub len: usize,
-    pub upper: bool,
-    pub digits: bool,
-    pub symbols: bool,
-    pub preview: String,
 }
 
 pub struct EntryForm {
@@ -907,14 +898,7 @@ fn field_value(ui: &mut Ui, env: &mut Env, form: &mut EntryForm, key: &str, f: &
                 show = !show;
             }
             if icon_button(ui, "🎲", "Generate password").clicked() {
-                form.gen = Some(GeneratorState {
-                    field: key.to_string(),
-                    len: 20,
-                    upper: true,
-                    digits: true,
-                    symbols: true,
-                    preview: generate_password(20, true, true, true),
-                });
+                form.gen = Some(GeneratorState::new(key));
             }
         });
         if show {
@@ -1063,37 +1047,20 @@ pub fn icon_picker_window(
     }
 }
 
+/// Shows the password generator for `form.gen` and writes the accepted password into its field.
 fn password_generator_window(ctx: &egui::Context, form: &mut EntryForm) {
     let Some(g) = &mut form.gen else { return };
-    let (mut apply, mut cancel) = (false, false);
-    modal(ctx, "Password generator", |ui| {
-        ui.add(egui::Slider::new(&mut g.len, 8..=64).text("Length"));
-        let mut changed = false;
-        changed |= ui.checkbox(&mut g.upper, "Uppercase").changed();
-        changed |= ui.checkbox(&mut g.digits, "Digits").changed();
-        changed |= ui.checkbox(&mut g.symbols, "Symbols").changed();
-        if changed || ui.button("Regenerate").clicked() {
-            g.preview = generate_password(g.len, g.upper, g.digits, g.symbols);
-        }
-        ui.label(RichText::new(&g.preview).monospace().size(15.0));
-        ui.horizontal(|ui| {
-            if primary_button(ui, "Use").clicked() {
-                apply = true;
+    match generator_window(ctx, g) {
+        GeneratorOutcome::Open => {}
+        GeneratorOutcome::Cancel => form.gen = None,
+        GeneratorOutcome::Use => {
+            let (field, pw) = (g.field.clone(), g.preview.clone());
+            if let Some(f) = form.entry.fields.get_mut(&field) {
+                f.value = pw;
             }
-            if ui.button("Cancel").clicked() {
-                cancel = true;
-            }
-        });
-    });
-    if apply {
-        let (field, pw) = (g.field.clone(), g.preview.clone());
-        if let Some(f) = form.entry.fields.get_mut(&field) {
-            f.value = pw;
+            form.show.insert(field);
+            form.gen = None;
         }
-        form.show.insert(field);
-        form.gen = None;
-    } else if cancel {
-        form.gen = None;
     }
 }
 

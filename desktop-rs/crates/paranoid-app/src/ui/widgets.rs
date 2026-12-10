@@ -376,6 +376,34 @@ pub fn copy_button(ui: &mut Ui, env: &mut Env, value: &str, sensitive: bool, wha
     }
 }
 
+/// Five-segment strength meter with the verdict as text.
+pub fn strength_meter(ui: &mut Ui, score: u8) {
+    let color = match score {
+        0..=1 => theme::ERROR,
+        2 => theme::TERTIARY,
+        3 => theme::SECONDARY,
+        _ => theme::OK,
+    };
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        for i in 0..5u8 {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(34.0, 4.0), Sense::hover());
+            let on = i < score;
+            ui.painter().rect_filled(
+                r,
+                egui::CornerRadius::same(1),
+                if on { color } else { theme::FIELD_ROW_BORDER },
+            );
+        }
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new(paranoid_core::security::strength_label(score))
+                .color(color)
+                .size(12.0),
+        );
+    });
+}
+
 /// Modal window; returns false when closed.
 pub fn modal(ctx: &egui::Context, title: &str, add: impl FnOnce(&mut Ui)) {
     egui::Window::new(title)

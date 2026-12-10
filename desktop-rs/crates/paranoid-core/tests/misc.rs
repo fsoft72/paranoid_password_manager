@@ -42,6 +42,20 @@ fn generated_passwords_have_all_selected_classes() {
 }
 
 #[test]
+fn generated_passwords_keep_symbols_few() {
+    for len in [4usize, 12, 24, 64] {
+        for _ in 0..30 {
+            let p = generate_password(len, true, true, true);
+            assert_eq!(p.len(), len);
+            let n = p.chars().filter(|c| is_generator_symbol(*c)).count();
+            assert_eq!(n, symbol_count(len), "{p}");
+        }
+    }
+    let p = generate_password(24, true, true, false);
+    assert!(p.chars().all(|c| c.is_ascii_alphanumeric()));
+}
+
+#[test]
 fn settings_roundtrip_and_defaults() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("settings.json");

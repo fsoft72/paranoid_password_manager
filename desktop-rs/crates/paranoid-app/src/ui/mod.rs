@@ -5,6 +5,7 @@ pub mod auth;
 pub mod backdrop;
 pub mod backup;
 pub mod entry;
+pub mod generator;
 pub mod import;
 pub mod manage;
 pub mod otp;
