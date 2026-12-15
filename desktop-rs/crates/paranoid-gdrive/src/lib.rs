@@ -4,6 +4,8 @@
 
 mod auth;
 mod drive;
+mod report;
 
 pub use auth::{Credentials, Endpoints, DRIVE_SCOPE};
 pub use drive::{escape_query_value, GoogleDriveBackend};
+pub use report::{hint_for, DiagStep, DiagnosticReport, StepStatus};

@@ -1,4 +1,5 @@
 use crate::auth::*;
+use crate::report::{hint_for, DiagnosticReport, StepStatus};
 use paranoid_core::model::{now_ms, SyncManifest};
 use paranoid_core::settings::{SecretStore, SECRET_GOOGLE_CREDENTIALS};
 use paranoid_core::sync::{SyncBackend, SyncPayload};
@@ -97,6 +98,22 @@ fn net(e: reqwest::Error) -> Error {
     Error::Network(e.to_string())
 }
 
+/// Full error text with the cause chain and a classification (timeout, connect...).
+fn describe_net(e: &reqwest::Error) -> String {
+    let mut out = e.to_string();
+    let mut src = std::error::Error::source(e);
+    while let Some(s) = src {
+        out.push_str(&format!(": {s}"));
+        src = s.source();
+    }
+    if e.is_timeout() {
+        out.push_str(" (timed out)");
+    } else if e.is_connect() {
+        out.push_str(" (connection failed)");
+    }
+    out
+}
+
 impl GoogleDriveBackend {
     pub fn new(
         client_id: &str,
@@ -141,6 +158,287 @@ impl GoogleDriveBackend {
         };
         b.restore_credentials();
         b
+    }
+
+    /// Runs every connection check in order and reports each result; never
+    /// returns early, so one report shows everything that is wrong.
+    pub fn diagnose(&mut self) -> DiagnosticReport {
+        let mut r = DiagnosticReport::default();
+        self.diag_config(&mut r);
+        let reachable = self.diag_network(&mut r);
+        let signed_in = self.diag_credentials(&mut r);
+        let token_ok = if reachable && signed_in {
+            self.diag_token(&mut r)
+        } else {
+            r.push(
+                "Access token",
+                StepStatus::Skipped,
+                "needs network and sign-in",
+                None,
+            );
+            false
+        };
+        if !token_ok {
+            for n in [
+                "Drive account",
+                "App folder",
+                "Remote files",
+                "Remote manifest",
+            ] {
+                r.push(n, StepStatus::Skipped, "needs a valid access token", None);
+            }
+            return r;
+        }
+        self.diag_account(&mut r);
+        if self.diag_folder(&mut r) {
+            self.diag_files(&mut r);
+        } else {
+            r.push(
+                "Remote files",
+                StepStatus::Skipped,
+                "needs the app folder",
+                None,
+            );
+            r.push(
+                "Remote manifest",
+                StepStatus::Skipped,
+                "needs the app folder",
+                None,
+            );
+        }
+        r
+    }
+
+    fn diag_config(&self, r: &mut DiagnosticReport) {
+        if !self.has_client_config() {
+            r.push(
+                "OAuth client",
+                StepStatus::Fail,
+                "client ID or secret is empty",
+                Some(
+                    "Enter a custom OAuth client in Settings or use a build with the built-in one."
+                        .into(),
+                ),
+            );
+            return;
+        }
+        let id = &self.client_id;
+        let shown: String = id.chars().take(12).collect();
+        r.push(
+            "OAuth client",
+            StepStatus::Ok,
+            format!(
+                "client ID {shown}... (secret set), folder \"{}\"",
+                self.folder_name
+            ),
+            None,
+        );
+    }
+
+    /// Probes the API host without credentials: any HTTP answer means reachable.
+    fn diag_network(&self, r: &mut DiagnosticReport) -> bool {
+        let url = format!("{}/about", self.ep.api);
+        let t = std::time::Instant::now();
+        match self.http.get(&url).send() {
+            Ok(resp) => {
+                r.push(
+                    "Network",
+                    StepStatus::Ok,
+                    format!(
+                        "{url} answered HTTP {} in {} ms",
+                        resp.status().as_u16(),
+                        t.elapsed().as_millis()
+                    ),
+                    None,
+                );
+                true
+            }
+            Err(e) => {
+                let d = describe_net(&e);
+                r.push(
+                    "Network",
+                    StepStatus::Fail,
+                    format!("{url}: {d}"),
+                    hint_for(&d),
+                );
+                false
+            }
+        }
+    }
+
+    fn diag_credentials(&self, r: &mut DiagnosticReport) -> bool {
+        let Some(c) = &self.creds else {
+            r.push(
+                "Sign-in",
+                StepStatus::Fail,
+                "no stored Google credentials",
+                Some("Sign in with Google.".into()),
+            );
+            return false;
+        };
+        let left = (c.expiry_ms - now_ms()) / 1000;
+        let expiry = if left > 0 {
+            format!("access token valid for {left} s")
+        } else {
+            "access token expired".to_string()
+        };
+        let (status, refresh, hint) = match c.refresh_token {
+            Some(_) => (StepStatus::Ok, "refresh token present", None),
+            None => (
+                StepStatus::Warn,
+                "NO refresh token",
+                Some("The session cannot be renewed. Sign out and sign in again.".to_string()),
+            ),
+        };
+        r.push(
+            "Sign-in",
+            status,
+            format!("{refresh}, {expiry}, scopes: {}", c.scopes.join(" ")),
+            hint,
+        );
+        true
+    }
+
+    /// Forces a token refresh: the only way to prove the refresh token still works.
+    fn diag_token(&mut self, r: &mut DiagnosticReport) -> bool {
+        match self.force_refresh() {
+            Ok(_) => {
+                r.push(
+                    "Access token",
+                    StepStatus::Ok,
+                    "refreshed successfully",
+                    None,
+                );
+                true
+            }
+            Err(e) => {
+                let d = e.to_string();
+                r.push("Access token", StepStatus::Fail, d.clone(), hint_for(&d));
+                false
+            }
+        }
+    }
+
+    fn diag_account(&mut self, r: &mut DiagnosticReport) {
+        let url = format!("{}/about", self.ep.api);
+        let res = self.send(Box::new(move |h, t| {
+            h.get(&url)
+                .bearer_auth(t)
+                .query(&[("fields", "user(emailAddress),storageQuota(limit,usage)")])
+        }));
+        match res {
+            Ok(body) => {
+                let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                let mail = v["user"]["emailAddress"].as_str().unwrap_or("unknown");
+                let num = |k: &str| {
+                    v["storageQuota"][k]
+                        .as_str()
+                        .and_then(|s| s.parse::<f64>().ok())
+                };
+                let gb = |b: f64| format!("{:.2} GB", b / 1e9);
+                let quota = match (num("usage"), num("limit")) {
+                    (Some(u), Some(l)) => format!(", storage {} of {}", gb(u), gb(l)),
+                    (Some(u), None) => format!(", storage {} used (unlimited)", gb(u)),
+                    _ => String::new(),
+                };
+                r.push(
+                    "Drive account",
+                    StepStatus::Ok,
+                    format!("{mail}{quota}"),
+                    None,
+                );
+            }
+            Err(e) => {
+                let d = e.to_string();
+                r.push("Drive account", StepStatus::Warn, d.clone(), hint_for(&d));
+            }
+        }
+    }
+
+    fn diag_folder(&mut self, r: &mut DiagnosticReport) -> bool {
+        self.folder_id = None;
+        match self.ensure_folder() {
+            Ok(id) => {
+                r.push(
+                    "App folder",
+                    StepStatus::Ok,
+                    format!("\"{}\" found or created (id {id})", self.folder_name),
+                    None,
+                );
+                true
+            }
+            Err(e) => {
+                let d = e.to_string();
+                r.push("App folder", StepStatus::Fail, d.clone(), hint_for(&d));
+                false
+            }
+        }
+    }
+
+    fn diag_files(&mut self, r: &mut DiagnosticReport) {
+        self.file_ids = None;
+        if let Err(e) = self.refresh_file_ids() {
+            let d = e.to_string();
+            r.push("Remote files", StepStatus::Fail, d.clone(), hint_for(&d));
+            r.push(
+                "Remote manifest",
+                StepStatus::Skipped,
+                "needs the file list",
+                None,
+            );
+            return;
+        }
+        let ids = self.file_ids.clone().unwrap_or_default();
+        let missing: Vec<&str> = ALL_FILES
+            .iter()
+            .copied()
+            .filter(|n| !ids.contains_key(*n))
+            .collect();
+        if ids.is_empty() {
+            r.push(
+                "Remote files",
+                StepStatus::Ok,
+                "folder is empty (first sync will upload everything)",
+                None,
+            );
+        } else if missing.is_empty() {
+            r.push(
+                "Remote files",
+                StepStatus::Ok,
+                format!("all {} sync files present", ALL_FILES.len()),
+                None,
+            );
+        } else {
+            r.push(
+                "Remote files",
+                StepStatus::Ok,
+                format!(
+                    "{} of {} present, missing: {}",
+                    ALL_FILES.len() - missing.len(),
+                    ALL_FILES.len(),
+                    missing.join(", ")
+                ),
+                None,
+            );
+        }
+        match self.fetch_remote_manifest() {
+            Ok(Some(_)) => r.push(
+                "Remote manifest",
+                StepStatus::Ok,
+                "downloaded and parsed",
+                None,
+            ),
+            Ok(None) => r.push(
+                "Remote manifest",
+                StepStatus::Ok,
+                "none yet (nothing uploaded)",
+                None,
+            ),
+            Err(e) => {
+                let d = e.to_string();
+                r.push("Remote manifest", StepStatus::Fail, d.clone(), hint_for(&d));
+            }
+        }
     }
 
     fn restore_credentials(&mut self) {

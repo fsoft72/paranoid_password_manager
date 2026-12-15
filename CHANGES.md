@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-12-15 - desktop-rs: "Test Sync" button
+
+- Settings > Sync has a new "Test Sync" button. It runs `GoogleDriveBackend::diagnose()` on a worker thread and shows a step-by-step report: OAuth client, network reachability, stored sign-in (scopes, refresh token, expiry), forced token refresh, Drive account and storage quota, app folder, remote files and manifest, sync password.
+- Each failed step shows the exact error (HTTP status and Google body, network cause chain) and, when recognised, a hint (`invalid_grant`, `invalid_client`, Drive API disabled, quota, DNS, timeout, TLS...). Steps that depend on a failed one are marked as skipped. "Copy report" puts the plain-text report in the clipboard.
+- New `paranoid-gdrive/src/report.rs` (`DiagnosticReport`, `StepStatus`, `hint_for`) with unit tests; integration tests against the fake Drive server.
+
 ## 2026-12-10 - desktop-rs: release pipeline on the `publish` branch
 
 - `.github/workflows/desktop-rs-release.yml` now runs on every push to `publish` (and manually), instead of on `desktop-v*` tags. It builds Linux (on ubuntu-22.04 for wider glibc compatibility), Windows and macOS and publishes the release `desktop-v<version>` with auto-generated notes; a new push with the same version overwrites the assets.

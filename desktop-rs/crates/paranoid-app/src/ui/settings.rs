@@ -8,6 +8,7 @@ use crate::view::View;
 use eframe::egui::{self, RichText, Ui};
 use paranoid_core::settings::*;
 use paranoid_core::sync::{SyncCommand, SyncStatus};
+use paranoid_gdrive::{DiagnosticReport, StepStatus};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -18,6 +19,8 @@ pub enum Tab {
     Sync,
     Misc,
 }
+
+type TestResult = Arc<Mutex<Option<DiagnosticReport>>>;
 
 type SignInResult = Arc<Mutex<Option<Result<(), String>>>>;
 
@@ -36,6 +39,10 @@ pub struct SettingsForm {
     pub has_sync_pw: bool,
     pub signed_in: bool,
     pub signin: Option<SignIn>,
+    /// Pending background connection test.
+    pub testing: Option<TestResult>,
+    /// Last finished connection test.
+    pub report: Option<DiagnosticReport>,
 }
 
 impl SettingsForm {
@@ -53,6 +60,8 @@ impl SettingsForm {
             has_sync_pw: !get(SECRET_SYNC_PASSWORD).is_empty(),
             signed_in,
             signin: None,
+            testing: None,
+            report: None,
         }
     }
 }
@@ -85,6 +94,7 @@ const CLIPBOARD: [(u32, &str); 5] = [
 pub fn settings(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) -> Option<Nav> {
     let mut nav = None;
     poll_sign_in(env, f);
+    poll_test(f);
     ui.horizontal(|ui| {
         heading(ui, "Settings");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -219,6 +229,20 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
             env.save_settings();
         }
         ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let busy = f.testing.is_some();
+            if ui
+                .add_enabled(!busy, egui::Button::new("Test Sync"))
+                .clicked()
+            {
+                start_test(env, f);
+            }
+            if busy {
+                ui.spinner();
+                ui.label("Testing Google Drive connection…");
+            }
+        });
+        ui.add_space(6.0);
         let mut enabled = env.settings.sync_enabled;
         ui.add_enabled_ui(f.signed_in, |ui| {
             if ui.checkbox(&mut enabled, "Enable automatic sync").changed() {
@@ -228,6 +252,10 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
             }
         });
     });
+
+    if let Some(rep) = &f.report {
+        report_card(ui, rep);
+    }
 
     card(ui, |ui| {
         field_label(ui, "Sync password");
@@ -319,6 +347,41 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
     });
 }
 
+/// Shows the connection test result, one line per step, with a copy button.
+fn report_card(ui: &mut Ui, rep: &DiagnosticReport) {
+    card(ui, |ui| {
+        field_label(ui, "Connection test");
+        for s in &rep.steps {
+            let (mark, c) = match s.status {
+                StepStatus::Ok => ("✔", theme::OK),
+                StepStatus::Warn => ("⚠", theme::TERTIARY),
+                StepStatus::Fail => ("✖", theme::ERROR),
+                StepStatus::Skipped => ("–", theme::MUTED),
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(c, mark);
+                ui.label(RichText::new(&s.name).strong());
+                ui.add(egui::Label::new(&s.detail).selectable(true));
+            });
+            if let Some(h) = &s.hint {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_space(18.0);
+                    ui.colored_label(theme::TERTIARY, format!("Hint: {h}"));
+                });
+            }
+        }
+        ui.add_space(4.0);
+        if rep.is_ok() {
+            ui.colored_label(theme::OK, "All checks passed");
+        } else {
+            ui.colored_label(theme::ERROR, "Connection failed");
+        }
+        if ui.button("Copy report").clicked() {
+            ui.ctx().copy_text(rep.to_text());
+        }
+    });
+}
+
 pub fn status_text(s: SyncStatus) -> (&'static str, egui::Color32) {
     match s {
         SyncStatus::Idle => ("• Up to date", theme::MUTED),
@@ -329,6 +392,42 @@ pub fn status_text(s: SyncStatus) -> (&'static str, egui::Color32) {
         SyncStatus::Offline => ("⚠ Offline", theme::TERTIARY),
         SyncStatus::PendingPush => ("⟳ Changes pending", theme::SECONDARY),
     }
+}
+
+/// Runs the Drive diagnostics on a worker thread (several network calls).
+fn start_test(env: &mut Env, f: &mut SettingsForm) {
+    let result: TestResult = Arc::new(Mutex::new(None));
+    let (settings, secrets) = (env.settings.clone(), env.session.secrets.clone());
+    let has_pw = f.has_sync_pw;
+    let (r2, repaint) = (result.clone(), env.repaint.clone());
+    std::thread::spawn(move || {
+        let mut backend = build_drive_backend(&settings, secrets);
+        let mut rep = backend.diagnose();
+        if has_pw {
+            rep.push("Sync password", StepStatus::Ok, "set", None);
+        } else {
+            rep.push(
+                "Sync password",
+                StepStatus::Fail,
+                "not set",
+                Some("Set a sync password: sync cannot encrypt data without it.".into()),
+            );
+        }
+        *r2.lock().unwrap() = Some(rep);
+        repaint();
+    });
+    f.report = None;
+    f.testing = Some(result);
+}
+
+/// Moves a finished connection test from the worker into the form.
+fn poll_test(f: &mut SettingsForm) {
+    let Some(t) = &f.testing else { return };
+    let Some(rep) = t.lock().unwrap().take() else {
+        return;
+    };
+    f.testing = None;
+    f.report = Some(rep);
 }
 
 fn start_sign_in(env: &mut Env, f: &mut SettingsForm) {

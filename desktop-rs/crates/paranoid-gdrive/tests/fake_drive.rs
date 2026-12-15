@@ -479,3 +479,34 @@ fn sign_in_can_be_cancelled_and_times_out() {
 fn query_escaping() {
     assert_eq!(escape_query_value(r"a'b\c"), r"a\'b\\c");
 }
+
+#[test]
+fn diagnose_reports_every_step_when_healthy() {
+    let state = Arc::new(Mutex::new(State::default()));
+    let base = start(state.clone());
+    let mut b = signed_in(&base, &state);
+    let rep = b.diagnose();
+    let text = rep.to_text();
+    assert!(rep.is_ok(), "{text}");
+    for name in [
+        "Network",
+        "Sign-in",
+        "Access token",
+        "App folder",
+        "Remote files",
+    ] {
+        assert!(text.contains(name), "missing {name}: {text}");
+    }
+}
+
+#[test]
+fn diagnose_explains_missing_sign_in_and_unreachable_network() {
+    let secrets: Arc<dyn SecretStore> = Arc::new(MemorySecrets::default());
+    let mut b = backend("http://127.0.0.1:1", secrets, "F");
+    let rep = b.diagnose();
+    let text = rep.to_text();
+    assert!(!rep.is_ok());
+    assert!(text.contains("[FAIL] Network"), "{text}");
+    assert!(text.contains("[FAIL] Sign-in"), "{text}");
+    assert!(text.contains("[SKIP] App folder"), "{text}");
+}
