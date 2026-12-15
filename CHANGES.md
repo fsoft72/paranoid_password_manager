@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-12-15 - desktop-rs: created / updated dates in the entry detail
+
+- The entry detail shows "Created: <date time>  -  Updated: <date time>" (local time, `YYYY-MM-DD HH:MM`) above the "Save as template" / "Edit" / "Delete" buttons, in a small dim grey (`theme::FAINT`). Missing timestamps show `-`.
+- New dependency `chrono` (clock only) in `paranoid-app` for the local time conversion.
+
 ## 2026-12-15 - desktop-rs: sort order of the password list
 
 - New sort menu next to the item count in the Passwords tab: "Alphabetical" (default, as before), "Newest first" (by creation time, newest on top) and "Recently updated" (by last modification, most recent on top). Ties fall back to the title.

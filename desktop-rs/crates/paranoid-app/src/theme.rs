@@ -32,6 +32,8 @@ pub const OK: Color32 = Color32::from_rgb(0x3D, 0xD6, 0x8C);
 pub const LABEL: Color32 = Color32::from_rgb(0x8A, 0x94, 0xA9);
 /// Secondary text.
 pub const MUTED: Color32 = Color32::from_rgb(0x80, 0x89, 0x9E);
+/// Fine print (timestamps): dimmer than MUTED, still readable (4.2:1 on DEEP_DARK).
+pub const FAINT: Color32 = Color32::from_rgb(0x6B, 0x74, 0x88);
 /// Primary text.
 pub const TEXT: Color32 = Color32::from_rgb(0xE6, 0xEA, 0xF2);
 /// Text on a solid accent button.

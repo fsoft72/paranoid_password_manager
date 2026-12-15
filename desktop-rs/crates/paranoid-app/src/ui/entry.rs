@@ -39,6 +39,20 @@ impl EntryViewState {
     }
 }
 
+/// Local date and time (`YYYY-MM-DD HH:MM`) of a ms-since-epoch timestamp; `-` when unset.
+fn format_timestamp(ms: i64) -> String {
+    if ms <= 0 {
+        return "-".into();
+    }
+    chrono::DateTime::from_timestamp_millis(ms)
+        .map(|t| {
+            t.with_timezone(&chrono::Local)
+                .format("%Y-%m-%d %H:%M")
+                .to_string()
+        })
+        .unwrap_or_else(|| "-".into())
+}
+
 /// True when the value of `f` is hidden by default.
 fn is_secret(f: &EntryField) -> bool {
     f.sensitive || f.field_type == FieldType::PASSWORD
@@ -71,21 +85,36 @@ pub fn show_entry(ui: &mut Ui, env: &mut Env, st: &mut EntryViewState) -> Option
             heading(ui, &entry.title);
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if danger_button(ui, "Delete").clicked() {
-                *env.confirm = Some(Confirm {
-                    title: "Delete entry".into(),
-                    body: format!("Delete \"{}\"? This cannot be undone.", entry.title),
-                    action: ConfirmAction::DeleteEntry(entry.id.clone()),
+            ui.vertical(|ui| {
+                ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "Created: {}  -  Updated: {}",
+                            format_timestamp(entry.created),
+                            format_timestamp(entry.updated)
+                        ))
+                        .size(11.0)
+                        .color(theme::FAINT),
+                    );
+                    ui.horizontal(|ui| {
+                        if ui.button("Save as template").clicked() {
+                            st.template_name = Some(entry.title.clone());
+                        }
+                        if primary_button(ui, "Edit").clicked() {
+                            nav = Some(Nav::To(View::EditEntry(Box::new(EntryForm::edit(
+                                entry.clone(),
+                            )))));
+                        }
+                        if danger_button(ui, "Delete").clicked() {
+                            *env.confirm = Some(Confirm {
+                                title: "Delete entry".into(),
+                                body: format!("Delete \"{}\"? This cannot be undone.", entry.title),
+                                action: ConfirmAction::DeleteEntry(entry.id.clone()),
+                            });
+                        }
+                    });
                 });
-            }
-            if primary_button(ui, "Edit").clicked() {
-                nav = Some(Nav::To(View::EditEntry(Box::new(EntryForm::edit(
-                    entry.clone(),
-                )))));
-            }
-            if ui.button("Save as template").clicked() {
-                st.template_name = Some(entry.title.clone());
-            }
+            });
         });
     });
 
@@ -1439,5 +1468,19 @@ mod drag_e2e_tests {
         let moved = want.remove(0);
         want.insert(super::slot_to_index(0, shown), moved);
         assert_eq!(h.labels(), want);
+    }
+}
+
+#[cfg(test)]
+mod timestamp_tests {
+    use super::format_timestamp;
+
+    #[test]
+    fn formats_date_and_time_or_dash() {
+        assert_eq!(format_timestamp(0), "-");
+        let t = format_timestamp(1_800_000_000_000);
+        assert_eq!(t.len(), 16, "{t}");
+        assert_eq!(&t[4..5], "-");
+        assert_eq!(&t[13..14], ":");
     }
 }
