@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-12-15 - desktop-rs: sort order of the password list
+
+- New sort menu next to the item count in the Passwords tab: "Alphabetical" (default, as before), "Newest first" (by creation time, newest on top) and "Recently updated" (by last modification, most recent on top). Ties fall back to the title.
+- The choice is saved as `entry_sort` in the local settings (`EntrySort` in `paranoid-core/src/settings.rs`); it is not synced and older settings files load with the default.
+
 ## 2026-12-15 - desktop-rs: Google client embedded from .env by build.rs
 
 - `paranoid-app/build.rs` now reads `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` from the repository `.env` when `PARANOID_GOOGLE_CLIENT_*` are not set, so plain `cargo run` / `cargo build` embed the client too (before, only `scripts/build-paranoid.sh` did, and other builds reported "client ID / secret not configured").

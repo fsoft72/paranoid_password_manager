@@ -8,6 +8,36 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+/// Order of the password list.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum EntrySort {
+    /// By title, A to Z.
+    #[default]
+    Alphabetical,
+    /// Newest created first.
+    Created,
+    /// Most recently updated first.
+    Updated,
+}
+
+impl EntrySort {
+    pub const ALL: [EntrySort; 3] = [
+        EntrySort::Alphabetical,
+        EntrySort::Created,
+        EntrySort::Updated,
+    ];
+
+    /// Label shown in the sort menu.
+    pub fn label(self) -> &'static str {
+        match self {
+            EntrySort::Alphabetical => "Alphabetical",
+            EntrySort::Created => "Newest first",
+            EntrySort::Updated => "Recently updated",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
@@ -23,6 +53,8 @@ pub struct Settings {
     pub current_workspace_id: String,
     /// Clipboard auto-clear delay in seconds; 0 disables.
     pub clipboard_clear_secs: u32,
+    /// Order of the password list. Local to the device, never synced.
+    pub entry_sort: EntrySort,
 }
 
 impl Default for Settings {
@@ -36,6 +68,7 @@ impl Default for Settings {
             device_id: String::new(),
             current_workspace_id: String::new(),
             clipboard_clear_secs: 30,
+            entry_sort: EntrySort::default(),
         }
     }
 }
@@ -221,5 +254,27 @@ impl SecretStore for FallbackSecrets {
     fn rekey(&self, new_key: &KeyMaterial) -> Result<()> {
         self.primary.rekey(new_key)?;
         self.fallback.rekey(new_key)
+    }
+}
+
+#[cfg(test)]
+mod entry_sort_tests {
+    use super::*;
+
+    #[test]
+    fn defaults_to_alphabetical_and_old_files_still_load() {
+        assert_eq!(Settings::default().entry_sort, EntrySort::Alphabetical);
+        let s: Settings = serde_json::from_str(r#"{"save_json":true}"#).unwrap();
+        assert_eq!(s.entry_sort, EntrySort::Alphabetical);
+    }
+
+    #[test]
+    fn sort_choice_round_trips() {
+        let s = Settings {
+            entry_sort: EntrySort::Updated,
+            ..Settings::default()
+        };
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.entry_sort, EntrySort::Updated);
     }
 }

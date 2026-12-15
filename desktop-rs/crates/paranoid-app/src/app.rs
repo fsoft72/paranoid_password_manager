@@ -18,7 +18,7 @@ use eframe::egui::{self, RichText};
 use paranoid_core::backup::apply_backup;
 use paranoid_core::model::FieldType;
 use paranoid_core::security::LoginThrottle;
-use paranoid_core::settings::{FallbackSecrets, FileSecrets, SecretStore, Settings};
+use paranoid_core::settings::{EntrySort, FallbackSecrets, FileSecrets, SecretStore, Settings};
 use paranoid_core::store::Vault;
 use paranoid_core::sync::SyncCommand;
 use std::sync::Arc;
@@ -455,6 +455,11 @@ impl ParanoidApp {
                         ui,
                         &format!("{count} {noun}{}", if count == 1 { "" } else { "s" }),
                     );
+                    if main.tab == Tab::Passwords {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            sort_combo(ui, &mut env);
+                        });
+                    }
                     if main.tab == Tab::Otp {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui
@@ -843,6 +848,24 @@ fn tag_filter_chip(ui: &mut egui::Ui, tag_filter: &mut Option<String>) {
     ui.add_space(4.0);
 }
 
+/// Sort menu for the password list; the choice is saved in the settings.
+fn sort_combo(ui: &mut egui::Ui, env: &mut Env) {
+    let mut sort = env.settings.entry_sort;
+    egui::ComboBox::from_id_salt("entry_sort")
+        .selected_text(sort.label())
+        .show_ui(ui, |ui| {
+            for s in EntrySort::ALL {
+                ui.selectable_value(&mut sort, s, s.label());
+            }
+        })
+        .response
+        .on_hover_text("Sort passwords");
+    if sort != env.settings.entry_sort {
+        env.settings.entry_sort = sort;
+        env.save_settings();
+    }
+}
+
 fn entry_list(
     ui: &mut egui::Ui,
     env: &mut Env,
@@ -856,7 +879,10 @@ fn entry_list(
         sub: String,
         icon: Option<String>,
         color: Option<String>,
+        created: i64,
+        updated: i64,
     }
+    let sort = env.settings.entry_sort;
     let rows: Vec<Row> = {
         let v = env.session.vault();
         let ws = env.workspace.clone();
@@ -884,10 +910,20 @@ fn entry_list(
                     sub,
                     icon,
                     color,
+                    created: e.created,
+                    updated: e.updated,
                 }
             })
             .collect();
-        r.sort_by_key(|r| r.title.to_lowercase());
+        // Ties (and the default order) fall back to the title.
+        r.sort_by(|a, b| {
+            let by_title = a.title.to_lowercase().cmp(&b.title.to_lowercase());
+            match sort {
+                EntrySort::Alphabetical => by_title,
+                EntrySort::Created => b.created.cmp(&a.created).then(by_title),
+                EntrySort::Updated => b.updated.cmp(&a.updated).then(by_title),
+            }
+        });
         r
     };
     let selected = match view {
