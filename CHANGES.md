@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-12-15 - desktop-rs: Google client embedded from .env by build.rs
+
+- `paranoid-app/build.rs` now reads `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` from the repository `.env` when `PARANOID_GOOGLE_CLIENT_*` are not set, so plain `cargo run` / `cargo build` embed the client too (before, only `scripts/build-paranoid.sh` did, and other builds reported "client ID / secret not configured").
+- The Test Sync report explains how to embed the client when it is missing.
+
 ## 2026-12-15 - desktop-rs: "Test Sync" button
 
 - Settings > Sync has a new "Test Sync" button. It runs `GoogleDriveBackend::diagnose()` on a worker thread and shows a step-by-step report: OAuth client, network reachability, stored sign-in (scopes, refresh token, expiry), forced token refresh, Drive account and storage quota, app folder, remote files and manifest, sync password.
