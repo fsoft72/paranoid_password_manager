@@ -14,6 +14,30 @@ const ICON_PNG: &[u8] = include_bytes!("../assets/icon-256.png");
 const TRAY_ID: &str = "paranoid-password-manager";
 const TRAY_TITLE: &str = "Paranoid Password Manager";
 
+/// True when winit will pick the Wayland backend (it prefers it whenever
+/// `WAYLAND_DISPLAY` is set).
+fn is_wayland() -> bool {
+    cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
+}
+
+/// Hides the window. Wayland has no way to hide a toplevel (winit ignores
+/// `Visible(false)` there), so it is minimized instead.
+pub fn hide_window(ctx: &egui::Context) {
+    if is_wayland() {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        return;
+    }
+    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+}
+
+/// Shows and focuses the window again (undoes `hide_window`).
+pub fn show_window(ctx: &egui::Context) {
+    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+    ctx.request_repaint();
+}
+
 /// Requests coming from the tray menu that the app must handle on its UI thread.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
@@ -98,10 +122,7 @@ impl Shared {
     /// hidden window may not run its update loop.
     fn show(&self) {
         self.hidden.store(false, Ordering::SeqCst);
-        self.ctx
-            .send_viewport_cmd(egui::ViewportCommand::Visible(true));
-        self.ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-        self.ctx.request_repaint();
+        show_window(&self.ctx);
     }
 
     /// Forwards a request to the app. While the window is hidden the vault is

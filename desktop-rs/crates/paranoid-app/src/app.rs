@@ -148,9 +148,7 @@ impl ParanoidApp {
         }
         let ctx = ctx.clone();
         Arc::new(move || {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-            ctx.request_repaint();
+            crate::tray::show_window(&ctx);
         })
     }
 
@@ -217,7 +215,7 @@ impl ParanoidApp {
             }
             _ => self.lock(),
         }
-        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        crate::tray::hide_window(ctx);
     }
 
     /// Closes the window for real: with a tray the close request is not

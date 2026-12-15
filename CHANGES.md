@@ -1,5 +1,10 @@
 # Changes
 
+## 2026-12-15 - desktop-rs: window "x" now works on Wayland
+
+- Root cause: winit's Wayland backend ignores `ViewportCommand::Visible(false)`, so hide-to-tray did nothing there (the tray "Quit" worked because it does not hide).
+- `tray::hide_window` minimizes the window on Wayland (`WAYLAND_DISPLAY` set) and hides it elsewhere; `tray::show_window` restores it (visible, not minimized, focus). Used by the close button, tray hide/toggle and second-launch show.
+
 ## 2026-12-15 - desktop-rs: tray "Quit" no longer hangs with the window open
 
 - Quit from the tray with the window hidden already exited at once (`process::exit`); with the window open it went through the normal eframe shutdown, which could freeze.
