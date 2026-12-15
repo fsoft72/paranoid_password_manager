@@ -20,7 +20,7 @@ use paranoid_core::model::FieldType;
 use paranoid_core::security::LoginThrottle;
 use paranoid_core::settings::{EntrySort, FallbackSecrets, FileSecrets, SecretStore, Settings};
 use paranoid_core::store::Vault;
-use paranoid_core::sync::SyncCommand;
+use paranoid_core::sync::{sync_busy, SyncCommand};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -67,7 +67,8 @@ struct PendingLeave {
     nav: Nav,
 }
 
-/// Longest time a requested quit may take before the process is ended anyway.
+/// Longest time the shutdown may stall before the process is ended anyway; a
+/// running sync is never cut short, the watchdog waits for it.
 const QUIT_WATCHDOG: Duration = Duration::from_secs(8);
 
 pub struct ParanoidApp {
@@ -87,6 +88,8 @@ pub struct ParanoidApp {
     was_focused: bool,
     tray: Option<Tray>,
     quitting: bool,
+    /// Quit requested while a sync is running: waits for it, then closes.
+    quit_after_sync: bool,
     repaint: Arc<dyn Fn() + Send + Sync>,
 }
 
@@ -132,6 +135,7 @@ impl ParanoidApp {
             was_focused: true,
             tray,
             quitting: false,
+            quit_after_sync: false,
             repaint,
         }
     }
@@ -217,11 +221,22 @@ impl ParanoidApp {
     }
 
     /// Closes the window for real: with a tray the close request is not
-    /// turned into hide-to-tray. The vault is locked in `on_exit`.
+    /// turned into hide-to-tray. The vault is locked in `on_exit`. A running
+    /// sync is not interrupted: the quit is done as soon as it ends.
     fn quit(&mut self, ctx: &egui::Context) {
+        if sync_busy() {
+            self.quit_after_sync = true;
+            ctx.request_repaint();
+            return;
+        }
+        self.quit_now(ctx);
+    }
+
+    fn quit_now(&mut self, ctx: &egui::Context) {
+        self.quit_after_sync = false;
         self.quitting = true;
         // Save first, then arm a watchdog: if the normal shutdown ever stalls
-        // the process still ends instead of staying frozen.
+        // the process still ends instead of staying frozen (never mid-sync).
         if let Some(s) = self.session.as_mut() {
             if let Err(e) = s.flush() {
                 eprintln!("could not save before quitting: {e}");
@@ -229,9 +244,30 @@ impl ParanoidApp {
         }
         std::thread::spawn(|| {
             std::thread::sleep(QUIT_WATCHDOG);
+            while sync_busy() {
+                std::thread::sleep(Duration::from_millis(200));
+            }
             std::process::exit(0);
         });
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    /// While a quit waits for the sync: shows a notice and completes the quit.
+    fn wait_for_sync_to_quit(&mut self, ctx: &egui::Context) {
+        if !self.quit_after_sync {
+            return;
+        }
+        if !sync_busy() {
+            self.quit_now(ctx);
+            return;
+        }
+        egui::TopBottomPanel::bottom("quit_waits_for_sync").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Finishing the sync before quitting…");
+            });
+        });
+        ctx.request_repaint_after(Duration::from_millis(200));
     }
 
     /// Handles the window close button and the tray menu requests.
@@ -1045,6 +1081,7 @@ fn welcome(ui: &mut egui::Ui, env: &mut Env) -> Option<Nav> {
 impl eframe::App for ParanoidApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.handle_tray(ctx);
+        self.wait_for_sync_to_quit(ctx);
         self.track_activity(ctx);
         match self.screen {
             Screen::Main => self.main_ui(ctx),

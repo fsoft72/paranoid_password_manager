@@ -106,10 +106,16 @@ impl Shared {
 
     /// Forwards a request to the app. While the window is hidden the vault is
     /// either locked or already saved (edits need the window), so quitting then
-    /// can exit immediately.
+    /// can exit right away, except that a running sync is let to finish first.
     fn send(&self, action: TrayAction) {
         if action == TrayAction::Quit && self.hidden.load(Ordering::SeqCst) {
-            std::process::exit(0);
+            std::thread::spawn(|| {
+                while paranoid_core::sync::sync_busy() {
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+                std::process::exit(0);
+            });
+            return;
         }
         let _ = self.tx.send(action);
         self.ctx.request_repaint();

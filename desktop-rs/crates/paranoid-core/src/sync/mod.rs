@@ -15,5 +15,5 @@ pub use engine::{
 };
 pub use memory::MemoryBackend;
 pub use merge::{merge_by_timestamp, merge_entries, merge_tombstones};
-pub use runtime::{SyncCommand, SyncRuntime, SyncState};
+pub use runtime::{sync_busy, SyncCommand, SyncRuntime, SyncState};
 pub use schedule::{SchedAction, Scheduler, SyncStatus, Timing};

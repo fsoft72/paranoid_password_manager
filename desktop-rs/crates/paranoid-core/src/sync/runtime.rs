@@ -10,6 +10,7 @@ use crate::migrate::DATA_FORMAT;
 use crate::model::SyncManifest;
 use crate::store::Vault;
 use crate::Error;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -37,6 +38,16 @@ pub struct SyncState {
     pub last_outcome: Option<SyncOutcome>,
     /// Incremented every time a sync finished successfully (UI can refresh on change).
     pub revision: u64,
+}
+
+/// True while a sync worker is checking or transferring data. Process-wide
+/// (there is one sync at a time) so that quitting can wait for it without
+/// access to the session.
+static SYNC_BUSY: AtomicBool = AtomicBool::new(false);
+
+/// Whether a sync is in progress right now; quitting should wait while true.
+pub fn sync_busy() -> bool {
+    SYNC_BUSY.load(Ordering::SeqCst)
 }
 
 pub struct SyncRuntime {
@@ -121,25 +132,14 @@ impl SyncRuntime {
         self.state.lock().unwrap().clone()
     }
 
-    /// Stops the worker and waits for it to finish the current operation, but
-    /// no longer than [`STOP_WAIT`]: a worker stuck in a slow network request is
-    /// left to end on its own (it has already been told to stop), so quitting
-    /// or locking never freezes the app.
+    /// Stops the worker and waits for it to finish the current operation.
     pub fn stop(mut self) {
         let _ = self.tx.send(SyncCommand::Stop);
-        let Some(j) = self.join.take() else { return };
-        let deadline = Instant::now() + STOP_WAIT;
-        while !j.is_finished() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        if j.is_finished() {
+        if let Some(j) = self.join.take() {
             let _ = j.join();
         }
     }
 }
-
-/// Longest wait for the sync worker to stop.
-const STOP_WAIT: Duration = Duration::from_secs(3);
 
 impl Drop for SyncRuntime {
     fn drop(&mut self) {
@@ -172,6 +172,10 @@ impl Worker {
         s.status = status;
         s.message = msg.to_string();
         drop(s);
+        SYNC_BUSY.store(
+            matches!(status, SyncStatus::Checking | SyncStatus::Syncing),
+            Ordering::SeqCst,
+        );
         (self.on_change)();
     }
 
@@ -218,6 +222,7 @@ impl Worker {
                 }
             }
         }
+        SYNC_BUSY.store(false, Ordering::SeqCst);
     }
 
     fn execute(&mut self, action: SchedAction) {
