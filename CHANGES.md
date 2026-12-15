@@ -3,7 +3,7 @@
 ## 2026-12-15 - desktop-rs: tray "Quit" no longer hangs with the window open
 
 - Quit from the tray with the window hidden already exited at once (`process::exit`); with the window open it went through the normal eframe shutdown, which could freeze.
-- A running sync is never cut short: `paranoid_core::sync::sync_busy()` (set while the worker is checking or transferring) makes Quit wait. With the window open it shows "Finishing the sync before quitting…" at the bottom and closes as soon as the sync ends; with the window hidden a background thread waits, then exits.
+- A running sync is never cut short: `paranoid_core::sync::sync_busy()` (set while the worker is checking or transferring) makes Quit wait. With the window open it shows a modal "Syncing…" that blocks the whole window and closes the app as soon as the sync ends (also for the window close button when there is no tray); with the window hidden a background thread waits, then exits.
 - `quit_now()` saves the vault and arms an 8 s watchdog that ends the process if shutdown stalls, but only once no sync is running; `on_exit` locks the vault and exits immediately instead of tearing down the tray and sync threads.
 
 ## 2026-12-15 - desktop-rs: created / updated dates in the entry detail

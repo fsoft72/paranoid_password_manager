@@ -261,10 +261,20 @@ impl ParanoidApp {
             self.quit_now(ctx);
             return;
         }
-        egui::TopBottomPanel::bottom("quit_waits_for_sync").show(ctx, |ui| {
-            ui.horizontal(|ui| {
+        // Modal: blocks the whole window until the sync is done.
+        egui::Modal::new(egui::Id::new("quit_waits_for_sync")).show(ctx, |ui| {
+            ui.set_width(320.0);
+            ui.vertical_centered(|ui| {
+                ui.add_space(6.0);
                 ui.spinner();
-                ui.label("Finishing the sync before quitting…");
+                ui.add_space(8.0);
+                heading(ui, "Syncing…");
+                ui.add_space(4.0);
+                muted(
+                    ui,
+                    "Please wait: the app will close when the sync is finished.",
+                );
+                ui.add_space(6.0);
             });
         });
         ctx.request_repaint_after(Duration::from_millis(200));
@@ -273,6 +283,11 @@ impl ParanoidApp {
     /// Handles the window close button and the tray menu requests.
     fn handle_tray(&mut self, ctx: &egui::Context) {
         if self.tray.is_none() {
+            // No tray: the close button quits, but never in the middle of a sync.
+            if ctx.input(|i| i.viewport().close_requested()) && !self.quitting && sync_busy() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.quit_after_sync = true;
+            }
             return;
         }
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
