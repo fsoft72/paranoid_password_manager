@@ -67,6 +67,9 @@ struct PendingLeave {
     nav: Nav,
 }
 
+/// Longest time a requested quit may take before the process is ended anyway.
+const QUIT_WATCHDOG: Duration = Duration::from_secs(8);
+
 pub struct ParanoidApp {
     opts: Options,
     paths: AppPaths,
@@ -217,6 +220,17 @@ impl ParanoidApp {
     /// turned into hide-to-tray. The vault is locked in `on_exit`.
     fn quit(&mut self, ctx: &egui::Context) {
         self.quitting = true;
+        // Save first, then arm a watchdog: if the normal shutdown ever stalls
+        // the process still ends instead of staying frozen.
+        if let Some(s) = self.session.as_mut() {
+            if let Err(e) = s.flush() {
+                eprintln!("could not save before quitting: {e}");
+            }
+        }
+        std::thread::spawn(|| {
+            std::thread::sleep(QUIT_WATCHDOG);
+            std::process::exit(0);
+        });
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 
@@ -1061,6 +1075,9 @@ impl eframe::App for ParanoidApp {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.lock();
+        // The vault is saved and locked: leave now instead of waiting for the
+        // tray and sync threads to be torn down, which could hang the app.
+        std::process::exit(0);
     }
 }
 

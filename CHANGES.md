@@ -1,5 +1,11 @@
 # Changes
 
+## 2026-12-15 - desktop-rs: tray "Quit" no longer hangs with the window open
+
+- Quit from the tray with the window hidden already exited at once (`process::exit`); with the window open it went through the normal eframe shutdown, which could freeze.
+- `SyncRuntime::stop` now waits at most 3 s for the sync worker (it used to join without limit, e.g. during a slow network request); the worker has already been told to stop.
+- `quit()` saves the vault and arms an 8 s watchdog that ends the process if shutdown stalls; `on_exit` locks the vault and exits immediately instead of tearing down the tray and sync threads.
+
 ## 2026-12-15 - desktop-rs: created / updated dates in the entry detail
 
 - The entry detail shows "Created: <date time>  -  Updated: <date time>" (local time, `YYYY-MM-DD HH:MM`) above the "Save as template" / "Edit" / "Delete" buttons, in a small dim grey (`theme::FAINT`). Missing timestamps show `-`.

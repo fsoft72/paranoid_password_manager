@@ -121,14 +121,25 @@ impl SyncRuntime {
         self.state.lock().unwrap().clone()
     }
 
-    /// Stops the worker and waits for it to finish the current operation.
+    /// Stops the worker and waits for it to finish the current operation, but
+    /// no longer than [`STOP_WAIT`]: a worker stuck in a slow network request is
+    /// left to end on its own (it has already been told to stop), so quitting
+    /// or locking never freezes the app.
     pub fn stop(mut self) {
         let _ = self.tx.send(SyncCommand::Stop);
-        if let Some(j) = self.join.take() {
+        let Some(j) = self.join.take() else { return };
+        let deadline = Instant::now() + STOP_WAIT;
+        while !j.is_finished() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if j.is_finished() {
             let _ = j.join();
         }
     }
 }
+
+/// Longest wait for the sync worker to stop.
+const STOP_WAIT: Duration = Duration::from_secs(3);
 
 impl Drop for SyncRuntime {
     fn drop(&mut self) {
