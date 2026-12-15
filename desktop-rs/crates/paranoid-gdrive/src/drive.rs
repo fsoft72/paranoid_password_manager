@@ -216,7 +216,7 @@ impl GoogleDriveBackend {
                 StepStatus::Fail,
                 "client ID or secret is empty",
                 Some(
-                    "Enter a custom OAuth client in Settings or use a build with the built-in one."
+                    "This build has no embedded client. Rebuild with GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET in the project .env, or enter a custom client in Settings."
                         .into(),
                 ),
             );
