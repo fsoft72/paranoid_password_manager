@@ -3227,7 +3227,7 @@ dependencies = [
 
 [[package]]
 name = "paranoid-app"
-version = "2.1.1"
+version = "2.3.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -3250,7 +3250,7 @@ dependencies = [
 
 [[package]]
 name = "paranoid-core"
-version = "2.1.1"
+version = "2.3.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -3273,7 +3273,7 @@ dependencies = [
 
 [[package]]
 name = "paranoid-gdrive"
-version = "2.1.1"
+version = "2.3.0"
 dependencies = [
  "base64 0.22.1",
  "paranoid-core",

@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-12-25 - version 2.3.0 (Flutter app and desktop-rs)
+
+- Version bumped from 2.1.1 to 2.3.0 in `pubspec.yaml`, `lib/config/version.dart` and `desktop-rs/Cargo.toml` (`Cargo.lock`); Android versionCode 101 (100 is already on Google Play).
+
 ## 2026-12-25 - Android: versionCode 100
 
 - Bumped from 99 so the sync fixes can be uploaded to Google Play (version name still 2.1.1).
