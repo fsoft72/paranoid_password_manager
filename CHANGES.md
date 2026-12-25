@@ -1,5 +1,9 @@
 # Changes
 
+## 2026-12-25 - Android: versionCode 100
+
+- Bumped from 99 so the sync fixes can be uploaded to Google Play (version name still 2.1.1).
+
 ## 2026-12-25 - Flutter app: reliable sync, same rules as desktop-rs
 
 - Root cause of "sync does nothing": going to background called `SyncScheduler.stop()`, and nothing started it again on resume, so polling, auto-push and "Sync Now" were silently ignored until the next unlock. The app now calls `pause()`; `onAppResumed()` resumes everything. A change still waiting for its debounce is pushed when the app goes to background.
