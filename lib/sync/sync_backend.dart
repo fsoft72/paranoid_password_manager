@@ -33,6 +33,21 @@ class SyncPayload {
   });
 }
 
+/// Error with a user-facing message raised during a sync.
+///
+/// [toString] returns only the message so the scheduler can show it as is.
+class SyncException implements Exception {
+  final String message;
+
+  const SyncException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+/// Shown when the Google sign-in expired, was revoked or never happened.
+const SIGN_IN_AGAIN_MESSAGE = 'Google sign-in expired: open Config and connect to Google Drive again';
+
 /// Abstract interface for pluggable sync backends (Google Drive, FTP, WebDAV, etc.).
 ///
 /// Each backend must implement file upload/download for the sync payload

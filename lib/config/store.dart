@@ -411,6 +411,7 @@ class AppStore extends GetxController {
       syncScheduler.stop();
       syncEngine.setBackend(GoogleDriveBackend()); // Reset
       syncStatus.value = SyncStatus.idle;
+      syncStatusMessage.value = '';
     }
   }
 
@@ -998,6 +999,7 @@ class AppStore extends GetxController {
     syncScheduler.stop();
     syncEngine.clearSession();
     syncStatus.value = SyncStatus.idle;
+    syncStatusMessage.value = '';
     // Zero the key bytes before releasing the reference (ISSUE-10).
     if (derivedKeyBytes != null) {
       derivedKeyBytes!.fillRange(0, derivedKeyBytes!.length, 0);

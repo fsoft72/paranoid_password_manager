@@ -14,6 +14,9 @@ void main() {
   late Map<String, String> remote;
   late GoogleDriveBackend backend;
 
+  /// Extra metadata Drive reports for every stored file.
+  late Map<String, Object> metadata;
+
   int count(bool Function(http.Request) test) => requests.where(test).length;
   bool isList(http.Request r) => r.method == 'GET' && r.url.path == '/drive/v3/files';
 
@@ -22,6 +25,7 @@ void main() {
 
   setUp(() {
     requests = [];
+    metadata = {};
     remote = {
       'sync_manifest.json': '{"version":3,"lastModified":1,"deviceId":"x","format":2}',
       'vault.enc': 'VAULT è',
@@ -37,6 +41,9 @@ void main() {
             for (final name in remote.keys) {'id': 'id-$name', 'name': name},
           ],
         });
+      }
+      if (request.method == 'GET' && request.url.queryParameters['alt'] != 'media') {
+        return json({'id': request.url.pathSegments.last, ...metadata});
       }
       if (request.method == 'GET') {
         final name = request.url.pathSegments.last.substring(3);
@@ -107,5 +114,30 @@ void main() {
     await backend.uploadData(payload);
     expect(count((r) => r.method == 'POST'), 0);
     expect(count(isList), 0);
+  });
+
+  group('upload verification', () {
+    final payload = SyncPayload(
+      encryptedVault: 'same',
+      templatesJson: 'same',
+      tombstonesJson: 'same',
+      manifest: SyncManifest(),
+    );
+
+    test('content that differs from what was sent is an error', () async {
+      metadata = {'sha256Checksum': 'not-the-checksum'};
+      await expectLater(backend.uploadData(payload), throwsA(isA<SyncException>()));
+    });
+
+    test('a file in the trash is an error', () async {
+      metadata = {'trashed': true};
+      await expectLater(backend.uploadData(payload), throwsA(isA<SyncException>()));
+    });
+  });
+
+  test('a folder that lost its files is looked up again', () async {
+    remote.clear(); // the cached folder is in the trash: its files are not listed
+    expect(await backend.fetchRemoteManifest(), isNull);
+    expect(count((r) => isList(r) && r.url.queryParameters['q']!.contains('mimeType')), 1);
   });
 }

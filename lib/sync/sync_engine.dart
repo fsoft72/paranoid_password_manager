@@ -16,13 +16,14 @@ import '../otp/otp_entry.dart';
 import '../utils.dart';
 import 'sync_backend.dart';
 
+export 'sync_backend.dart' show SyncException, SIGN_IN_AGAIN_MESSAGE;
+
 /// Result of a remote manifest check.
 enum SyncCheckResult {
   upToDate,
   remoteNewer,
   localNewer,
   firstSync,
-  error,
 }
 
 /// Shown when sync is enabled but no sync password has been set.
@@ -84,16 +85,9 @@ SyncPlan planSync({required SyncManifest local, required SyncManifest? remote, r
   return SyncPlan.merge;
 }
 
-/// Error with a user-facing message raised by [SyncEngine.performSync].
-///
-/// [toString] returns only the message so the scheduler can show it as is.
-class SyncException implements Exception {
-  final String message;
-
-  const SyncException(this.message);
-
-  @override
-  String toString() => message;
+/// Raised when the vault was locked or the backend replaced during a sync.
+class SyncCancelledException implements Exception {
+  const SyncCancelledException();
 }
 
 /// Decodes the decrypted remote `vault` payload and the remote `templates`
@@ -124,12 +118,23 @@ class SyncEngine {
   /// Remote manifest this device last synced with, see [planSync].
   SyncManifest? _base;
 
+  /// Incremented when a running sync must not go on, see [_ensureSession].
+  int _session = 0;
+
   SyncEngine();
 
   /// Sets the active sync backend.
   void setBackend(SyncBackend backend) {
     _backend = backend;
     _base = null;
+    _session++;
+  }
+
+  /// Throws [SyncCancelledException] when the vault was locked or the backend
+  /// replaced since [session]. Checked after every wait: a lock wipes the sync
+  /// key in place, and nothing may be encrypted or saved after that.
+  void _ensureSession(int session) {
+    if (session != _session) throw const SyncCancelledException();
   }
 
   /// Key material of the remote copy for [syncPasswordHash].
@@ -143,14 +148,21 @@ class SyncEngine {
     // Deterministic salt from the sync key so every device derives the same key material.
     final syncSalt = Uint8List.fromList(utf8.encode(syncPasswordHash.substring(0, SALT_LENGTH)));
     final derived = await deriveKeyMaterialAsync(syncPasswordHash, syncSalt);
-    clearSession();
+    _wipeKey();
     _syncKey = derived;
     _syncKeyHash = syncPasswordHash;
     return derived;
   }
 
-  /// Wipes the sync key and forgets the last remote seen. Called on lock.
+  /// Wipes the sync key, forgets the last remote seen and cancels a running
+  /// sync. Called on lock.
   void clearSession() {
+    _session++;
+    _wipeKey();
+  }
+
+  /// Wipes the sync key and forgets the last remote seen.
+  void _wipeKey() {
     _syncKey?.fillRange(0, _syncKey!.length, 0);
     _syncKey = null;
     _syncKeyHash = null;
@@ -167,44 +179,39 @@ class SyncEngine {
   /// Checks if a newer version exists on the remote.
   ///
   /// Returns a [SyncCheckResult] indicating the relationship between
-  /// local and remote data. Does NOT perform the actual sync.
+  /// local and remote data. Does NOT perform the actual sync. Errors (network,
+  /// sign-in...) propagate to the caller, which knows how to report them.
   Future<SyncCheckResult> checkForUpdates() async {
-    if (_backend == null) return SyncCheckResult.error;
+    if (_backend == null) throw const SyncException(SIGN_IN_AGAIN_MESSAGE);
     if (!appStore.syncEnabled.value) return SyncCheckResult.upToDate;
 
-    try {
-      final remoteManifest = await _backend!.fetchRemoteManifest();
+    final remoteManifest = await _backend!.fetchRemoteManifest();
 
-      if (remoteManifest == null) {
-        zprint('=== SyncEngine: No remote data found, first sync available');
-        return SyncCheckResult.firstSync;
-      }
-
-      // Refuse data written by a newer app version (handled by the caller).
-      if (isFormatTooNew(remoteManifest)) throw const SyncException(FORMAT_TOO_NEW_MESSAGE);
-
-      final vault = appStore.getVault();
-      final localManifest = vault.syncManifest;
-
-      // Same save on both sides: the next local change needs no merge.
-      if (localManifest.sameAs(remoteManifest)) _base = remoteManifest;
-
-      if (localManifest.isOlderThan(remoteManifest)) {
-        zprint('=== SyncEngine: Remote is newer (remote v${remoteManifest.version} > local v${localManifest.version})');
-        return SyncCheckResult.remoteNewer;
-      } else if (remoteManifest.isOlderThan(localManifest)) {
-        zprint('=== SyncEngine: Local is newer, push available');
-        return SyncCheckResult.localNewer;
-      } else {
-        zprint('=== SyncEngine: Already up to date (v${localManifest.version})');
-        return SyncCheckResult.upToDate;
-      }
-    } on SyncException {
-      rethrow;
-    } catch (e) {
-      zprint('=== SyncEngine checkForUpdates error: $e');
-      return SyncCheckResult.error;
+    if (remoteManifest == null) {
+      zprint('=== SyncEngine: No remote data found, first sync available');
+      return SyncCheckResult.firstSync;
     }
+
+    // Refuse data written by a newer app version (handled by the caller).
+    if (isFormatTooNew(remoteManifest)) throw const SyncException(FORMAT_TOO_NEW_MESSAGE);
+
+    final vault = appStore.getVault();
+    // The remote files may not belong to the remote manifest.
+    if (await vault.uploadInterrupted()) return SyncCheckResult.localNewer;
+
+    final localManifest = vault.syncManifest;
+    if (localManifest.sameAs(remoteManifest)) {
+      zprint('=== SyncEngine: Already up to date (v${localManifest.version})');
+      // Same save on both sides: the next local change needs no merge.
+      _base = remoteManifest;
+      return SyncCheckResult.upToDate;
+    }
+    if (localManifest.isOlderThan(remoteManifest)) {
+      zprint('=== SyncEngine: Remote is newer (remote v${remoteManifest.version} > local v${localManifest.version})');
+      return SyncCheckResult.remoteNewer;
+    }
+    zprint('=== SyncEngine: Local is newer, push available');
+    return SyncCheckResult.localNewer;
   }
 
   // ---------------------------------------------------------------------------
@@ -216,7 +223,8 @@ class SyncEngine {
   /// Returns true on success, false on failure. Exceptions propagate to the
   /// caller (SyncScheduler) for centralized error handling.
   Future<bool> performSync() async {
-    if (_backend == null) return false;
+    if (_backend == null) throw const SyncException(SIGN_IN_AGAIN_MESSAGE);
+    final session = _session;
 
     final vault = appStore.getVault();
 
@@ -227,22 +235,23 @@ class SyncEngine {
     if (syncPasswordHash.isEmpty) throw const SyncException(SYNC_PASSWORD_REQUIRED_MESSAGE);
 
     final syncKeyMaterial = await syncKey(syncPasswordHash);
+    // The remote may hold our data under an old manifest: look at it and
+    // upload again in any case.
+    final interrupted = await vault.uploadInterrupted();
+    _ensureSession(session);
 
     // Pick the cheapest plan from the manifests alone. A sync password change
     // always looks at the remote data (see below).
     if (!appStore.syncReplaceRemote.value) {
-      final SyncManifest? remoteManifest;
-      try {
-        remoteManifest = await _backend!.fetchRemoteManifest();
-      } on Exception catch (e) {
-        zprint('=== SyncEngine: fetchRemoteManifest failed: $e');
-        return false;
-      }
+      final remoteManifest = await _backend!.fetchRemoteManifest();
+      _ensureSession(session);
       if (remoteManifest != null && isFormatTooNew(remoteManifest)) {
         throw const SyncException(FORMAT_TOO_NEW_MESSAGE);
       }
 
-      final plan = planSync(local: vault.syncManifest, remote: remoteManifest, base: _base);
+      final plan = interrupted && remoteManifest != null
+          ? SyncPlan.merge
+          : planSync(local: vault.syncManifest, remote: remoteManifest, base: _base);
       zprint('=== SyncEngine: plan ${plan.name}');
       if (plan == SyncPlan.upToDate) {
         _base = remoteManifest;
@@ -265,10 +274,11 @@ class SyncEngine {
       if (msg.contains('No remote data') || msg.contains('Incomplete remote data')) {
         zprint('=== SyncEngine: No remote data, will push local data. Error: $e');
       } else {
-        zprint('=== SyncEngine: fetchRemoteData failed: $e');
-        return false;
+        zprint('=== SyncEngine: fetchRemoteData failed: type=${e.runtimeType}');
+        rethrow;
       }
     }
+    _ensureSession(session);
 
     // Never merge with (or overwrite) data written by a newer app version.
     if (remotePayload != null && isFormatTooNew(remotePayload.manifest)) {
@@ -340,6 +350,7 @@ class SyncEngine {
     // yield, or a change made by the user in between would be lost.
     final remoteOtpJson = await _decryptOptional(vault, remotePayload.encryptedOtp, syncKeyMaterial, 'OTP');
     final remoteWsJson = await _decryptOptional(vault, remotePayload.encryptedWorkspaces, syncKeyMaterial, 'workspace');
+    _ensureSession(session);
 
     // 5. Merge entries
     final localEntries = List<VaultEntry>.from(vault.entries);
@@ -423,7 +434,8 @@ class SyncEngine {
     // nothing to upload. Decided here, before anything awaits, on the same
     // state that is about to be saved. A migrated remote is never "the same":
     // it must be re-uploaded in the current format.
-    final sameAsRemote = !remote.migrated &&
+    final sameAsRemote = !interrupted &&
+        !remote.migrated &&
         _sameEntries(vault.entries, remoteEntries) &&
         _sameKeys(vault.templates, remoteTemplates, (t) => '${t.id}:${t.lastModified}') &&
         _sameKeys(vault.tombstones, remoteTombstones, (t) => '${t.type}:${t.id}:${t.deletedAt}') &&
@@ -447,6 +459,7 @@ class SyncEngine {
 
     // 9. Save locally — skip scheduler notification to avoid recursive sync triggers.
     await saving;
+    _ensureSession(session);
 
     if (sameAsRemote) {
       zprint('=== SyncEngine: pure pull, nothing to upload');
@@ -672,7 +685,11 @@ class SyncEngine {
   /// The manifest is copied first and everything else is read right after,
   /// without awaiting: a save during the upload bumps the local manifest, and
   /// the remote must keep the older one or the next sync would see no change.
+  ///
+  /// The upload marker of [vault] is set until the backend confirms the whole
+  /// upload, so an interrupted one is recognised even after a restart.
   Future<void> _pushLocalData(Vault vault, Uint8List syncKeyMaterial) async {
+    final session = _session;
     // Everything uploaded here is written in the current data format.
     vault.syncManifest.format = DATA_FORMAT;
     final manifest = vault.syncManifest.copy();
@@ -700,7 +717,12 @@ class SyncEngine {
       encryptedWorkspaces: encWorkspaces,
     );
 
-    await _backend!.uploadData(payload);
-    _base = manifest;
+    // Locked while encrypting: do not start an upload.
+    _ensureSession(session);
+    final backend = _backend!;
+    await vault.beginUpload();
+    await backend.uploadData(payload);
+    await vault.finishUpload();
+    if (session == _session) _base = manifest;
   }
 }

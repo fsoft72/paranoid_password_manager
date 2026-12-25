@@ -63,8 +63,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       appStore.stopTimer();
       appStore.lockSession();
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
-      // App moved to background — stop sync scheduler + start the inactivity timer.
-      appStore.syncScheduler.stop();
+      // App moved to background: pause sync (not stop, or it would stay off
+      // after resuming) + start the inactivity timer.
+      appStore.syncScheduler.pause();
       appStore.startTimer();
     }
   }

@@ -65,9 +65,11 @@ class SyncStatusBanner extends StatelessWidget {
           icon: Icons.cloud_off,
           text: 'Offline — will retry',
         );
-      case SyncStatus.idle:
       case SyncStatus.checking:
       case SyncStatus.pendingPush:
+        // Still failing until a sync succeeds: keep the last error visible.
+        return message.isEmpty ? null : _buildBanner(SyncStatus.error, message);
+      case SyncStatus.idle:
         return null;
     }
   }

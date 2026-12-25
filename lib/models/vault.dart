@@ -629,6 +629,22 @@ class Vault {
     });
   }
 
+  /// Marker present from the start of an upload until the remote is verified
+  /// (same file as desktop-rs).
+  File get _uploadMarker => File('${appStore.appDirectory.value.path}/Paranoid/sync_upload.pending');
+
+  /// Records on disk that the remote is about to be written.
+  Future<void> beginUpload() => _uploadMarker.writeAsString('1\n', flush: true);
+
+  /// Clears the marker: the remote holds the whole upload.
+  Future<void> finishUpload() async {
+    if (await _uploadMarker.exists()) await _uploadMarker.delete();
+  }
+
+  /// True when the last upload never completed: the remote may hold new data
+  /// under an old manifest, so its manifest cannot be trusted.
+  Future<bool> uploadInterrupted() => _uploadMarker.exists();
+
   /// Reads `Paranoid/[relPath]` and decrypts it with the current derived key.
   /// Returns null if the file does not exist.
   Future<String?> readEncryptedFile(String relPath) async {

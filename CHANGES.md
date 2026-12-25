@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-25 - Flutter app: reliable sync, same rules as desktop-rs
+
+- Root cause of "sync does nothing": going to background called `SyncScheduler.stop()`, and nothing started it again on resume, so polling, auto-push and "Sync Now" were silently ignored until the next unlock. The app now calls `pause()`; `onAppResumed()` resumes everything. A change still waiting for its debounce is pushed when the app goes to background.
+- Errors stay visible until a sync succeeds (they disappeared after 8 seconds). A missing network is reported as offline and retried after 30 seconds; an expired Google sign-in, a full Drive and a missing sign-in have their own message.
+- Interrupted uploads are completed after a restart: marker file `Paranoid/sync_upload.pending`, same as desktop-rs.
+- Every upload is verified (SHA-256 and trash state of each file on Drive); a Drive folder moved to the trash is noticed.
+- Locking the vault during a sync cancels it. Before, the sync key was wiped while in use and data could be uploaded encrypted with an all-zero key.
+- Every Drive request has a time limit: a dead connection no longer blocks all later syncs. On mobile the silent Google sign-in is retried when it failed at startup, and a rejected token is renewed.
+- "Sync Now" always shows a result, also when there is nothing to transfer.
+- New tests: `test/sync/sync_robustness_test.dart` and more cases in `google_drive_requests_test.dart`.
+
 ## 2026-12-25 - desktop-rs: sync never reports a false success
 
 - Root cause: 8 seconds after a failed sync (e.g. expired Google sign-in) the status went back to idle, shown as "Up to date". Errors now stay (red dot, message, suggested fix) until a sync really succeeds.
