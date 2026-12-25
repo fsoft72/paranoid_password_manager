@@ -1,13 +1,15 @@
 //! Settings: security, sync and misc tabs.
 
+use super::entry::format_timestamp;
 use super::widgets::*;
+use super::Toasts;
 use super::{Env, Nav};
-use crate::session::{build_drive_backend, google_client};
+use crate::session::{build_drive_backend, google_client, sync_error_text, Session};
 use crate::theme;
 use crate::view::View;
 use eframe::egui::{self, RichText, Ui};
 use paranoid_core::settings::*;
-use paranoid_core::sync::{SyncCommand, SyncStatus};
+use paranoid_core::sync::SyncStatus;
 use paranoid_gdrive::{DiagnosticReport, StepStatus};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -328,21 +330,30 @@ fn sync_tab(ui: &mut Ui, env: &mut Env, f: &mut SettingsForm) {
                 let (txt, c) = status_text(s.status);
                 ui.horizontal(|ui| {
                     ui.colored_label(c, txt);
-                    if !s.message.is_empty() {
-                        ui.label(&s.message);
-                    }
                 });
+                if let Some(e) = &s.last_error {
+                    ui.colored_label(theme::ERROR, sync_error_text(e));
+                    ui.add(
+                        egui::Label::new(RichText::new(e).small())
+                            .selectable(true)
+                            .wrap(),
+                    );
+                }
+                let last = match s.last_success_ms {
+                    Some(ms) => format_timestamp(ms),
+                    None => "not yet since the vault was unlocked".into(),
+                };
+                muted(ui, &format!("Last successful sync: {last}"));
                 if ui.button("Sync now").clicked() {
-                    env.session.sync_send(SyncCommand::ForceSync);
+                    sync_now(env.session, env.toasts);
                 }
             }
-            None if env.settings.sync_enabled && f.signed_in && !f.has_sync_pw => {
-                ui.colored_label(
-                    theme::ERROR,
-                    "Sync is paused: set a sync password to resume.",
-                );
-            }
-            None => muted(ui, "Sync is not running."),
+            None => match env.session.sync_problem() {
+                Some(p) => {
+                    ui.colored_label(theme::ERROR, p);
+                }
+                None => muted(ui, "Sync is not running."),
+            },
         }
     });
 }
@@ -467,6 +478,18 @@ fn poll_sign_in(env: &mut Env, f: &mut SettingsForm) {
             restart_sync(env);
         }
         Err(e) => env.toasts.err(format!("Sign-in failed: {e}")),
+    }
+}
+
+/// "Sync now" from any menu: always ends with a visible result (the toast for
+/// a started sync comes from [`crate::session::SyncWatch`]).
+pub fn sync_now(session: &mut Session, toasts: &mut Toasts) {
+    if let Some(p) = session.sync_problem() {
+        toasts.err(p);
+        return;
+    }
+    if let Err(e) = session.sync_now() {
+        toasts.err(format!("Save failed: {e}"));
     }
 }
 

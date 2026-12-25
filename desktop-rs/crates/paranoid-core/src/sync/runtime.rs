@@ -3,14 +3,14 @@
 
 use super::{
     build_payload, merge_remote, plan_sync, SchedAction, Scheduler, SyncBackend, SyncOutcome,
-    SyncPlan, SyncStatus, Timing,
+    SyncPayload, SyncPlan, SyncStatus, Timing,
 };
 use crate::crypto::{dec3, KeyMaterial};
 use crate::migrate::DATA_FORMAT;
-use crate::model::SyncManifest;
+use crate::model::{now_ms, SyncManifest};
 use crate::store::Vault;
 use crate::Error;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -38,16 +38,30 @@ pub struct SyncState {
     pub last_outcome: Option<SyncOutcome>,
     /// Incremented every time a sync finished successfully (UI can refresh on change).
     pub revision: u64,
+    /// Full text of the last failure; stays until a sync succeeds.
+    pub last_error: Option<String>,
+    /// When local and remote were last confirmed equal (ms since epoch).
+    pub last_success_ms: Option<i64>,
+    /// Number of `ForceSync` commands whose sync has ended, well or badly.
+    pub manual_done: u64,
 }
 
-/// True while a sync worker is checking or transferring data. Process-wide
+/// True while a sync worker has changes to push, or is checking or transferring data. Process-wide
 /// (there is one sync at a time) so that quitting can wait for it without
 /// access to the session.
 static SYNC_BUSY: AtomicBool = AtomicBool::new(false);
 
-/// Whether a sync is in progress right now; quitting should wait while true.
+/// Change / force commands sent but not handled by a worker yet.
+static QUEUED: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether a sync is in progress or about to start; quitting should wait while true.
 pub fn sync_busy() -> bool {
-    SYNC_BUSY.load(Ordering::SeqCst)
+    QUEUED.load(Ordering::SeqCst) > 0 || SYNC_BUSY.load(Ordering::SeqCst)
+}
+
+/// Commands that lead to a sync, counted in [`QUEUED`].
+fn starts_sync(cmd: SyncCommand) -> bool {
+    matches!(cmd, SyncCommand::LocalChange | SyncCommand::ForceSync)
 }
 
 pub struct SyncRuntime {
@@ -113,6 +127,7 @@ impl SyncRuntime {
                     t0: Instant::now(),
                     clear_at: None,
                     base: None,
+                    manual_pending: 0,
                 }
                 .run(rx)
             })
@@ -125,7 +140,13 @@ impl SyncRuntime {
     }
 
     pub fn send(&self, cmd: SyncCommand) {
-        let _ = self.tx.send(cmd);
+        let counted = starts_sync(cmd);
+        if counted {
+            QUEUED.fetch_add(1, Ordering::SeqCst);
+        }
+        if self.tx.send(cmd).is_err() && counted {
+            QUEUED.fetch_sub(1, Ordering::SeqCst); // the worker is gone
+        }
     }
 
     pub fn state(&self) -> SyncState {
@@ -160,6 +181,8 @@ struct Worker {
     clear_at: Option<u64>,
     /// Remote manifest this device last synced with (see [`plan_sync`]).
     base: Option<SyncManifest>,
+    /// `ForceSync` commands received and not answered yet.
+    manual_pending: u64,
 }
 
 impl Worker {
@@ -173,7 +196,10 @@ impl Worker {
         s.message = msg.to_string();
         drop(s);
         SYNC_BUSY.store(
-            matches!(status, SyncStatus::Checking | SyncStatus::Syncing),
+            matches!(
+                status,
+                SyncStatus::Checking | SyncStatus::Syncing | SyncStatus::PendingPush
+            ),
             Ordering::SeqCst,
         );
         (self.on_change)();
@@ -190,7 +216,8 @@ impl Worker {
                 .map(|d| d.saturating_sub(now))
                 .unwrap_or(200)
                 .clamp(5, 200);
-            match rx.recv_timeout(Duration::from_millis(wait)) {
+            let received = rx.recv_timeout(Duration::from_millis(wait));
+            match received {
                 Ok(SyncCommand::Stop) | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(SyncCommand::LocalChange) => {
                     let n = self.now();
@@ -200,6 +227,7 @@ impl Worker {
                 Ok(SyncCommand::ForceSync) => {
                     let n = self.now();
                     self.sched.force_sync(n);
+                    self.manual_pending += 1;
                 }
                 Ok(SyncCommand::Resumed) => {
                     let n = self.now();
@@ -214,20 +242,49 @@ impl Worker {
                 };
                 self.execute(action);
             }
+            // Only now: the status already tells whether there is work left.
+            if received.is_ok_and(starts_sync) {
+                QUEUED.fetch_sub(1, Ordering::SeqCst);
+            }
             if self.clear_at.is_some_and(|t| self.now() >= t) {
                 self.clear_at = None;
                 let cur = self.state.lock().unwrap().status;
-                if matches!(cur, SyncStatus::Synced | SyncStatus::Error) {
+                // Errors are never cleared: only a successful sync may say "up to date".
+                if cur == SyncStatus::Synced {
                     self.set(SyncStatus::Idle, "");
                 }
             }
         }
+        let unread = rx.try_iter().filter(|c| starts_sync(*c)).count();
+        QUEUED.fetch_sub(unread, Ordering::SeqCst);
         SYNC_BUSY.store(false, Ordering::SeqCst);
+    }
+
+    /// Records the result of a cycle for the UI and answers the manual requests.
+    fn record(&mut self, error: Option<String>) {
+        let mut s = self.state.lock().unwrap();
+        if error.is_none() {
+            s.last_success_ms = Some(now_ms());
+        }
+        s.last_error = error;
+        s.manual_done += self.manual_pending;
+        self.manual_pending = 0;
+    }
+
+    /// Uploads `payload` (network, no lock held). The marker on disk stays when
+    /// the upload fails, so the next cycle merges and uploads again.
+    fn upload(&mut self, payload: SyncPayload) -> crate::Result<()> {
+        self.vault.lock().unwrap().begin_upload()?;
+        self.backend.upload_data(&payload)?;
+        self.vault.lock().unwrap().finish_upload()?;
+        self.base = Some(payload.manifest);
+        Ok(())
     }
 
     fn execute(&mut self, action: SchedAction) {
         let result = self.run_action(action);
         let n = self.now();
+        self.record(result.as_ref().err().map(|e| e.to_string()));
         match result {
             Ok(Some(outcome)) => {
                 self.sched.finish_ok(n);
@@ -250,7 +307,6 @@ impl Worker {
             Err(e) => {
                 self.sched.finish_err(n, false);
                 self.set(SyncStatus::Error, &e.to_string());
-                self.clear_at = Some(n + 8_000);
             }
         }
     }
@@ -286,8 +342,7 @@ impl Worker {
                     return Err(Error::Sync(EMPTY_VAULT_REPLACE_REFUSED.into()));
                 }
                 let payload = build_payload(&self.vault.lock().unwrap(), &self.key)?;
-                self.backend.upload_data(&payload)?; // network, no lock held
-                self.base = Some(payload.manifest);
+                self.upload(payload)?;
                 self.on_replaced = None;
                 done();
                 return Ok(Some(SyncOutcome::default()));
@@ -299,8 +354,16 @@ impl Worker {
             self.set(SyncStatus::Checking, "");
         }
         let remote = self.backend.fetch_remote_manifest()?; // network, no lock held
-        let local = self.vault.lock().unwrap().manifest.clone();
-        match plan_sync(&local, remote.as_ref(), self.base.as_ref())? {
+        let (local, interrupted) = {
+            let v = self.vault.lock().unwrap();
+            (v.manifest.clone(), v.upload_interrupted())
+        };
+        let mut plan = plan_sync(&local, remote.as_ref(), self.base.as_ref())?;
+        // The remote files may not belong to the remote manifest: look at them.
+        if interrupted && remote.is_some() {
+            plan = SyncPlan::Merge;
+        }
+        match plan {
             SyncPlan::UpToDate => {
                 self.base = remote;
                 Ok(None)
@@ -308,8 +371,7 @@ impl Worker {
             SyncPlan::PushOnly => {
                 self.set(SyncStatus::Syncing, "");
                 let payload = build_payload(&self.vault.lock().unwrap(), &self.key)?;
-                self.backend.upload_data(&payload)?; // network, no lock held
-                self.base = Some(payload.manifest);
+                self.upload(payload)?;
                 Ok(Some(SyncOutcome {
                     first_sync: remote.is_none(),
                     ..Default::default()
@@ -323,14 +385,10 @@ impl Worker {
                     merge_remote(&mut v, remote, &self.key)?
                 };
                 // Without an upload the vault adopted the remote manifest.
-                let synced = match payload {
-                    Some(p) => {
-                        self.backend.upload_data(&p)?; // network, no lock held
-                        p.manifest
-                    }
-                    None => self.vault.lock().unwrap().manifest.clone(),
-                };
-                self.base = Some(synced);
+                match payload {
+                    Some(p) => self.upload(p)?,
+                    None => self.base = Some(self.vault.lock().unwrap().manifest.clone()),
+                }
                 Ok(Some(outcome))
             }
         }

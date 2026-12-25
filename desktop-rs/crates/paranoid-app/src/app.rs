@@ -2,14 +2,14 @@ use crate::clipboard::ClipboardManager;
 use crate::glyphs::Ico;
 use crate::keyring_store::KeyringStore;
 use crate::paths::AppPaths;
-use crate::session::Session;
+use crate::session::{sync_error_text, Session, SyncNotice, SyncWatch};
 use crate::tray::{Tray, TrayAction};
 use crate::ui::auth::{auth_screen, AuthEnv, AuthState, Mode};
 use crate::ui::entry::{edit_entry, show_entry, EntryForm, EntryViewState};
 use crate::ui::manage::{edit_template, templates, workspaces};
 use crate::ui::otp::{edit_otp, otp_list, otp_tools, OtpForm, OtpToolsForm};
 use crate::ui::password::{change_password, PasswordForm};
-use crate::ui::settings::{restart_sync, settings, status_text, SettingsForm};
+use crate::ui::settings::{restart_sync, settings, status_text, sync_now, SettingsForm};
 use crate::ui::widgets::*;
 use crate::ui::{backup::backup, import::import, Env, Nav, Toasts};
 use crate::view::{Confirm, ConfirmAction, View};
@@ -90,6 +90,7 @@ pub struct ParanoidApp {
     quitting: bool,
     /// Quit requested while a sync is running: waits for it, then closes.
     quit_after_sync: bool,
+    sync_watch: SyncWatch,
     repaint: Arc<dyn Fn() + Send + Sync>,
 }
 
@@ -136,6 +137,7 @@ impl ParanoidApp {
             tray,
             quitting: false,
             quit_after_sync: false,
+            sync_watch: SyncWatch::default(),
             repaint,
         }
     }
@@ -166,10 +168,12 @@ impl ParanoidApp {
         self.workspace = vault.reconcile_workspace(&self.settings.current_workspace_id);
         let mut session = Session::new(vault, secrets);
         let repaint = self.repaint.clone();
-        match session.start_sync(&self.settings, Arc::new(move || repaint())) {
-            Ok(_) => {}
-            Err(e) => self.toasts.err(format!("Cannot start sync: {e}")),
+        // A failure is kept in `sync_problem`, like the other reasons not to start.
+        let _ = session.start_sync(&self.settings, Arc::new(move || repaint()));
+        if let Some(p) = session.sync_problem() {
+            self.toasts.err(p);
         }
+        self.sync_watch = SyncWatch::default();
         self.session = Some(session);
         self.main = MainState {
             tab: Tab::Passwords,
@@ -222,12 +226,48 @@ impl ParanoidApp {
     /// turned into hide-to-tray. The vault is locked in `on_exit`. A running
     /// sync is not interrupted: the quit is done as soon as it ends.
     fn quit(&mut self, ctx: &egui::Context) {
-        if sync_busy() {
+        if self.start_final_sync() {
             self.quit_after_sync = true;
             ctx.request_repaint();
             return;
         }
         self.quit_now(ctx);
+    }
+
+    /// Saves the last edits; true when a sync is running or has changes to
+    /// push, which is then done at once instead of after the usual delay.
+    fn start_final_sync(&mut self) -> bool {
+        let Some(s) = self.session.as_mut() else {
+            return sync_busy();
+        };
+        if let Err(e) = s.flush() {
+            self.toasts.err(format!("Save failed: {e}"));
+        }
+        if !sync_busy() {
+            return false;
+        }
+        s.sync_send(SyncCommand::ForceSync);
+        true
+    }
+
+    /// Shows the result of manual syncs and new sync failures.
+    fn report_sync(&mut self) {
+        let Some(state) = self.session.as_ref().and_then(|s| s.sync_state()) else {
+            return;
+        };
+        match self.sync_watch.update(&state) {
+            Some(SyncNotice::Done) => self.toasts.ok("Synced with Google Drive"),
+            Some(SyncNotice::Failed(e)) => self.toasts.err(format!("Sync failed: {e}")),
+            None => {}
+        }
+    }
+
+    /// Ends the process without waiting for the sync. Safe: the upload marker
+    /// on disk makes the next start complete it.
+    fn abandon_sync_and_exit(&self) -> ! {
+        // Holding the vault lock, no other thread can be halfway through a save.
+        let _vault = self.session.as_ref().map(|s| s.vault());
+        std::process::exit(0);
     }
 
     fn quit_now(&mut self, ctx: &egui::Context) {
@@ -260,6 +300,7 @@ impl ParanoidApp {
             return;
         }
         // Modal: blocks the whole window until the sync is done.
+        let mut abandon = false;
         egui::Modal::new(egui::Id::new("quit_waits_for_sync")).show(ctx, |ui| {
             ui.set_width(320.0);
             ui.vertical_centered(|ui| {
@@ -273,8 +314,16 @@ impl ParanoidApp {
                     "Please wait: the app will close when the sync is finished.",
                 );
                 ui.add_space(6.0);
+                abandon = ui
+                    .button("Quit without syncing")
+                    .on_hover_text("The changes are saved here and sent at the next start")
+                    .clicked();
+                ui.add_space(6.0);
             });
         });
+        if abandon {
+            self.abandon_sync_and_exit();
+        }
         ctx.request_repaint_after(Duration::from_millis(200));
     }
 
@@ -282,7 +331,10 @@ impl ParanoidApp {
     fn handle_tray(&mut self, ctx: &egui::Context) {
         if self.tray.is_none() {
             // No tray: the close button quits, but never in the middle of a sync.
-            if ctx.input(|i| i.viewport().close_requested()) && !self.quitting && sync_busy() {
+            if ctx.input(|i| i.viewport().close_requested())
+                && !self.quitting
+                && self.start_final_sync()
+            {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.quit_after_sync = true;
             }
@@ -297,8 +349,8 @@ impl ParanoidApp {
                 TrayAction::Hide => self.hide_to_tray(ctx),
                 TrayAction::Lock => self.lock(),
                 TrayAction::Sync => {
-                    if let Some(s) = &self.session {
-                        s.sync_send(SyncCommand::ForceSync);
+                    if let Some(s) = self.session.as_mut() {
+                        sync_now(s, &mut self.toasts);
                     }
                 }
                 TrayAction::Quit => self.quit(ctx),
@@ -431,8 +483,8 @@ impl ParanoidApp {
                                     Box::<PasswordForm>::default(),
                                 )));
                             }
-                            if env.session.sync_active() && ui.button("Sync now").clicked() {
-                                env.session.sync_send(SyncCommand::ForceSync);
+                            if env.settings.sync_enabled && ui.button("Sync now").clicked() {
+                                sync_now(env.session, env.toasts);
                             }
                             ui.separator();
                             if ui.button("About").clicked() {
@@ -446,13 +498,20 @@ impl ParanoidApp {
                     if rail_button(ui, Ico::Sliders, "Settings").clicked() {
                         nav = Some(Nav::To(View::Settings(Box::new(SettingsForm::load(&env)))));
                     }
-                    if let Some(st) = env.session.sync_state() {
-                        let (txt, c) = status_text(st.status);
-                        let r = sync_dot(ui, c, txt);
-                        if !st.message.is_empty() {
-                            r.clone().on_hover_text(&st.message);
+                    let dot = match (env.session.sync_state(), env.session.sync_problem()) {
+                        (Some(st), _) => {
+                            let (txt, c) = status_text(st.status);
+                            Some(match &st.last_error {
+                                // Red until a sync succeeds, also while retrying.
+                                Some(e) => (theme::ERROR, format!("{txt}\n{}", sync_error_text(e))),
+                                None => (c, txt.to_string()),
+                            })
                         }
-                        if r.clicked() {
+                        (None, Some(p)) => Some((theme::ERROR, p.to_string())),
+                        (None, None) => None,
+                    };
+                    if let Some((c, tip)) = dot {
+                        if sync_dot(ui, c, &tip).clicked() {
                             let mut f = SettingsForm::load(&env);
                             f.tab = crate::ui::settings::Tab::Sync;
                             nav = Some(Nav::To(View::Settings(Box::new(f))));
@@ -1096,6 +1155,7 @@ impl eframe::App for ParanoidApp {
         self.handle_tray(ctx);
         self.wait_for_sync_to_quit(ctx);
         self.track_activity(ctx);
+        self.report_sync();
         match self.screen {
             Screen::Main => self.main_ui(ctx),
             Screen::Create | Screen::Unlock => {

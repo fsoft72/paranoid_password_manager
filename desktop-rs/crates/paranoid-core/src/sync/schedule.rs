@@ -112,10 +112,12 @@ impl Scheduler {
         }
     }
 
-    /// User pressed "Sync now": resets the failure counter.
+    /// User pressed "Sync now": resets the failure counter. The cycle also
+    /// pushes pending local changes, so the debounce is dropped.
     pub fn force_sync(&mut self, now: u64) {
         if !self.stopped {
             self.failures = 0;
+            self.debounce_at = None;
             self.resync_at = Some(now);
         }
     }

@@ -5,6 +5,7 @@ use paranoid_core::settings::{SecretStore, SECRET_GOOGLE_CREDENTIALS};
 use paranoid_core::sync::{SyncBackend, SyncPayload};
 use paranoid_core::{Error, Result};
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -17,6 +18,12 @@ const TOMBSTONES_FILE: &str = "tombstones.json";
 const OTP_FILE: &str = "otp.enc";
 const WORKSPACES_FILE: &str = "workspaces.enc";
 const FOLDER_MIME: &str = "application/vnd.google-apps.folder";
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+/// File contents: the size is not known in advance.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+/// Slowest upload speed still accepted (256 kbit/s).
+const MIN_UPLOAD_BYTES_PER_SEC: u64 = 32_000;
 /// Every file a sync can read, manifest first.
 const ALL_FILES: [&str; 6] = [
     MANIFEST_FILE,
@@ -42,6 +49,17 @@ struct DriveFile {
     id: String,
     #[serde(default)]
     name: String,
+}
+
+/// What Drive says it stored, used to verify an upload.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredFile {
+    #[serde(default)]
+    trashed: bool,
+    /// Missing when Drive has not computed it.
+    #[serde(default)]
+    sha256_checksum: Option<String>,
 }
 
 /// Builds one request given the HTTP client and a bearer token.
@@ -95,11 +113,25 @@ pub struct GoogleDriveBackend {
 }
 
 fn net(e: reqwest::Error) -> Error {
-    Error::Network(e.to_string())
+    Error::Network(describe_net(&e))
+}
+
+/// Time allowed to upload `bytes`: a large vault on a slow line must not hit
+/// the fixed request timeout and fail forever.
+fn upload_timeout(bytes: usize) -> Duration {
+    REQUEST_TIMEOUT + Duration::from_secs(bytes as u64 / MIN_UPLOAD_BYTES_PER_SEC)
+}
+
+/// Lowercase hex SHA-256, the format of Drive's `sha256Checksum`.
+fn sha256_hex(data: &str) -> String {
+    Sha256::digest(data.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// Full error text with the cause chain and a classification (timeout, connect...).
-fn describe_net(e: &reqwest::Error) -> String {
+pub(crate) fn describe_net(e: &reqwest::Error) -> String {
     let mut out = e.to_string();
     let mut src = std::error::Error::source(e);
     while let Some(s) = src {
@@ -144,7 +176,11 @@ impl GoogleDriveBackend {
         };
         let mut b = Self {
             http: reqwest::blocking::Client::builder()
-                .timeout(Duration::from_secs(60))
+                .connect_timeout(CONNECT_TIMEOUT)
+                // No idle connections: syncs are a minute apart, and one left
+                // over from before a suspend would hang until the timeout.
+                .pool_max_idle_per_host(0)
+                .timeout(REQUEST_TIMEOUT)
                 .build()
                 .expect("http client"),
             ep,
@@ -618,7 +654,10 @@ impl GoogleDriveBackend {
             .map(|id| {
                 let url = format!("{}/files/{id}", self.ep.api);
                 Box::new(move |h: &reqwest::blocking::Client, t: &str| {
-                    h.get(&url).bearer_auth(t).query(&[("alt", "media")])
+                    h.get(&url)
+                        .bearer_auth(t)
+                        .timeout(DOWNLOAD_TIMEOUT)
+                        .query(&[("alt", "media")])
                 }) as Build
             })
             .collect();
@@ -662,6 +701,7 @@ impl GoogleDriveBackend {
                     Box::new(move |h: &reqwest::blocking::Client, t: &str| {
                         let req = if patch { h.patch(&url) } else { h.post(&url) };
                         req.bearer_auth(t)
+                            .timeout(upload_timeout(body.len()))
                             .query(&[("uploadType", "multipart")])
                             .header("Content-Type", &ctype)
                             .body(body.clone())
@@ -693,6 +733,58 @@ impl GoogleDriveBackend {
         Err(Error::Sync(
             "Google Drive files keep disappearing during upload".into(),
         ))
+    }
+}
+
+impl GoogleDriveBackend {
+    /// Asks Drive what it stored and compares it with what was sent. Catches
+    /// damaged uploads, files moved to the trash and another device writing at
+    /// the same time; without this the sync would report a false success.
+    fn verify_upload(&mut self, files: &[(&str, &str)]) -> Result<()> {
+        let ids = self.file_ids.clone().unwrap_or_default();
+        let r = self.check_stored(files, &ids);
+        if r.is_err() {
+            self.folder_id = None;
+            self.file_ids = None;
+        }
+        r
+    }
+
+    fn check_stored(
+        &mut self,
+        files: &[(&str, &str)],
+        ids: &HashMap<String, String>,
+    ) -> Result<()> {
+        let mut builds: Vec<Build> = Vec::new();
+        for (name, _) in files {
+            let id = ids
+                .get(*name)
+                .ok_or_else(|| Error::Sync(format!("upload verification: {name} has no id")))?;
+            let url = format!("{}/files/{id}", self.ep.api);
+            builds.push(Box::new(move |h, t| {
+                h.get(&url)
+                    .bearer_auth(t)
+                    .query(&[("fields", "id,trashed,sha256Checksum")])
+            }));
+        }
+        let replies = self.send_parallel(builds)?;
+        for ((name, content), reply) in files.iter().zip(replies) {
+            let stored: StoredFile = serde_json::from_str(&reply.into_body()?)?;
+            if stored.trashed {
+                return Err(Error::Sync(format!(
+                    "upload verification failed: {name} is in the Google Drive trash"
+                )));
+            }
+            if stored
+                .sha256_checksum
+                .is_some_and(|sum| sum != sha256_hex(content))
+            {
+                return Err(Error::Sync(format!(
+                    "upload verification failed: {name} on Google Drive differs from the uploaded data (another device may be syncing)"
+                )));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -745,9 +837,19 @@ impl SyncBackend for GoogleDriveBackend {
     }
 
     fn fetch_remote_manifest(&mut self) -> Result<Option<SyncManifest>> {
+        // List again at every check: a trashed file is still readable by its
+        // cached id, while the other devices already use a new one.
+        self.file_ids = None;
         for _ in 0..2 {
+            let folder_was_cached = self.folder_id.is_some();
             let Some(id) = self.file_ids_of(&[MANIFEST_FILE])?.remove(0) else {
-                return Ok(None);
+                if !folder_was_cached {
+                    return Ok(None);
+                }
+                // The cached folder may be gone or in the trash: find it again.
+                self.folder_id = None;
+                self.file_ids = None;
+                continue;
             };
             if let Some(mut body) = self.download_all(&[id])? {
                 return Ok(Some(serde_json::from_str(&body.remove(0))?));
@@ -807,7 +909,10 @@ impl SyncBackend for GoogleDriveBackend {
         self.upload_files(&files)?;
         // Manifest last, so a reader never sees a new manifest with old data.
         let manifest = serde_json::to_string(&p.manifest)?;
-        self.upload_files(&[(MANIFEST_FILE, &manifest)])
+        self.upload_files(&[(MANIFEST_FILE, &manifest)])?;
+        files.push((VAULT_FILE, p.encrypted_vault.as_str()));
+        files.push((MANIFEST_FILE, &manifest));
+        self.verify_upload(&files)
     }
 
     fn test_connection(&mut self) -> Result<bool> {

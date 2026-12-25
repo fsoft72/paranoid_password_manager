@@ -320,3 +320,83 @@ fn startup_pull_does_not_upload_and_later_pushes_do_not_download() {
     assert_eq!(*counting.fetches.lock().unwrap(), 1);
     rt.stop();
 }
+
+/// Signed-in backend whose requests are all rejected (e.g. revoked sign-in).
+struct Rejecting;
+
+impl SyncBackend for Rejecting {
+    fn name(&self) -> &str {
+        "Rejecting"
+    }
+    fn is_authenticated(&self) -> bool {
+        true
+    }
+    fn fetch_remote_manifest(&mut self) -> paranoid_core::Result<Option<SyncManifest>> {
+        Err(paranoid_core::Error::Sync("invalid_grant".into()))
+    }
+    fn fetch_remote_data(&mut self) -> paranoid_core::Result<Option<SyncPayload>> {
+        Err(paranoid_core::Error::Sync("invalid_grant".into()))
+    }
+    fn upload_data(&mut self, _: &SyncPayload) -> paranoid_core::Result<()> {
+        Err(paranoid_core::Error::Sync("invalid_grant".into()))
+    }
+    fn test_connection(&mut self) -> paranoid_core::Result<bool> {
+        Ok(false)
+    }
+    fn disconnect(&mut self) -> paranoid_core::Result<()> {
+        Ok(())
+    }
+}
+
+/// A failed sync used to turn into "Up to date" (idle) after 8 seconds.
+#[test]
+fn a_failed_sync_never_becomes_up_to_date_by_itself() {
+    let key = derive_sync_key(&hash_sync_password("s")).unwrap();
+    let t = tempfile::tempdir().unwrap();
+    let v = Vault::create_with_iterations(t.path(), "a", "A", 1000).unwrap();
+    let timing = Timing {
+        poll: 60_000,
+        ..fast()
+    };
+    let rt = SyncRuntime::start(
+        Arc::new(Mutex::new(v)),
+        Box::new(Rejecting),
+        key,
+        timing,
+        Arc::new(|| {}),
+    );
+    wait_for("error status", || rt.state().status == SyncStatus::Error);
+    std::thread::sleep(Duration::from_millis(9_000));
+    let s = rt.state();
+    assert_eq!(s.status, SyncStatus::Error);
+    assert!(s.last_error.unwrap().contains("invalid_grant"));
+    assert_eq!(s.last_success_ms, None);
+    rt.stop();
+}
+
+#[test]
+fn every_manual_sync_is_answered_and_success_clears_the_error() {
+    let remote = MemoryBackend::new();
+    *remote.fail.lock().unwrap() = true;
+    let key = derive_sync_key(&hash_sync_password("s")).unwrap();
+    let t = tempfile::tempdir().unwrap();
+    let v = Vault::create_with_iterations(t.path(), "a", "A", 1000).unwrap();
+    let rt = SyncRuntime::start(
+        Arc::new(Mutex::new(v)),
+        Box::new(remote.clone()),
+        key,
+        fast(),
+        Arc::new(|| {}),
+    );
+    rt.send(SyncCommand::ForceSync);
+    wait_for("failed manual sync", || rt.state().manual_done == 1);
+    assert!(rt.state().last_error.unwrap().contains("network down"));
+
+    *remote.fail.lock().unwrap() = false;
+    rt.send(SyncCommand::ForceSync);
+    wait_for("successful manual sync", || rt.state().manual_done == 2);
+    let s = rt.state();
+    assert_eq!(s.last_error, None);
+    assert!(s.last_success_ms.is_some());
+    rt.stop();
+}

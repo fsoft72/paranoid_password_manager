@@ -539,3 +539,65 @@ fn manifest_format_defaults_to_one_and_is_written() {
     assert_eq!(m.format, DATA_FORMAT);
     assert!(serde_json::to_string(&m).unwrap().contains("\"format\":2"));
 }
+
+/// Remote whose upload breaks after the data files, before the manifest: what
+/// a dropped connection or a killed app leaves on Drive.
+struct CutUpload(MemoryBackend);
+
+impl SyncBackend for CutUpload {
+    fn name(&self) -> &str {
+        "CutUpload"
+    }
+    fn is_authenticated(&self) -> bool {
+        true
+    }
+    fn fetch_remote_manifest(&mut self) -> paranoid_core::Result<Option<SyncManifest>> {
+        self.0.fetch_remote_manifest()
+    }
+    fn fetch_remote_data(&mut self) -> paranoid_core::Result<Option<SyncPayload>> {
+        self.0.fetch_remote_data()
+    }
+    fn upload_data(&mut self, p: &SyncPayload) -> paranoid_core::Result<()> {
+        let mut remote = self.0.remote.lock().unwrap();
+        let manifest = remote.as_ref().unwrap().manifest.clone();
+        *remote = Some(SyncPayload {
+            manifest,
+            ..p.clone()
+        });
+        Err(paranoid_core::Error::Network("connection reset".into()))
+    }
+    fn test_connection(&mut self) -> paranoid_core::Result<bool> {
+        Ok(true)
+    }
+    fn disconnect(&mut self) -> paranoid_core::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn interrupted_upload_is_completed_after_a_restart() {
+    let k = key(&hash_sync_password("s"));
+    let remote = MemoryBackend::new();
+    let (ta, mut a) = vault("a", "A");
+    let (_tb, mut phone) = vault("b", "B");
+    perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
+    perform_sync(&mut remote.clone(), &mut phone, &k).unwrap();
+    perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
+    assert_eq!(a.manifest, phone.manifest);
+
+    a.add_entry(VaultEntry::new("new key"));
+    a.save().unwrap();
+    assert!(perform_sync(&mut CutUpload(remote.clone()), &mut a, &k).is_err());
+    drop(a);
+
+    // The remote vault already equals the local one, but its manifest is old:
+    // the phone would never notice. The next sync must publish a new manifest.
+    let mut a = Vault::unlock(ta.path(), "a", "A").unwrap();
+    perform_sync(&mut remote.clone(), &mut a, &k).unwrap();
+    assert_eq!(
+        check_for_updates(&mut remote.clone(), &phone.manifest).unwrap(),
+        SyncCheckResult::RemoteNewer
+    );
+    perform_sync(&mut remote.clone(), &mut phone, &k).unwrap();
+    assert!(phone.entries.iter().any(|e| e.title == "new key"));
+}

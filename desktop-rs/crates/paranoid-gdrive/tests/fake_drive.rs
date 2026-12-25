@@ -23,6 +23,19 @@ struct State {
     downloads: u32,
     /// File names of the uploads, in the order the server handled them.
     uploads: Vec<String>,
+    /// Ids moved to the trash (a trashed folder trashes its children too).
+    trashed: Vec<String>,
+    /// Store uploads truncated while still answering 200.
+    corrupt_uploads: bool,
+}
+
+impl State {
+    /// Whether the file or its parent folder is in the trash.
+    fn is_trashed(&self, id: &str, parent: Option<&str>) -> bool {
+        self.trashed
+            .iter()
+            .any(|t| t == id || Some(t.as_str()) == parent)
+    }
 }
 
 fn unquote(q: &str) -> Vec<String> {
@@ -126,6 +139,7 @@ fn start(state: Arc<Mutex<State>>) -> String {
                     let res: Vec<_> = st
                         .files
                         .iter()
+                        .filter(|f| !st.is_trashed(&f.0, f.2.as_deref()))
                         .filter(|f| {
                             if is_folder_q {
                                 f.4 && f.1 == lits[0]
@@ -153,8 +167,24 @@ fn start(state: Arc<Mutex<State>>) -> String {
                     json(serde_json::json!({"id":id}))
                 } else if method == "GET" && path.starts_with("/drive/files/") {
                     let id = path.trim_start_matches("/drive/files/").to_string();
-                    st.downloads += 1;
+                    let metadata_only = q.get("alt").map(String::as_str) != Some("media");
+                    if !metadata_only {
+                        st.downloads += 1;
+                    }
                     match st.files.iter().find(|f| f.0 == id) {
+                        Some(f) if metadata_only => {
+                            use sha2::Digest;
+                            let sum: String = sha2::Sha256::digest(f.3.as_bytes())
+                                .iter()
+                                .map(|b| format!("{b:02x}"))
+                                .collect();
+                            json(serde_json::json!({
+                                "id": f.0,
+                                "name": f.1,
+                                "trashed": st.is_trashed(&f.0, f.2.as_deref()),
+                                "sha256Checksum": sum,
+                            }))
+                        }
                         Some(f) => tiny_http::Response::from_string(format!("  {}\n", f.3)),
                         None => json(serde_json::json!({})).with_status_code(404),
                     }
@@ -169,13 +199,16 @@ fn start(state: Arc<Mutex<State>>) -> String {
                     let meta: serde_json::Value =
                         serde_json::from_str(parts[0].split("\r\n\r\n").nth(1).unwrap().trim_end())
                             .unwrap();
-                    let content = parts[1]
+                    let mut content = parts[1]
                         .split_once("\r\n\r\n")
                         .unwrap()
                         .1
                         .strip_suffix("\r\n")
                         .unwrap()
                         .to_string();
+                    if st.corrupt_uploads {
+                        content.truncate(content.len() / 2);
+                    }
                     st.uploads
                         .push(meta["name"].as_str().unwrap_or_default().into());
                     if method == "PATCH" {
@@ -360,7 +393,7 @@ fn signed_in(base: &str, state: &Arc<Mutex<State>>) -> GoogleDriveBackend {
 }
 
 #[test]
-fn checks_reuse_cached_ids_and_recover_from_stale_ones() {
+fn checks_list_the_folder_once_and_recover_from_stale_ids() {
     let state = Arc::new(Mutex::new(State::default()));
     let base = start(state.clone());
     let mut b = signed_in(&base, &state);
@@ -370,13 +403,14 @@ fn checks_reuse_cached_ids_and_recover_from_stale_ones() {
     let k = derive_sync_key(&hash_sync_password("sync")).unwrap();
     perform_sync(&mut b, &mut v, &k).unwrap();
 
-    // A warm check is a single request: the manifest download.
+    // A check lists the folder again (one request): cached ids keep working
+    // on files moved to the trash, so they cannot be trusted across cycles.
     let before = state.lock().unwrap().queries.len();
     assert_eq!(
         check_for_updates(&mut b, &v.manifest).unwrap(),
         SyncCheckResult::UpToDate
     );
-    assert_eq!(state.lock().unwrap().queries.len(), before);
+    assert_eq!(state.lock().unwrap().queries.len(), before + 1);
 
     // Another device deleted and recreated every file: ids are stale → relist.
     {
@@ -509,4 +543,64 @@ fn diagnose_explains_missing_sign_in_and_unreachable_network() {
     assert!(text.contains("[FAIL] Network"), "{text}");
     assert!(text.contains("[FAIL] Sign-in"), "{text}");
     assert!(text.contains("[SKIP] App folder"), "{text}");
+}
+
+/// Signed-in backend, a vault with one entry and its sync key.
+fn synced_setup(
+    base: &str,
+    state: &Arc<Mutex<State>>,
+) -> (tempfile::TempDir, GoogleDriveBackend, Vault, KeyMaterial) {
+    let b = signed_in(base, state);
+    let tmp = tempfile::tempdir().unwrap();
+    let mut v = Vault::create_with_iterations(tmp.path(), "pw", "dev", 1000).unwrap();
+    v.add_entry(VaultEntry::new("x"));
+    let k = derive_sync_key(&hash_sync_password("sync")).unwrap();
+    (tmp, b, v, k)
+}
+
+#[test]
+fn an_upload_drive_did_not_store_correctly_is_an_error() {
+    let state = Arc::new(Mutex::new(State::default()));
+    let base = start(state.clone());
+    let (_tmp, mut b, v, k) = synced_setup(&base, &state);
+    state.lock().unwrap().corrupt_uploads = true;
+    let e = b.upload_data(&build_payload(&v, &k).unwrap()).unwrap_err();
+    assert!(e.to_string().contains("verif"), "{e}");
+}
+
+#[test]
+fn a_trashed_folder_is_noticed_and_the_data_uploaded_again() {
+    let state = Arc::new(Mutex::new(State::default()));
+    let base = start(state.clone());
+    let (_tmp, mut b, mut v, k) = synced_setup(&base, &state);
+    perform_sync(&mut b, &mut v, &k).unwrap();
+
+    let old = {
+        let mut st = state.lock().unwrap();
+        let id = st.files.iter().find(|f| f.4).unwrap().0.clone();
+        st.trashed.push(id.clone());
+        id
+    };
+    // The files are still readable by id, but no other device can see them.
+    assert_eq!(b.fetch_remote_manifest().unwrap(), None);
+    perform_sync(&mut b, &mut v, &k).unwrap();
+    let st = state.lock().unwrap();
+    assert!(st
+        .files
+        .iter()
+        .any(|f| f.1 == "vault.enc" && f.2.as_deref() != Some(old.as_str())));
+}
+
+#[test]
+fn an_upload_into_a_folder_trashed_meanwhile_is_an_error() {
+    let state = Arc::new(Mutex::new(State::default()));
+    let base = start(state.clone());
+    let (_tmp, mut b, mut v, k) = synced_setup(&base, &state);
+    perform_sync(&mut b, &mut v, &k).unwrap();
+    {
+        let mut st = state.lock().unwrap();
+        let id = st.files.iter().find(|f| f.4).unwrap().0.clone();
+        st.trashed.push(id);
+    }
+    assert!(b.upload_data(&build_payload(&v, &k).unwrap()).is_err());
 }

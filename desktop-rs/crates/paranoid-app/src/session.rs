@@ -5,7 +5,7 @@ use paranoid_core::settings::*;
 use paranoid_core::store::Vault;
 use paranoid_core::sync::{sync_key_for, SyncBackend, SyncCommand, SyncRuntime, SyncState, Timing};
 use paranoid_core::Result;
-use paranoid_gdrive::GoogleDriveBackend;
+use paranoid_gdrive::{hint_for, GoogleDriveBackend};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -21,11 +21,62 @@ pub const BUILTIN_GOOGLE_CLIENT_SECRET: &str = match option_env!("PARANOID_GOOGL
     None => "",
 };
 
+/// Shown when sync is enabled but no Google credentials can be read.
+const NOT_SIGNED_IN: &str = "Sync is NOT running: not signed in to Google Drive (or the system \
+keyring is locked). Sign in again in Settings > Sync";
+const NO_SYNC_PASSWORD: &str =
+    "Sync is NOT running: set the sync password in Settings > Sync to resume";
+
+/// Short text for a sync error: the suggested fix when it is known, otherwise
+/// the error itself, shortened (Google answers with long JSON bodies).
+pub fn sync_error_text(error: &str) -> String {
+    const MAX_CHARS: usize = 200;
+    if let Some(hint) = hint_for(error) {
+        return hint;
+    }
+    if error.chars().count() <= MAX_CHARS {
+        return error.to_string();
+    }
+    let short: String = error.chars().take(MAX_CHARS).collect();
+    format!("{short}...")
+}
+
+/// Something the user must be told about the background sync.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SyncNotice {
+    Done,
+    Failed(String),
+}
+
+/// Turns the sync state, read at every frame, into notices shown once: the
+/// result of every manual sync, and the first failure of a series.
+#[derive(Debug, Default)]
+pub struct SyncWatch {
+    manual_done: u64,
+    failing: bool,
+}
+
+impl SyncWatch {
+    pub fn update(&mut self, s: &SyncState) -> Option<SyncNotice> {
+        let manual = s.manual_done > self.manual_done;
+        // Assigned also when lower: a restarted worker counts from zero.
+        self.manual_done = s.manual_done;
+        let was_failing = std::mem::replace(&mut self.failing, s.last_error.is_some());
+        match &s.last_error {
+            Some(e) if manual || !was_failing => Some(SyncNotice::Failed(sync_error_text(e))),
+            None if manual => Some(SyncNotice::Done),
+            _ => None,
+        }
+    }
+}
+
 pub struct Session {
     vault: Arc<Mutex<Vault>>,
     pub secrets: Arc<dyn SecretStore>,
     sync: Option<SyncRuntime>,
     dirty_since: Option<Instant>,
+    /// Why sync is enabled but not running.
+    sync_problem: Option<String>,
 }
 
 impl Session {
@@ -35,6 +86,7 @@ impl Session {
             secrets,
             sync: None,
             dirty_since: None,
+            sync_problem: None,
         }
     }
 
@@ -100,8 +152,22 @@ impl Session {
         self.sync.as_ref().map(|s| s.state())
     }
 
+    #[cfg(test)]
     pub fn sync_active(&self) -> bool {
         self.sync.is_some()
+    }
+
+    /// Why sync is enabled but not running, if that is the case.
+    pub fn sync_problem(&self) -> Option<&str> {
+        self.sync_problem.as_deref()
+    }
+
+    /// Saves pending edits and starts a sync right away. The result is
+    /// reported through [`SyncState::manual_done`].
+    pub fn sync_now(&mut self) -> Result<()> {
+        self.flush()?;
+        self.sync_send(SyncCommand::ForceSync);
+        Ok(())
     }
 
     pub fn sync_send(&self, cmd: SyncCommand) {
@@ -166,9 +232,23 @@ impl Session {
     }
 
     /// Builds the Drive backend from settings + secrets and starts syncing.
-    /// Does nothing when sync is disabled, Drive is not signed in or no sync
-    /// password is set (sync is paused until the user sets one).
+    /// Does nothing when sync is disabled. When it is enabled but cannot start
+    /// (not signed in, no sync password, unreadable secrets) the reason is kept
+    /// in [`Session::sync_problem`], so the UI never shows it as working.
     pub fn start_sync(
+        &mut self,
+        settings: &Settings,
+        on_change: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<bool> {
+        self.sync_problem = None;
+        let started = self.try_start_sync(settings, on_change);
+        if let Err(e) = &started {
+            self.sync_problem = Some(format!("Sync is NOT running: {e}"));
+        }
+        started
+    }
+
+    fn try_start_sync(
         &mut self,
         settings: &Settings,
         on_change: Arc<dyn Fn() + Send + Sync>,
@@ -178,10 +258,12 @@ impl Session {
         }
         let backend = build_drive_backend(settings, self.secrets.clone());
         if !paranoid_core::sync::SyncBackend::is_authenticated(&backend) {
+            self.sync_problem = Some(NOT_SIGNED_IN.into());
             return Ok(false);
         }
         let hash = self.secrets.get(SECRET_SYNC_PASSWORD)?;
         if hash.as_deref().is_none_or(str::is_empty) {
+            self.sync_problem = Some(NO_SYNC_PASSWORD.into());
             return Ok(false);
         }
         let key = sync_key_for(hash.as_deref())?;
@@ -198,6 +280,7 @@ impl Session {
     }
 
     pub fn stop_sync(&mut self) {
+        self.sync_problem = None;
         if let Some(s) = self.sync.take() {
             s.stop();
         }
@@ -364,6 +447,62 @@ mod tests {
             "no Drive credentials → not started"
         );
         assert!(!s.sync_active());
+        assert!(
+            s.sync_problem().unwrap().contains("not signed in"),
+            "enabled but not running must be reported"
+        );
+        s.stop_sync();
+        assert_eq!(s.sync_problem(), None);
+    }
+
+    #[test]
+    fn sync_watch_reports_first_failure_and_every_manual_result() {
+        let mut w = SyncWatch::default();
+        let mut st = SyncState::default();
+        assert_eq!(w.update(&st), None);
+
+        st.last_error = Some("invalid_grant".into());
+        assert!(
+            matches!(w.update(&st), Some(SyncNotice::Failed(t)) if t.contains("sign in again"))
+        );
+        assert_eq!(w.update(&st), None, "the same outage is reported once");
+
+        st.manual_done = 1;
+        assert!(matches!(w.update(&st), Some(SyncNotice::Failed(_))));
+
+        st.last_error = None;
+        assert_eq!(w.update(&st), None, "background success is silent");
+        st.manual_done = 2;
+        assert_eq!(w.update(&st), Some(SyncNotice::Done));
+        assert_eq!(w.update(&st), None);
+    }
+
+    #[test]
+    fn sync_now_saves_and_pushes_edits_still_in_the_debounce() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut s = session(tmp.path());
+        let remote = MemoryBackend::new();
+        let key = derive_sync_key(&hash_sync_password("s")).unwrap();
+        // Default timing: without the manual sync the push would take 5 s.
+        s.start_sync_with(
+            Box::new(remote.clone()),
+            key.clone(),
+            Timing::default(),
+            Arc::new(|| {}),
+        );
+        s.vault().add_entry(VaultEntry::new("just typed"));
+        s.mark_dirty();
+        s.sync_now().unwrap();
+        let end = Instant::now() + Duration::from_secs(4);
+        while s.sync_state().unwrap().manual_done == 0 {
+            assert!(Instant::now() < end, "manual sync never answered");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let p = remote.remote.lock().unwrap().clone().unwrap();
+        assert!(paranoid_core::crypto::dec3(&p.encrypted_vault, &key)
+            .unwrap()
+            .contains("just typed"));
+        s.stop_sync();
     }
 
     #[test]

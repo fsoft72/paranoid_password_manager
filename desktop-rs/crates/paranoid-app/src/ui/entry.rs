@@ -40,7 +40,7 @@ impl EntryViewState {
 }
 
 /// Local date and time (`YYYY-MM-DD HH:MM`) of a ms-since-epoch timestamp; `-` when unset.
-fn format_timestamp(ms: i64) -> String {
+pub(crate) fn format_timestamp(ms: i64) -> String {
     if ms <= 0 {
         return "-".into();
     }

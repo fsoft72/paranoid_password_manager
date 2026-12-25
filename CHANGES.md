@@ -1,5 +1,16 @@
 # Changes
 
+## 2026-12-25 - desktop-rs: sync never reports a false success
+
+- Root cause: 8 seconds after a failed sync (e.g. expired Google sign-in) the status went back to idle, shown as "Up to date". Errors now stay (red dot, message, suggested fix) until a sync really succeeds.
+- Interrupted uploads: when an upload stopped after `vault.enc` but before `sync_manifest.json` and the app restarted, the merge found identical data and adopted the old manifest, so the other devices never saw the changes. A marker file (`sync_upload.pending` in the vault folder) now survives restarts and forces a full merge and upload.
+- Every upload is verified: Drive is asked for the SHA-256 and the trash state of each file; a mismatch (damaged upload, another device writing at the same time, trashed folder) is an error and the data is uploaded again.
+- The Drive folder is listed at every check, so a folder moved to the trash or recreated by another device is noticed.
+- Sync enabled but not running (not signed in, keyring locked, no sync password) is shown with a red dot and an error at unlock instead of silently hiding the indicator.
+- "Sync now" saves pending edits first and always ends with a visible result. Settings > Sync shows the last successful sync and the full error.
+- Quit pushes pending changes before closing; the "Syncing..." window has a "Quit without syncing" button (the sync is completed at the next start).
+- Network: 15 s connection timeout, upload timeout proportional to the size, no reuse of idle connections (they could hang after a suspend; this also fixes a flaky Drive test).
+
 ## 2026-12-15 - desktop-rs: window "x" now works on Wayland
 
 - Root cause: winit's Wayland backend ignores `ViewportCommand::Visible(false)`, so hide-to-tray did nothing there (the tray "Quit" worked because it does not hide).

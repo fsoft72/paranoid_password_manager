@@ -55,7 +55,7 @@ struct TokenResponse {
 }
 
 fn net(e: reqwest::Error) -> Error {
-    Error::Network(e.to_string())
+    Error::Network(crate::drive::describe_net(&e))
 }
 
 fn parse_token(

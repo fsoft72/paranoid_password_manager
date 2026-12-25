@@ -1,4 +1,4 @@
-use super::fs::{read_opt, write_tmp};
+use super::fs::{atomic_write, read_opt, write_tmp};
 use crate::crypto::*;
 use crate::migrate::{decode_payload, DATA_FORMAT};
 use crate::model::*;
@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 pub const SAVE_FORMAT: i64 = 4;
 const DEFAULT_LEGACY_ITERATIONS: u32 = 600_000;
+/// Present from the start of an upload until the remote is verified.
+const UPLOAD_MARKER: &str = "sync_upload.pending";
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Contents of `vault.meta`.
@@ -343,6 +345,28 @@ impl Vault {
             self.legacy_cleanup = false;
         }
         Ok(())
+    }
+
+    // ---- upload marker -----------------------------------------------------
+
+    /// Records on disk that the remote is about to be written. The marker
+    /// survives a crash, so a half-written remote is recognised after a restart.
+    pub fn begin_upload(&self) -> Result<()> {
+        atomic_write(&self.dir.join(UPLOAD_MARKER), b"1\n")
+    }
+
+    /// Clears the marker: the remote holds the whole upload.
+    pub fn finish_upload(&self) -> Result<()> {
+        match std::fs::remove_file(self.dir.join(UPLOAD_MARKER)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// True when the last upload never completed: the remote may hold new data
+    /// under an old manifest, so its manifest cannot be trusted.
+    pub fn upload_interrupted(&self) -> bool {
+        self.dir.join(UPLOAD_MARKER).exists()
     }
 
     // ---- entries -----------------------------------------------------------

@@ -149,7 +149,9 @@ pub fn perform_sync(
     let remote = backend.fetch_remote_data()?;
     let (outcome, payload) = merge_remote(vault, remote, sync_key)?;
     if let Some(p) = payload {
+        vault.begin_upload()?;
         backend.upload_data(&p)?;
+        vault.finish_upload()?;
     }
     Ok(outcome)
 }
@@ -158,7 +160,9 @@ pub fn perform_sync(
 /// payload to upload. With no remote data the local data is simply pushed.
 ///
 /// The payload is `None` when the merge result equals the remote data: the
-/// vault then adopts the remote manifest and nothing has to be uploaded.
+/// vault then adopts the remote manifest and nothing has to be uploaded. After an
+/// interrupted upload there is always a payload: the remote data may be ours
+/// under an old manifest, and other devices would never notice it.
 pub fn merge_remote(
     vault: &mut Vault,
     remote: Option<SyncPayload>,
@@ -263,7 +267,8 @@ pub fn merge_remote(
     // Pure pull: the remote already holds everything we have, so there is
     // nothing to upload. Adopting its manifest makes the next check "up to date".
     // A migrated remote is never "the same": it must be re-uploaded in format 2.
-    let same_as_remote = !decoded.migrated
+    let same_as_remote = !vault.upload_interrupted()
+        && !decoded.migrated
         && keys(&vault.entries, |e| &e.id, |e| e.updated)
             == keys(&remote_entries, |e| &e.id, |e| e.updated)
         && same_entries(&vault.entries, &remote_entries)
